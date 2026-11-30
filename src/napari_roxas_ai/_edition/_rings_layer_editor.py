@@ -1054,9 +1054,8 @@ class RingsLayerEditorWidget(Container):
             self._progress_bar.visible = True
 
     def _open_visual_crossdating(self) -> None:
-        """Open the visual crossdating widget as a floating, maximized dock widget."""
-        # Imported here to avoid a circular import (the crossdating plotter imports this module)
-        from napari_roxas_ai._crossdating import CrossDatingPlotterWidget
+        """Open the visual crossdating widget, a popup window."""
+        from napari_roxas_ai._utils._floating_dock import show_popup
 
         already_open = any(
             name.startswith(CROSSDATING_WIDGET_NAME)
@@ -1070,13 +1069,10 @@ class RingsLayerEditorWidget(Container):
             show_warning(f"Could not open the visual crossdating widget: {e}")
             return
 
-        # A newly created widget floats itself; positioning it here as well would
-        # move it twice and make it flicker. Only an already open widget (e.g.
-        # docked by the user) needs to be brought back to the floating layout.
+        # A new widget makes its dock a popup itself; an already open one
+        # (maybe hidden) is shown again
         if already_open:
-            CrossDatingPlotterWidget._configure_floating_dock(
-                dock_widget, self._viewer
-            )
+            show_popup(dock_widget)
 
     # --- UNDO ---
 

@@ -83,7 +83,6 @@ def test_files_written_to_another_project_are_ignored(widget, tmp_path):
     assert str(tmp_path / "D") not in widget.samples
 
 
-
 def test_long_project_directory_is_elided_to_40_characters():
     path = "C:/Users/vonarx/Desktop/" + "x" * 60 + "/ROXAS AI"
     elided = module._elide_path(path)
@@ -109,7 +108,9 @@ def test_layout_follows_the_mockup(widget):
         widget._check_settings_button,
         widget._run_analysis_button,
     ]
-    assert [rows.index(w) for w in order] == sorted(rows.index(w) for w in order)
+    assert [rows.index(w) for w in order] == sorted(
+        rows.index(w) for w in order
+    )
 
     texts = [
         widget._measure_cells_checkbox.text,
@@ -195,7 +196,10 @@ def test_manual_selection_and_reverse_selection(widget, tmp_path):
     }
 
     widget._handpick_files_checkbox.value = False
-    assert widget._handpick_files_checkbox.text == "Manually Select Files To Process"
+    assert (
+        widget._handpick_files_checkbox.text
+        == "Manually Select Files To Process"
+    )
     assert not widget._file_selection_container.visible
     assert len(widget._get_selected_samples()) == 3
 
@@ -256,7 +260,9 @@ def _rings(widths, sample_name="S1", reference_series=NO_REFERENCE_SERIES):
     features = pd.DataFrame(
         {
             "YEAR": years,
-            "cells_above": np.cumsum(widths) * IMAGE_WIDTH * SPATIAL_RESOLUTION,
+            "cells_above": np.cumsum(widths)
+            * IMAGE_WIDTH
+            * SPATIAL_RESOLUTION,
             "RBXY": [[[0, 0], [0, IMAGE_WIDTH - 1]]] * len(widths),
         }
     )
@@ -283,7 +289,9 @@ def project(tmp_path, settings, sample_widths):
     years = np.arange(1950, 2011)
     noise = pd.Series(rng.uniform(50, 150, len(years)), index=years)
     match = noise.copy()
-    match.loc[OUTMOST_YEAR - len(sample_widths) + 1 : OUTMOST_YEAR] = sample_widths
+    match.loc[OUTMOST_YEAR - len(sample_widths) + 1 : OUTMOST_YEAR] = (
+        sample_widths
+    )
     other = pd.Series(rng.uniform(50, 150, len(years)), index=years)
     table = pd.DataFrame({"OTHER": other, "S1": match}, index=years)
     table.index.name = "YEAR"
@@ -310,9 +318,10 @@ def test_reference_plot_uses_the_stored_series(project, sample_widths):
 def test_reference_plot_without_stored_series_uses_the_matching_name(
     project, sample_widths
 ):
-    with patch.object(module, "save_crossdating_plot") as save, patch.object(
-        module, "update_metadata_file"
-    ) as update_meta:
+    with (
+        patch.object(module, "save_crossdating_plot") as save,
+        patch.object(module, "update_metadata_file") as update_meta,
+    ):
         task = _worker()._update_reference_plot(project, _rings(sample_widths))
     assert save.call_args.args[1] == "S1"
     assert task == "Reference plot (S1, best match)"
@@ -323,9 +332,10 @@ def test_reference_plot_without_stored_series_uses_the_matching_name(
 def test_reference_plot_with_unknown_stored_series_uses_the_matching_name(
     project, sample_widths
 ):
-    with patch.object(module, "save_crossdating_plot") as save, patch.object(
-        module, "update_metadata_file"
-    ) as update_meta:
+    with (
+        patch.object(module, "save_crossdating_plot") as save,
+        patch.object(module, "update_metadata_file") as update_meta,
+    ):
         _worker()._update_reference_plot(
             project, _rings(sample_widths, reference_series="GONE")
         )
@@ -343,14 +353,18 @@ def test_reference_plot_without_matching_series_is_skipped(
     rings = _rings(sample_widths, sample_name="UNMATCHED")
     # Missing reference_series in metadata
     del rings[1]["metadata"]["reference_series"]
-    with patch.object(module, "save_crossdating_plot") as save, patch.object(
-        module, "update_metadata_file"
-    ) as update_meta:
+    with (
+        patch.object(module, "save_crossdating_plot") as save,
+        patch.object(module, "update_metadata_file") as update_meta,
+    ):
         task = _worker()._update_reference_plot(unmatched_stem, rings)
     save.assert_not_called()
     assert task == "Reference plot skipped (no matching reference series)"
     update_meta.assert_called_once()
-    assert update_meta.call_args.args[1]["reference_series"] == NO_REFERENCE_SERIES
+    assert (
+        update_meta.call_args.args[1]["reference_series"]
+        == NO_REFERENCE_SERIES
+    )
 
 
 def test_reference_plot_is_skipped_without_crossdating_file(
@@ -358,16 +372,19 @@ def test_reference_plot_is_skipped_without_crossdating_file(
 ):
     rings = _rings(sample_widths)
     del rings[1]["metadata"]["reference_series"]
-    with patch.object(module, "save_crossdating_plot") as save, patch.object(
-        module, "find_crossdating_files", return_value=[]
-    ), patch.object(module, "update_metadata_file") as update_meta:
-        task = _worker()._update_reference_plot(
-            str(tmp_path / "S1"), rings
-        )
+    with (
+        patch.object(module, "save_crossdating_plot") as save,
+        patch.object(module, "find_crossdating_files", return_value=[]),
+        patch.object(module, "update_metadata_file") as update_meta,
+    ):
+        task = _worker()._update_reference_plot(str(tmp_path / "S1"), rings)
     save.assert_not_called()
     assert task == "Reference plot skipped (no crossdating file)"
     update_meta.assert_called_once()
-    assert update_meta.call_args.args[1]["reference_series"] == NO_REFERENCE_SERIES
+    assert (
+        update_meta.call_args.args[1]["reference_series"]
+        == NO_REFERENCE_SERIES
+    )
 
 
 def test_reference_plot_is_written(project, sample_widths, tmp_path):
@@ -386,16 +403,14 @@ def test_updates_without_measurements_read_the_rings_file(tmp_path, settings):
         update_annotated_images=True,
         update_reference_plots=True,
     )
-    with patch.object(
-        module, "read_rings_file", return_value=(*rings, "labels")
-    ) as read, patch.object(
-        module, "save_sample_annotated_image"
-    ) as annotate, patch.object(
-        worker, "_update_reference_plot"
-    ) as reference, patch.object(
-        module, "get_software_version", return_value="test"
-    ), patch.object(
-        module, "get_measurement_operator", return_value="test"
+    with (
+        patch.object(
+            module, "read_rings_file", return_value=(*rings, "labels")
+        ) as read,
+        patch.object(module, "save_sample_annotated_image") as annotate,
+        patch.object(worker, "_update_reference_plot") as reference,
+        patch.object(module, "get_software_version", return_value="test"),
+        patch.object(module, "get_measurement_operator", return_value="test"),
     ):
         worker.run()
 
@@ -419,9 +434,10 @@ def test_measuring_rings_does_not_redraw_the_annotated_image_twice(
         update_reference_plots=False,
     )
     rings = _rings(np.full(10, 100.0))
-    with patch.object(
-        worker, "_measure", return_value=(rings, True, "Rings")
-    ), patch.object(module, "save_sample_annotated_image") as annotate:
+    with (
+        patch.object(worker, "_measure", return_value=(rings, True, "Rings")),
+        patch.object(module, "save_sample_annotated_image") as annotate,
+    ):
         worker.run()
     annotate.assert_not_called()
 
@@ -431,7 +447,10 @@ def test_worker_reports_info_for_each_processed_file(tmp_path, settings):
     stems = [str(tmp_path / "S1"), str(tmp_path / "S2")]
     worker = module.Worker(
         {},
-        {stem: {"cells": None, "rings": f"{stem}.rings.tif"} for stem in stems},
+        {
+            stem: {"cells": None, "rings": f"{stem}.rings.tif"}
+            for stem in stems
+        },
         measure_cells=False,
         measure_rings=True,
         update_annotated_images=True,
@@ -440,12 +459,15 @@ def test_worker_reports_info_for_each_processed_file(tmp_path, settings):
     messages = []
     worker.message.connect(messages.append)
     rings = _rings(np.full(10, 100.0))
-    with patch.object(
-        worker,
-        "_measure",
-        side_effect=[(rings, True, "Rings"), RuntimeError("broken")],
-    ), patch.object(
-        worker, "_update_reference_plot", return_value="Reference plot (A)"
+    with (
+        patch.object(
+            worker,
+            "_measure",
+            side_effect=[(rings, True, "Rings"), RuntimeError("broken")],
+        ),
+        patch.object(
+            worker, "_update_reference_plot", return_value="Reference plot (A)"
+        ),
     ):
         worker.run()
 
@@ -461,9 +483,11 @@ def test_reference_plot_far_from_its_reference_is_saved(tmp_path):
     A sample without overlap is plotted over the whole gap to its reference,
     which used to make the JPEG wider than its 65,535 pixel limit.
     """
-    from napari_roxas_ai._crossdating._cross_dating_plotter import (
-        MAX_REFERENCE_PLOT_WIDTH_PX,
+    from napari_roxas_ai._crossdating._analysis._series import (
         build_crossdating_plot_df,
+    )
+    from napari_roxas_ai._crossdating._reference._plot_export import (
+        MAX_REFERENCE_PLOT_WIDTH_PX,
         save_crossdating_plot,
     )
 
