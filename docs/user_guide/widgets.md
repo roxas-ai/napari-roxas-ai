@@ -458,41 +458,48 @@ For a complete summary of all shortcuts across the application, see the [Shortcu
 
 ## 7 - Visual Cross-Dating
 
-The **Cross-Dating Plotter Widget** couples tree-ring width (TRW) time series derived from detected rings with master reference chronologies in an interactive plotting environment.
+The **Visual Cross-Dating** widget plots the tree-ring width (TRW) series of the detected rings against reference chronologies, so you can check and correct the calendar dating of a sample.
 
 === "A: Standard View"
-    ![Screenshot: Cross-Dating Plotter Widget](../assets/user_guide/07_cross_dating_plotter_startup.png)
+    ![Screenshot: Visual Cross-Dating Widget](../assets/user_guide/07_cross_dating_plotter_startup.png)
 
-=== "B: Candidate Alignment Options"
-    ![Screenshot: Cross-Dating Candidate Alignment Options](../assets/user_guide/07_cross_dating_candidates.png)
+=== "B: Best Overlaps"
+    ![Screenshot: Visual Cross-Dating Best Overlaps](../assets/user_guide/07_cross_dating_candidates.png)
 
 === "C: Rendered Reference Plot"
     ![Screenshot: Exported Reference Series Plot](../assets/user_guide/07_cross_dating_reference_series.jpg)
 
-*Figure 9: Visual cross-dating plotter synchronizing sample ring-width series with reference chronology: (A) Standard floating plotter interface with ±10-year buffer, (B) Candidate alignment suggestions ranked by correlation (r) and Gleichläufigkeit (GLK), and (C) Rendered reference series plot exported as `<sample>_ReferenceSeries.jpg`.*
+*Figure 9: Visual cross-dating: (A) the plot with the sample (red) against the reference series (yellow) and the average (white), (B) the best overlaps ranked by Pearson correlation (r) and Gleichläufigkeit (GLK), and (C) the reference plot exported as `<sample>_ReferenceSeries.jpg`.*
 
 ### How It Works
-- Computes mean ring width (`MRW`) from the ring boundaries currently in the viewer.
-- Renders dual interactive curves in a Matplotlib canvas: the sample series and the reference series.
-- Supports calendar year ranges spanning from prehistoric/BCE periods down to **`-100,000`** up to **`9,999`** (CE).
-- Formats negative/prehistoric years as plain integers on axes and dynamically calculates gridline steps (e.g., 10, 20, 50, 100, 200, 500, 1000 years) based on the active viewing span.
-- **Floating Presentation & Sizing Grip**: Opens automatically as a floating window centered on the active screen with a 100 px margin and a prominent diagonal sizing grip, allowing flexible side-by-side positioning with the napari viewer.
-- **Year Range & Offset Slider Interaction**:
-    - The standard view automatically centers on the target ROXAS sample series with a default buffer of **$\pm 10$ years** on each side.
-    - To slide the sample series beyond this initial $\pm 10$ year window, adjust the **Year Range** slider to expand the visible time span. Expanding the Year Range slider automatically widens the allowable range of the **Offset** slider, allowing you to slide the series across decades or centuries.
-    - Both the **Year Range** (X-axis) and **Width Range** (Y-axis) sliders use split handle labels (lower bound below the bar, upper bound above) to prevent label overlap when handles are close together.
-- **Auto-Offset Alignment & Candidate Selection**:
-    - The **Find Best Overlap** feature scans offsets across the active time window to automatically maximize correlation ($r$) and sign agreement (GLK).
-    - **Flexible Partial Overlap**: Candidate alignment does not require the sample series to fall completely within the reference chronology bounds. A sample can extend beyond either end of the reference series (e.g., when the sample contains extra rings near the bark or pith that the reference chronology lacks), provided at least $\max(5, \lceil \frac{2}{3} \cdot N_{\text{sample}} \rceil)$ years overlap with the reference series. Statistical synchrony ($r$, GLK) is computed over the overlapping segment.
-    - **Use Mean Checkbox**: When checked, aligns the sample against the overall mean of all reference series in the file rather than a single individual column.
-    - **Interactive Candidate Alignment Buttons**: In addition to applying the top-ranked alignment, ROXAS AI generates interactive buttons for alternative candidate alignments displaying their full shifted year spans and statistical scores (e.g., `1900–1980 (r=0.642, glk=72)`). Clicking any candidate button instantly shifts the plot to that dating and updates the button to allow swapping back.
-- **Uniform Scaling Across Reference Plots & Full Period Span**:
-    - Reference plot figures are generated with a standardized vertical height of 800 pixels and a constant horizontal scale of **70 pixels per year** (`min(50 + (20 + span_years) * 70, 65000)`). The plot horizontal axis dynamically spans the full (shifted) ROXAS sample series and the reference overlap window with a $\pm 10$-year margin, ensuring rings extending outside the reference series remain completely visible.
-    - The plot legend clearly displays the full calendar year period of the ROXAS sample series (`RXS: <sample> (<start_year>-<end_year>)`), including any years extending beyond the reference chronology.
-- **Reference Plot Creation**:
-    - Reference plot images (`<sample>_ReferenceSeries.jpg`) are generated and saved when clicking **Export Plot**, clicking **Apply Changes**, or automatically during batch measurement runs in [9B - Batch Measure & Update](#9b-batch-measure-update).
-- **Statistical Synchrony Metrics**:
-    - Computes **Correlation coefficient ($r$)**, **Gleichläufigkeit (GLK / % sign agreement)**, and **$t$-value / statistical significance** in real time.
+- Computes the ring widths (µm) of the sample from the ring boundaries currently in the viewer and plots them (red) against the selected reference series (yellow) and the average of all series in the file (white).
+- The legend shows the sample's year span and its Pearson correlation ($r$) and Gleichläufigkeit (GLK) with the reference series and the average, updated as the sample is shifted.
+- Supports calendar years from **`-100,000`** (prehistoric/BCE) up to **`9,999`** (CE).
+
+#### The Plot
+The plot works like a video editor's timeline:
+
+- **Detail View** (large, top): shows the selected years. It opens on the sample with **±10 years** on either side. The first and last year of the sample are marked in red.
+- **Timeline** (bottom): shows every year of the reference and the sample. The highlighted window marks the years shown in the detail view, and a red bar marks the years of the sample.
+    - Drag the window's **edges** to show more or fewer years.
+    - Drag **inside** the window to move it.
+    - **Click beside** the window to center it there.
+- **Width Strip** (left): shows the spread of all ring widths. The highlighted window marks the widths shown in the detail view, and a red bar marks the widths of the sample. The widths follow the visible data until you drag the window; **double-click** the strip to fit them to the data again.
+
+#### Shifting the Sample
+- **Drag anywhere in the detail view**: the red series follows the mouse year by year. It stays within the years shown; widen the timeline window to shift it further.
+- **Left/Right Arrow Keys**: shift the series by one year, wherever the focus is in the cross-dating window. The view follows the series when it reaches an edge.
+
+#### Best Overlaps
+- The three positions of the sample with the highest Pearson correlation ($r$) of the raw ring widths are found automatically whenever the sample or the reference changes, and listed below the plot with their year span and scores (e.g., `#1   1900–1980   r=0.642  ·  glk=72`).
+- **Compare With**: find the overlaps with the selected **Reference series** or with the **Mean of all series** in the file.
+- Click an overlap to shift the sample there. The highlighted overlap is the one the sample is at; none is highlighted after shifting it elsewhere.
+- **Partial Overlap**: The sample may extend beyond either end of the reference (e.g., extra rings near the bark or pith that the reference lacks), as long as at least $\max(5, \lceil \frac{2}{3} \cdot N_{\text{sample}} \rceil)$ of its years overlap with it. $r$ and GLK are computed over the overlapping years.
+
+#### Exported Reference Plot
+- Reference plot images (`<sample>_ReferenceSeries.jpg`) are saved when clicking **Export Plot** or **Apply**, and during batch measurement runs in [9B - Batch Measure & Update](#9b-batch-measure-update).
+- They are 800 pixels high with a constant scale of **70 pixels per year**, spanning the whole (shifted) sample and its overlap with the reference with a ±10-year margin, so rings outside the reference stay visible.
+- The legend shows the full year span of the sample (`RXS: <sample> (<start_year>-<end_year>)`), including years beyond the reference.
 
 ### Cross-Dating Files Discovery & Folder Hierarchy Traversal
 
@@ -517,29 +524,29 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
 
 - **Multiple Files in the Same Directory**:
     - If two or more matching cross-dating files exist within the first directory where matches are found (e.g., `<project_root>/rings_series_site1.crossdating.txt` and `<project_root>/rings_series_site2.crossdating.txt`):
-        - All discovered cross-dating files are collected and populated into the **Crossdating File** dropdown combobox (`_crossdating_file_combo`).
-        - The widget automatically selects the first file in the list by default.
-        - Users can freely switch between files using the **Crossdating File** dropdown. Selecting a different file immediately re-reads the dataset, recalculates the series average, updates the **Reference Series** dropdown with all series columns from that file, and refreshes the plot.
+        - All of them are listed in the **File** dropdown, by file name (hover for the full path).
+        - The first file is selected by default.
+        - Selecting another file reads it, lists its series in the **Series** dropdown, and updates the plot and the best overlaps.
 - **Files in Different Directory Levels**:
     - Because traversal stops at the first directory containing matches, a cross-dating file located in a sample's local subfolder takes precedence over a cross-dating file located in parent or root directories.
 
 ### Files and Layers Saved
-- **In-Memory Modifications**: Clicking **Apply Changes** updates the year labels on the `Rings Years` text overlay, shifts `.rings` label indices, and marks the `.rings` layer as modified with the new outermost year.
-- **Annotated Overview Image (`<sample>_annotated.jpg`)**: Automatically re-generated and saved to disk with updated ring calendar year labels upon clicking **Apply Changes**.
-- **Reference Series Plot (`<sample>_ReferenceSeries.jpg`)**: Generated and saved to disk when clicking **Apply Changes** or **Export Plot** (or automatically during batch measurement updates via [9B - Batch Measure & Update](#9b-batch-measure-update)), plotting sample mean ring width (`MRW`) against the selected reference chronology.
+- **In-Memory Modifications**: Clicking **Apply** updates the year labels on the `Rings Years` text overlay, shifts `.rings` label indices, and marks the `.rings` layer as modified with the new outermost year.
+- **Annotated Overview Image (`<sample>_annotated.jpg`)**: Automatically re-generated and saved to disk with updated ring calendar year labels upon clicking **Apply**.
+- **Reference Series Plot (`<sample>_ReferenceSeries.jpg`)**: Generated and saved to disk when clicking **Apply** or **Export Plot** (or automatically during batch measurement updates via [9B - Batch Measure & Update](#9b-batch-measure-update)), plotting the sample's ring widths against the selected reference series.
 - **Metadata (`<sample>.metadata.json`)**: Updated with the validated outermost year (`rings_outmost_complete_year`) and the selected reference series column (`reference_series`). The cross-dating file path itself is not stored, enabling portable directory hierarchies.
 - **Ring Table Synchronization (`<sample>.rings_table.csv`)**: If measurement tables already exist on disk, their `YEAR` column is automatically updated to reflect the new dating.
 
 ### Key Controls & Options
-- **Crossdating File Dropdown**: Selects among multiple detected cross-dating files in the directory tree.
-- **Reference Series Dropdown**: Selects from individual series, site chronologies, or the auto-computed `"average"` column from the active cross-dating file. Automatically prioritizes columns whose names match the active sample stem.
-- **Use Mean Checkbox**: Toggles whether auto-alignment computes the best overlap against the composite average of all columns in the cross-dating file instead of the selected reference series column.
-- **Find Best Overlap Button**: Automatically scans temporal shifts to align sample and reference curves by maximizing correlation and sign agreement (GLK), supporting partial overlap alignments where samples extend beyond reference series endpoints, and generating interactive candidate alignment buttons.
-- **Candidate Alignment Buttons**: Interactive buttons created below the alignment row displaying the top alternative alignment year spans and scores (e.g., `1900–1980 (r=0.642, glk=72)`). Clicking any button shifts the plot to that dating and swaps previous alignment data for easy toggling.
-- **Year Range & Width Range Dual Sliders**: Interactively set X (calendar year range, supporting `-100,000` to `9,999`) and Y (ring width in $\mu\text{m}$) viewing windows, using split handle labels to avoid label overlap.
-- **Offset Slider**: Manually shifts sample dating relative to the reference chronology. Expanding the Year Range slider broadens the available offset adjustment window.
-- **Apply Changes Button**: Confirms the adjusted temporal offset, updates ring boundary year numbering, shifts the `.rings` layer labels, records the new outermost year in sample metadata (`rings_outmost_complete_year`), synchronizes `.rings_table.csv`, regenerates `<sample>_annotated.jpg`, and exports `<sample>_ReferenceSeries.jpg`.
-- **Export Plot Button**: Saves the current cross-dating plot as a publication-ready `<sample>_ReferenceSeries.jpg` image in the sample directory and records the validated reference series in `<sample>.metadata.json`.
+- **File Dropdown**: Selects among the cross-dating files found for the sample.
+- **Series Dropdown**: Selects the reference series of the file. Series whose names match the sample name are listed first, and the series recorded for the sample is preselected.
+- **Compare With (Reference series / Mean of all series)**: Whether the best overlaps are found with the selected series or with the mean of all series in the file.
+- **Best Overlaps**: The three best positions of the sample; click one to shift the sample there.
+- **Detail View / Arrow Keys**: Drag in the plot or press the left/right arrow keys to shift the sample.
+- **Timeline Window**: Selects the years shown: drag its edges to resize it, drag inside it to move it, click beside it to center it there.
+- **Width Strip Window**: Selects the ring widths (µm) shown; double-click the strip to fit them to the data again.
+- **Apply Button**: Confirms the new dating: updates the ring years, shifts the `.rings` layer labels, records the new outermost year in the sample metadata (`rings_outmost_complete_year`), updates `.rings_table.csv`, regenerates `<sample>_annotated.jpg`, and exports `<sample>_ReferenceSeries.jpg`.
+- **Export Plot Button**: Saves the current plot as `<sample>_ReferenceSeries.jpg` in the sample directory and records the reference series in `<sample>.metadata.json`, without changing the dating.
 
 ---
 
@@ -561,7 +568,7 @@ The **Samples Saving Widget** writes modified cell masks, ring boundaries, and u
     - `"Saved rings layer."` (when only `.rings` was modified)
     - `"Saved cells and rings layers."` (when both were modified)
     - `"No unsaved changes in cells or rings layers."` (when no changes were pending)
-- **Fast Saving Decoupled from Overview Rendering**: Manual layer saving does **not** redraw the annotated overview image (`<sample>_annotated.jpg`), ensuring saves complete in milliseconds without disk or CPU overhead. The annotated overview image is automatically regenerated at key workflow checkpoints instead: AI segmentation (3A/3B), **Update Year** (6), **Apply Changes** in cross-dating (7), and trait measurement (9A/9B).
+- **Fast Saving Decoupled from Overview Rendering**: Manual layer saving does **not** redraw the annotated overview image (`<sample>_annotated.jpg`), ensuring saves complete in milliseconds without disk or CPU overhead. The annotated overview image is automatically regenerated at key workflow checkpoints instead: AI segmentation (3A/3B), **Update Year** (6), **Apply** in cross-dating (7), and trait measurement (9A/9B).
 - Updates `<sample>.metadata.json` with updated ring counts, outermost year, and timestamps.
 - Operates in a non-blocking background worker thread.
 
@@ -679,7 +686,7 @@ The **Settings Widget** is a visual preferences manager that allows adjusting gl
 ### How It Works
 - Directly manages `settings.json` with dedicated input editors matching each data type (spinboxes, color selectors, list editors, checkboxes).
 - Prevents syntax errors, invalid datatypes, or formatting corruption.
-- **Floating Presentation & Sizing Grip**: Opens automatically as a floating window centered on the active screen with comfortable 50 px vertical margins and a prominent diagonal sizing grip.
+- **Floating Presentation & Sizing Grip**: Opens automatically as a floating window centered on the active screen with comfortable 50 px vertical margins and a prominent diagonal sizing grip. It stays a separate window and cannot be docked into the napari sidebar.
 - **Live Search & Filter**: Instant multi-term search filtering finds matching setting entries across all categories (e.g., typing `"gpu"` finds `try_to_use_gpu`, `"cwt"` finds `cwt_visualization` options), displaying the count of matching items and offering a clear button.
 - **Expand All / Collapse All**: Toggles the expansion state of all setting categories at once.
 - **Immediate Application Without Restart**: Applying changes writes `settings.json` to disk and immediately notifies all active widgets and listeners in the running session.
