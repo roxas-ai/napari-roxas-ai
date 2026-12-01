@@ -3,7 +3,7 @@ from typing import Optional
 import pandas as pd
 import pyqtgraph as pg
 from qtpy.QtCore import QRectF, Qt, Signal
-from qtpy.QtWidgets import QFrame, QSizePolicy, QWidget
+from qtpy.QtWidgets import QFrame, QGraphicsView, QSizePolicy, QWidget
 
 from ..._analysis._scales import value_bounds
 from .._style import PLOT_LINE_WIDTH
@@ -107,6 +107,15 @@ class CrossdatingTimeline(pg.GraphicsLayoutWidget):
             self._on_width_window_moved
         )
         self.scene().sigMouseClicked.connect(self._on_scene_clicked)
+
+    def close(self) -> bool:
+        """
+        Close as a plain widget. pyqtgraph's close() deletes every item of the
+        scene while the plots still refer to them, so a later repaint or event
+        on them crashes Qt (pytest-qt closes test widgets with it). The items
+        are deleted with the widget instead.
+        """
+        return QGraphicsView.close(self)
 
     def resizeEvent(self, ev) -> None:
         """
