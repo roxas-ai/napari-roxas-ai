@@ -7,7 +7,13 @@ import pyqtgraph as pg
 from qtpy.QtCore import Qt
 
 from ..._analysis._scales import year_grid_step
-from .._style import AXIS_COLOR, HINT_COLOR, LEFT_AXIS_WIDTH
+from .._style import (
+    AXIS_COLOR,
+    GRID_COLOR,
+    HINT_COLOR,
+    LEFT_AXIS_WIDTH,
+    LEGEND_TEXT_SIZE,
+)
 from ._plot_items import PlainAxis, SeriesDragViewBox, fix_ranges, series_data
 
 # Key, colour and drawing order of the series; the legend lists them in this order
@@ -39,10 +45,13 @@ class DetailPlot(pg.PlotItem):
         self.setLabel("left", "Width (μm)", color=AXIS_COLOR)
         self.getAxis("left").setWidth(LEFT_AXIS_WIDTH)
         self.showGrid(x=True, y=True, alpha=0.3)
+        # The grid lines are the axes' ticks: brighter than the axis lines
+        for name in ("bottom", "left"):
+            self.getAxis(name).setTickPen(pg.mkPen(GRID_COLOR))
 
         legend = self.addLegend(
             offset=(-10, 10),
-            labelTextSize="9pt",
+            labelTextSize=LEGEND_TEXT_SIZE,
             brush=pg.mkBrush(0, 0, 0, 200),
             pen=pg.mkPen(AXIS_COLOR),
         )

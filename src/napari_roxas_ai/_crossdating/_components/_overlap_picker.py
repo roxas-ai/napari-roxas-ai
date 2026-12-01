@@ -38,7 +38,7 @@ class OverlapPicker(QGroupBox):
     def __init__(
         self, count: int = 3, parent: Optional[QWidget] = None
     ) -> None:
-        super().__init__("Best overlaps", parent)
+        super().__init__("Best Statistical Matches", parent)
         self._overlaps: list[Overlap] = []
 
         tooltip = (
@@ -68,7 +68,7 @@ class OverlapPicker(QGroupBox):
             "Year of the sample's last ring: enter one to move the sample there"
         )
         self.year_spinbox.valueChanged.connect(self.year_entered.emit)
-        year_label = QLabel("Last ring year")
+        year_label = QLabel("Last Complete Ring Year")
         year_label.setBuddy(self.year_spinbox)
         radio_row.addWidget(year_label)
         radio_row.addWidget(self.year_spinbox)
@@ -88,9 +88,13 @@ class OverlapPicker(QGroupBox):
             button = QPushButton()
             button.setCheckable(True)
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+            # The same border width in both states, only its colour changes:
+            # otherwise the button's height depends on whether it was
+            # checked when its size was measured
             button.setStyleSheet(
-                "QPushButton { text-align: left; }"
-                f"QPushButton:checked {{ border: 2px solid {SELECTION_COLOR};"
+                "QPushButton { text-align: left;"
+                " border: 2px solid transparent; }"
+                f"QPushButton:checked {{ border-color: {SELECTION_COLOR};"
                 " background-color: #1f4f78; color: white; }"
             )
             button.clicked.connect(

@@ -463,13 +463,13 @@ The **Visual Cross-Dating** widget plots the tree-ring width (TRW) series of the
 === "A: Standard View"
     ![Screenshot: Visual Cross-Dating Widget](../assets/user_guide/07_cross_dating_plotter_startup.png)
 
-=== "B: Best Overlaps"
-    ![Screenshot: Visual Cross-Dating Best Overlaps](../assets/user_guide/07_cross_dating_candidates.png)
+=== "B: Best Statistical Matches"
+    ![Screenshot: Visual Cross-Dating Best Statistical Matches](../assets/user_guide/07_cross_dating_candidates.png)
 
 === "C: Rendered Reference Plot"
     ![Screenshot: Exported Reference Series Plot](../assets/user_guide/07_cross_dating_reference_series.jpg)
 
-*Figure 9: Visual cross-dating: (A) the plot with the sample (red) against the reference series (yellow) and the average (white), (B) the best overlaps ranked by Pearson correlation (r) and Gleichläufigkeit (GLK), and (C) the reference plot exported as `<sample>_ReferenceSeries.jpg`.*
+*Figure 9: Visual cross-dating: (A) the plot with the sample (red) against the reference series (yellow) and the average (white), (B) the best statistical matches ranked by Pearson correlation (r) and Gleichläufigkeit (GLK), and (C) the reference plot exported as `<sample>_ReferenceSeries.jpg`.*
 
 ### How It Works
 - Computes the ring widths (µm) of the sample from the ring boundaries currently in the viewer and plots them (red) against the selected reference series (yellow) and the average of all series in the file (white).
@@ -490,9 +490,9 @@ The plot works like a video editor's timeline:
 #### Shifting the Sample
 - **Drag anywhere in the detail view**: the red series follows the mouse year by year. It stays within the years shown; widen the timeline window to shift it further.
 - **Left/Right Arrow Keys**: shift the series by one year, wherever the focus is in the cross-dating window. The view follows the series when it reaches an edge.
-- **Last Ring Year** (top right): shows the year of the sample's last (outermost) ring at its current position. Type a year and press **Enter** (or click elsewhere) to move the sample's last ring there; its up/down arrows shift the sample by one year.
+- **Last Complete Ring Year** (top right): shows the year of the sample's last (outermost) ring at its current position. Type a year and press **Enter** (or click elsewhere) to move the sample's last ring there; its up/down arrows shift the sample by one year.
 
-#### Best Overlaps
+#### Best Statistical Matches
 - The three positions of the sample with the highest Pearson correlation ($r$) of the raw ring widths are found automatically whenever the sample or the reference changes, and listed above the plot with their year span and scores (e.g., `#1   1900–1980   r=0.642  ·  glk=72`).
 - **Compare With**: find the overlaps with the selected **Reference series** or with the **Mean of all series** in the file.
 - Click an overlap to shift the sample there. The highlighted overlap is the one the sample is at; none is highlighted after shifting it elsewhere.
@@ -528,7 +528,7 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
     - If two or more matching cross-dating files exist within the first directory where matches are found (e.g., `<project_root>/rings_series_site1.crossdating.txt` and `<project_root>/rings_series_site2.crossdating.txt`):
         - All of them are listed in the **File** dropdown, by file name (hover for the full path).
         - The first file is selected by default.
-        - Selecting another file reads it, lists its series in the **Series** dropdown, and updates the plot and the best overlaps.
+        - Selecting another file reads it, lists its series in the **Series** dropdown, and updates the plot and the best statistical matches.
 - **Files in Different Directory Levels**:
     - Because traversal stops at the first directory containing matches, a cross-dating file located in a sample's local subfolder takes precedence over a cross-dating file located in parent or root directories.
 
@@ -542,9 +542,9 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
 ### Key Controls & Options
 - **File Dropdown**: Selects among the cross-dating files found for the sample.
 - **Series Dropdown**: Selects the reference series of the file. Series whose names match the sample name are listed first, and the series recorded for the sample is preselected.
-- **Compare With (Reference series / Mean of all series)**: Whether the best overlaps are found with the selected series or with the mean of all series in the file.
-- **Best Overlaps**: The three best positions of the sample; click one to shift the sample there.
-- **Last Ring Year**: The year of the sample's last ring; enter a year to move the sample there.
+- **Compare With (Reference series / Mean of all series)**: Whether the best statistical matches are found with the selected series or with the mean of all series in the file.
+- **Best Statistical Matches**: The three best positions of the sample; click one to shift the sample there.
+- **Last Complete Ring Year**: The year of the sample's last ring; enter a year to move the sample there.
 - **Detail View / Arrow Keys**: Drag in the plot or press the left/right arrow keys to shift the sample.
 - **Timeline Window**: Selects the years shown: drag its edges to resize it, drag inside it to move it, click beside it to center it there, double-click the timeline to center it on the sample.
 - **Width Strip Window**: Selects the ring widths (µm) shown; double-click the strip to fit them to the data again.

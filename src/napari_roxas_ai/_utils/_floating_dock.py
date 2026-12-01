@@ -11,8 +11,8 @@ Geometry = Callable[[QRect, QSize], QRect]
 
 
 def maximized_geometry(available: QRect, size_hint: QSize) -> QRect:
-    """Nearly the whole screen, with a margin of 100 px on all sides."""
-    margin = 100
+    """Nearly the whole screen, with a margin of 50 px on all sides."""
+    margin = 50
     return QRect(
         available.left() + margin,
         available.top() + margin,
@@ -23,7 +23,7 @@ def maximized_geometry(available: QRect, size_hint: QSize) -> QRect:
 
 def column_geometry(available: QRect, size_hint: QSize) -> QRect:
     """
-    A centered column as tall as the screen less 100 px, wide enough to read
+    A centered column as tall as the screen less 50 px, wide enough to read
     its content (at least 600 px).
     """
     height = max(200, available.height() - 100)
