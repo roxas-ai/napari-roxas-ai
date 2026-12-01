@@ -31,3 +31,27 @@ def remove_border_touching_components(binary: np.ndarray) -> np.ndarray:
 
     mask[np.isin(labeled, border_labels)] = False
     return mask.astype("uint8")
+
+
+def remove_components_intersecting(
+    binary: np.ndarray, mask: np.ndarray
+) -> np.ndarray:
+    """
+    Remove the connected components of `binary` that overlap `mask` in at
+    least one pixel. Both are 2D arrays of the same shape (any nonzero is on).
+    Returns a uint8 array with values 0/1.
+    """
+    if binary.shape != mask.shape:
+        raise ValueError(
+            f"Shapes differ: binary={binary.shape}, mask={mask.shape}"
+        )
+
+    components = binary > 0
+    labeled, num = ndi.label(components, structure=np.ones((3, 3), dtype=bool))
+    if num == 0:
+        return components.astype("uint8")
+
+    hit_labels = np.unique(labeled[mask > 0])
+    hit_labels = hit_labels[hit_labels != 0]
+    components[np.isin(labeled, hit_labels)] = False
+    return components.astype("uint8")

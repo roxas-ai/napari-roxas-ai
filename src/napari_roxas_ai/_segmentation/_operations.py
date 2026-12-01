@@ -19,13 +19,15 @@ from napari_roxas_ai._writer._writer import save_sample_annotated_image
 from .._utils._metadata_keys import SAMPLE_METADATA_PREFIXES
 from .._utils._segmentation_postprocess import (
     remove_border_touching_components,
+    remove_components_intersecting,
 )
 from .._utils._torch_device import select_torch_device
 
 # Disable DecompressionBomb warnings for large images
 Image.MAX_IMAGE_PIXELS = None
 
-# Progress steps of each phase of a single segmentation
+# The models of the "use decay analysis" option
+DECAY_MODELS_PATH = Path(__file__).parent / "_models" / "_decay"
 
 
 def segment_sample(
@@ -35,9 +37,12 @@ def segment_sample(
     try_gpu: bool,
     cells_name: str,
     rings_name: str,
+    decay_model_path: Optional[Path] = None,
 ):
     """
     Segment the cells and the rings of one image.
+
+    With a decay model, the cells touching a decay area are left out.
 
     Returns {"cells": {"data", "name"}, "rings": {"data", "name", "features"}}
     with the segmented parts.
@@ -54,25 +59,23 @@ def segment_sample(
         yield Progress(start, total, "Loading the cells model…")
         _import_torch()
         cells_model = load_cells_model(cells_model_path, try_gpu)
+        decay_model = None
+        if decay_model_path is not None:
+            decay_model = load_decay_model(decay_model_path, try_gpu)
         start += PHASE_STEPS
 
         yield Progress(start, total, "Detecting cells…")
-        steps = cells_model.infer_steps(image)
+        detection = detect_cells(image, cells_model, decay_model)
         while True:
             try:
-                done, patches = next(steps)
+                fraction, message = next(detection)
             except StopIteration as stop:
-                cells_labels = stop.value
+                cells_binary = stop.value
                 break
             yield Progress(
-                start + PHASE_STEPS * done // patches,
-                total,
-                f"Detecting cells {done}/{patches}",
+                start + int(PHASE_STEPS * fraction), total, message
             )
 
-        # Normalize to 0/1 and remove border-touching components
-        cells_binary = (cells_labels > 0).astype("uint8")
-        cells_binary = remove_border_touching_components(cells_binary)
         results["cells"] = {"data": cells_binary, "name": cells_name}
         start += PHASE_STEPS
 
@@ -105,19 +108,24 @@ def segment_samples(
     rings_extension: str,
     default_rings_year: Any,
     project_dir: str,
+    decay_model_path: Optional[Path] = None,
 ):
     """
     Segment the scans one after the other and write the cells and/or rings
     files and the annotated image of each.
+
+    With a decay model, the cells touching a decay area are left out.
 
     A scan that fails is reported and skipped.
     """
     total = len(scan_file_paths)
     yield Progress(0, total, "Loading the models…")
     _import_torch()
-    cells_model = rings_model = None
+    cells_model = rings_model = decay_model = None
     if cells_model_path is not None:
         cells_model = load_cells_model(cells_model_path, try_gpu)
+        if decay_model_path is not None:
+            decay_model = load_decay_model(decay_model_path, try_gpu)
     if rings_model_path is not None:
         rings_model = load_rings_model(rings_model_path, try_gpu)
 
@@ -141,9 +149,9 @@ def segment_samples(
             rings_features = pd.DataFrame()
 
             if cells_model is not None:
-                cells_labels = cells_model.infer(scan_data)
-                cells_binary = (cells_labels > 0).astype("uint8")
-                cells_binary = remove_border_touching_components(cells_binary)
+                cells_binary = _run_to_end(
+                    detect_cells(scan_data, cells_model, decay_model)
+                )
                 cells_data = (cells_binary * 255).astype("uint8")
 
                 cells_layer_name = (
@@ -265,6 +273,53 @@ def segment_samples(
         yield Message(summary)
 
 
+def detect_cells(image: np.ndarray, cells_model, decay_model=None):
+    """
+    The cells of an image as a 0/1 mask, without the cells touching the
+    border or, with a decay model, a decay area. The models are loaded.
+
+    Yields (fraction done, message) for each inferred patch.
+    """
+    stages = 1 if decay_model is None else 2
+    decay_mask = None
+    if decay_model is not None:
+        decay_mask = yield from _infer_steps(
+            decay_model, image, "Detecting decay", 0, stages
+        )
+    cells_labels = yield from _infer_steps(
+        cells_model, image, "Detecting cells", stages - 1, stages
+    )
+
+    # Normalize to 0/1 and remove border-touching components
+    cells_binary = (cells_labels > 0).astype("uint8")
+    cells_binary = remove_border_touching_components(cells_binary)
+    if decay_mask is not None:
+        cells_binary = remove_components_intersecting(
+            cells_binary, decay_mask
+        )
+    return cells_binary
+
+
+def _infer_steps(model, image, label: str, stage: int, stages: int):
+    """Run model.infer_steps as one of `stages` equal stages."""
+    steps = model.infer_steps(image)
+    while True:
+        try:
+            done, patches = next(steps)
+        except StopIteration as stop:
+            return stop.value
+        yield (stage + done / patches) / stages, f"{label} {done}/{patches}"
+
+
+def _run_to_end(generator):
+    """The return value of a generator, its yields are ignored."""
+    while True:
+        try:
+            next(generator)
+        except StopIteration as stop:
+            return stop.value
+
+
 def _import_torch() -> None:
     import torch
 
@@ -273,8 +328,16 @@ def _import_torch() -> None:
 
 
 def load_cells_model(package_path: Path, try_gpu: bool):
+    return _load_packaged_model(package_path, try_gpu, "Cells")
+
+
+def load_decay_model(package_path: Path, try_gpu: bool):
+    return _load_packaged_model(package_path, try_gpu, "Decay")
+
+
+def _load_packaged_model(package_path: Path, try_gpu: bool, name: str):
     """
-    The cells model of a torch.package bundle: its code (infer, infer_steps)
+    The model of a torch.package bundle: its code (infer, infer_steps)
     is part of the bundle, pickled as <model package>/model.pkl.
     """
     from torch.package import PackageImporter
@@ -283,11 +346,11 @@ def load_cells_model(package_path: Path, try_gpu: bool):
     packages = importer.file_structure(include="*/model.pkl").children
     if not packages:
         raise ValueError(f"No model.pkl in the model bundle {package_path}")
-    cells_model = importer.load_pickle(next(iter(packages)), "model.pkl")
+    model = importer.load_pickle(next(iter(packages)), "model.pkl")
     # Moves the model and chooses autocast (the bundle's setter)
-    cells_model.available_device = select_torch_device(try_gpu)
-    print(f"Cells model running on: {cells_model.available_device}")
-    return cells_model
+    model.available_device = select_torch_device(try_gpu)
+    print(f"{name} model running on: {model.available_device}")
+    return model
 
 
 def load_rings_model(package_path: Path, try_gpu: bool):
