@@ -500,7 +500,7 @@ The plot works like a video editor's timeline:
 
 #### Exported Reference Plot
 - Reference plot images (`<sample>_ReferenceSeries.jpg`) are saved when clicking **Export Plot**, **Apply Year** or **Apply & Close**, and during batch measurement runs in [9B - Batch Measure & Update](#9b-batch-measure-update).
-- They are 800 pixels high with a constant scale of **70 pixels per year**, spanning the whole (shifted) sample and its overlap with the reference with a ±10-year margin, so rings outside the reference stay visible.
+- They are 800 pixels high with a constant scale of **70 pixels per year**, spanning the whole (shifted) sample with a ±10-year margin, so rings outside the reference stay visible.
 - The legend shows the full year span of the sample (`RXS: <sample> (<start_year>-<end_year>)`), including years beyond the reference.
 
 ### Cross-Dating Files Discovery & Folder Hierarchy Traversal

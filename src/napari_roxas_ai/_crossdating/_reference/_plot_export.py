@@ -27,21 +27,16 @@ def _plotted_years(
     plot_df: pd.DataFrame, shifted: pd.Series
 ) -> tuple[int, int]:
     """
-    Years to plot: the shifted sample and its overlap with the reference, or
-    all data without overlap.
+    Years to plot: those of the shifted sample, wherever it is (its overlap
+    with the reference lies within them). The reference's years only
+    without a sample.
     """
-    reference = plot_df["reference_series"]
-    overlap = reference.index[
-        reference.notna() & shifted.reindex(reference.index).notna()
-    ].tolist()
-    sample_years = shifted.dropna().index.tolist()
-    if overlap:
-        years = overlap + sample_years
-    else:
-        years = reference.dropna().index.tolist() + sample_years
-    if not years:
+    years = shifted.dropna().index
+    if len(years) == 0:
+        years = plot_df["reference_series"].dropna().index
+    if len(years) == 0:
         return 0, 0
-    return int(min(years)), int(max(years))
+    return int(years.min()), int(years.max())
 
 
 def save_crossdating_plot(
