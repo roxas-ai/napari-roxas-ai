@@ -1,3 +1,4 @@
+import os
 import time
 
 import numpy as np
@@ -13,21 +14,34 @@ from napari_roxas_ai._crossdating._components._visual import (
 )
 
 
+# Synthetic mouse drags don't reach pyqtgraph on the headless GitHub runners
+# (Xvfb), so these tests only run locally
+needs_real_mouse = pytest.mark.skipif(
+    bool(os.environ.get("CI")),
+    reason="synthetic mouse drags don't reach pyqtgraph on headless CI runners",
+)
+
+
 def _sample(values=None) -> pd.Series:
     """A 10-ring sample series, 1991-2000."""
     values = [10.0] * 10 if values is None else values
     return pd.Series(values, index=np.arange(1991, 2001), dtype=float)
 
 
-@pytest.fixture
-def timeline(qtbot):
-    """A shown timeline: the sample 1991-2000 against a 1900-2099 reference."""
-    widget = CrossdatingTimeline()
-    qtbot.addWidget(widget)
+def _with_series(widget: CrossdatingTimeline) -> CrossdatingTimeline:
+    """The sample 1991-2000 against a 1900-2099 reference."""
     years = np.arange(1900, 2100)
     widget.set_series(
         pd.Series(10.0, index=years), pd.Series(10.0, index=years), _sample()
     )
+    return widget
+
+
+@pytest.fixture
+def timeline(qtbot):
+    """A shown timeline: the sample 1991-2000 against a 1900-2099 reference."""
+    widget = _with_series(CrossdatingTimeline())
+    qtbot.addWidget(widget)
     # Shown, so that the mouse can be dragged across it
     widget.resize(1200, 600)
     widget.show()
@@ -94,6 +108,7 @@ def test_shows_the_sample_with_a_margin(timeline):
     assert _sample_years(timeline) == (1991, 2000)
 
 
+@needs_real_mouse
 def test_dragging_the_plot_shifts_the_series(timeline):
     offsets = []
     timeline.offset_changed.connect(offsets.append)
@@ -107,11 +122,13 @@ def test_dragging_the_plot_shifts_the_series(timeline):
     assert offsets[-1] == 5
 
 
+@needs_real_mouse
 def test_series_cannot_be_dragged_out_of_view(timeline):
     _drag(timeline, timeline.detail, 1985, 2025)
     assert _sample_years(timeline) == (2001, 2010)
 
 
+@needs_real_mouse
 def test_widening_the_timeline_window(timeline):
     """Dragging the window's right edge shows more years, the series can follow."""
     _drag(timeline, timeline.overview, 2010, 2050)
@@ -122,6 +139,7 @@ def test_widening_the_timeline_window(timeline):
     assert _sample_years(timeline) == (2031, 2040)
 
 
+@needs_real_mouse
 def test_moving_the_timeline_window(timeline):
     """Dragging inside the window moves it and keeps its width."""
     _drag(timeline, timeline.overview, 1995, 2025)
@@ -130,6 +148,7 @@ def test_moving_the_timeline_window(timeline):
     assert _sample_years(timeline) == (1991, 2000)
 
 
+@needs_real_mouse
 def test_series_longer_than_view_keeps_covering_it(timeline):
     _drag(timeline, timeline.overview, 1981, 1993)
     _drag(timeline, timeline.overview, 2010, 1997)
@@ -152,7 +171,7 @@ def test_set_offset_shows_given_years_or_recenters(timeline):
     assert _shown_years(timeline) == (1931, 1960)
 
 
-def test_arrow_keys_shift_the_series(timeline, qtbot):
+def test_arrow_keys_shift_the_series(qtbot):
     """
     Left/right shift the series by a year wherever the focus is in the
     window, also on radio buttons they would otherwise switch, and the view
@@ -161,7 +180,11 @@ def test_arrow_keys_shift_the_series(timeline, qtbot):
     window = QWidget()
     qtbot.addWidget(window)
     layout = QVBoxLayout(window)
+    # Its own timeline, built inside the window: reparenting the fixture's
+    # shown top-level timeline crashed under Xvfb
+    timeline = _with_series(CrossdatingTimeline(window))
     layout.addWidget(timeline)
+    window.resize(1200, 700)
     first, second = QRadioButton("first"), QRadioButton("second")
     first.setChecked(True)
     layout.addWidget(first)
