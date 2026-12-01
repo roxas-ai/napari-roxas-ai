@@ -354,9 +354,11 @@ class CrossDatingPlotterWidget(Container):
         self._sync_rings_editor_year()
         self._export_plot()
         # Redraw the annotated image with the shifted ring years
-        save_layers_annotated_image(
+        annotated_path = save_layers_annotated_image(
             self._viewer.layers, layer.metadata.get("sample_stem_path")
         )
+        if annotated_path is not None:
+            show_info(f"Annotated image exported to: {annotated_path}")
 
     def _apply_and_close(self):
         """Apply the offset, then close the window as its close button does."""
