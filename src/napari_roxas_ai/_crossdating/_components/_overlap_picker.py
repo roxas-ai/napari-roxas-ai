@@ -8,24 +8,32 @@ from qtpy.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QPushButton,
+    QLabel,
     QRadioButton,
     QSizePolicy,
+    QSpinBox,
     QWidget,
 )
 
 from .._analysis._overlaps import Overlap
-from ._style import CONTROL_ROW_HEIGHT, SELECTION_COLOR
+from .._year_limits import MAX_LAST_RING_YEAR, MIN_LAST_RING_YEAR
+from ._style import SELECTION_COLOR
 
 
 class OverlapPicker(QGroupBox):
     """
     Three overlap options to pick one from, found with the reference or the
     mean of all series. The options stay in place while empty.
+
+    Beside them, the year of the sample's last ring: it shows where the
+    sample is, and a year entered there moves it (year_entered).
     """
 
     overlap_picked = Signal(object)
     # Whether the overlaps are to be found with the mean of all series
     compare_with_changed = Signal(bool)
+    # A last ring year entered by the user
+    year_entered = Signal(int)
 
     def __init__(
         self, count: int = 3, parent: Optional[QWidget] = None
@@ -42,7 +50,6 @@ class OverlapPicker(QGroupBox):
         self.reference_radio.setChecked(True)
         self._radio_group = QButtonGroup(self)
         radios = QWidget()
-        radios.setFixedHeight(CONTROL_ROW_HEIGHT)
         radio_row = QHBoxLayout(radios)
         radio_row.setContentsMargins(0, 0, 0, 0)
         for radio in (self.reference_radio, self.mean_radio):
@@ -50,6 +57,23 @@ class OverlapPicker(QGroupBox):
             self._radio_group.addButton(radio)
             radio_row.addWidget(radio)
         radio_row.addStretch(1)
+
+        # Applied on Enter, on leaving the field and on each step of its
+        # arrows, not on every digit typed
+        self.year_spinbox = QSpinBox()
+        self.year_spinbox.setRange(MIN_LAST_RING_YEAR, MAX_LAST_RING_YEAR)
+        self.year_spinbox.setKeyboardTracking(False)
+        self.year_spinbox.setMinimumWidth(80)
+        self.year_spinbox.setToolTip(
+            "Year of the sample's last ring: enter one to move the sample there"
+        )
+        self.year_spinbox.valueChanged.connect(self.year_entered.emit)
+        year_label = QLabel("Last ring year")
+        year_label.setBuddy(self.year_spinbox)
+        radio_row.addWidget(year_label)
+        radio_row.addWidget(self.year_spinbox)
+        self.set_year(None)
+
         self._radio_group.buttonToggled.connect(
             lambda _button, checked: checked
             and self.compare_with_changed.emit(self.use_mean)
@@ -63,10 +87,9 @@ class OverlapPicker(QGroupBox):
         for index in range(count):
             button = QPushButton()
             button.setCheckable(True)
-            button.setFixedHeight(CONTROL_ROW_HEIGHT)
-            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
             button.setStyleSheet(
-                "QPushButton { text-align: left; padding: 0px 10px; }"
+                "QPushButton { text-align: left; }"
                 f"QPushButton:checked {{ border: 2px solid {SELECTION_COLOR};"
                 " background-color: #1f4f78; color: white; }"
             )
@@ -114,6 +137,24 @@ class OverlapPicker(QGroupBox):
                 button.setText(f"#{index + 1}   no position found")
                 button.setEnabled(False)
         self.set_selected(None)
+
+    def set_year(self, year: Optional[int]) -> None:
+        """Show the sample's last ring year, or disable the field without one."""
+        self.year_spinbox.blockSignals(True)
+        if year is None:
+            self.year_spinbox.setEnabled(False)
+            self.year_spinbox.clear()
+        else:
+            self.year_spinbox.setEnabled(True)
+            self.year_spinbox.setValue(int(year))
+        self.year_spinbox.blockSignals(False)
+
+    @property
+    def year(self) -> Optional[int]:
+        """The last ring year shown, if any."""
+        if not self.year_spinbox.isEnabled():
+            return None
+        return self.year_spinbox.value()
 
     def set_selected(self, index: Optional[int]) -> None:
         """Check the option at `index`, or none."""

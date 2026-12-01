@@ -7,12 +7,8 @@ HINT_COLOR = "#8a8f98"
 
 # Width in whole pixels of the series in the plot. Only 1 px lines are
 # antialiased: wider antialiased lines make dragging the series lag.
-PLOT_LINE_WIDTH = 1
+PLOT_LINE_WIDTH = 2
 
 # Width of the left axes of the detail plot and the overview, the same for
 # both so that their years line up
 LEFT_AXIS_WIDTH = 70
-
-# Height of the controls below the plot, the same in every column so that
-# their rows line up
-CONTROL_ROW_HEIGHT = 28

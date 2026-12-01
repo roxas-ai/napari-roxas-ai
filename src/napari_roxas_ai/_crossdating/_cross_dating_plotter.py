@@ -5,7 +5,7 @@ import napari.layers
 import pandas as pd
 from magicgui.widgets import Container, PushButton
 from napari.utils.notifications import show_info, show_warning
-from qtpy.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from qtpy.QtWidgets import QDockWidget, QHBoxLayout, QWidget
 
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._utils._callback_manager import (
@@ -27,7 +27,6 @@ from ._analysis._series import ring_width_series, shifted_sample
 from ._components._overlap_picker import OverlapPicker
 from ._components._reference_picker import ReferencePicker
 from ._components._visual import (
-    VIEW_MARGIN_YEARS,
     CrossdatingTimeline,
     SeriesArrowKeys,
 )
@@ -66,6 +65,7 @@ class CrossDatingPlotterWidget(Container):
         self.overlap_picker = OverlapPicker()
         self.overlap_picker.overlap_picked.connect(self._on_overlap_picked)
         self.overlap_picker.compare_with_changed.connect(self._refresh_overlaps)
+        self.overlap_picker.year_entered.connect(self._on_year_entered)
 
         self._export_plot_button = PushButton(
             text="Export plot",
@@ -73,13 +73,19 @@ class CrossDatingPlotterWidget(Container):
         )
         self._export_plot_button.changed.connect(self._export_plot)
         self._apply_changes_button = PushButton(
-            text="Apply",
+            text="Apply year",
             tooltip="Shift the ring years of the sample by the offset shown and export the plot",
         )
         self._apply_changes_button.changed.connect(self._apply_offset_to_layer)
+        self._apply_and_close_button = PushButton(
+            text="Apply && close",
+            tooltip="Apply the year, then close this window",
+        )
+        self._apply_and_close_button.changed.connect(self._apply_and_close)
 
+        self.native.layout().addWidget(self._build_top_bar())
         self.native.layout().addWidget(self.timeline, 1)
-        self.native.layout().addWidget(self._build_bottom_bar())
+        self.native.layout().addWidget(self._build_actions_bar())
 
         # The arrow keys shift the sample series anywhere in this window
         self._arrow_keys = SeriesArrowKeys(self.native, self.timeline)
@@ -92,26 +98,35 @@ class CrossDatingPlotterWidget(Container):
 
     # ------------------------------------------------------------- layout
 
-    def _build_bottom_bar(self) -> QWidget:
-        """The controls below the plot: reference, best overlaps, Export / Apply."""
-        self._apply_changes_button.native.setMinimumHeight(40)
-        self._apply_changes_button.native.setStyleSheet(
-            "QPushButton { background-color: #2f6fa3; color: white;"
-            " font-weight: bold; padding: 6px 18px; }"
-        )
-        actions = QWidget()
-        actions_layout = QVBoxLayout(actions)
-        actions_layout.setContentsMargins(0, 8, 0, 0)
-        actions_layout.addStretch(1)
-        actions_layout.addWidget(self._export_plot_button.native)
-        actions_layout.addWidget(self._apply_changes_button.native)
-
+    def _build_top_bar(self) -> QWidget:
+        """The controls above the plot: the reference, the sample's position."""
         bar = QWidget()
         layout = QHBoxLayout(bar)
-        layout.setContentsMargins(0, 4, 0, 0)
+        layout.setContentsMargins(0, 0, 0, 4)
         layout.addWidget(self.reference_picker, 3)
-        layout.addWidget(self.overlap_picker, 4)
-        layout.addWidget(actions, 2)
+        layout.addWidget(self.overlap_picker, 5)
+        return bar
+
+    def _build_actions_bar(self) -> QWidget:
+        """Export plot, Apply year and Apply & close side by side, on the right."""
+        buttons = (
+            self._export_plot_button,
+            self._apply_changes_button,
+            self._apply_and_close_button,
+        )
+        for button in buttons:
+            button.native.setMinimumWidth(140)
+        # The usual last step stands out
+        self._apply_and_close_button.native.setStyleSheet(
+            "QPushButton { background-color: #2f6fa3; color: white;"
+            " font-weight: bold; }"
+        )
+        bar = QWidget()
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(0, 6, 0, 0)
+        layout.addStretch(1)
+        for button in buttons:
+            layout.addWidget(button.native)
         return bar
 
     # ---------------------------------------------------------- the layer
@@ -242,11 +257,13 @@ class CrossDatingPlotterWidget(Container):
         )
         self._refresh_labels()
         self._refresh_overlaps()
+        self._show_last_ring_year()
 
     def _clear_plot(self):
         self.plot_df = None
         self.timeline.clear_series()
         self.overlap_picker.set_overlaps([])
+        self.overlap_picker.set_year(None)
 
     def _refresh_labels(self):
         """Legend with the agreement of the sample at its current offset."""
@@ -265,6 +282,23 @@ class CrossDatingPlotterWidget(Container):
     def _on_offset_changed(self, _offset: int):
         self._refresh_labels()
         self._sync_overlap_selection()
+        self._show_last_ring_year()
+
+    # ------------------------------------------------- the last ring year
+
+    def _show_last_ring_year(self):
+        """Show the year the sample's last ring is at with the current offset."""
+        if self.plot_df is None or self._input_layer is None:
+            self.overlap_picker.set_year(None)
+            return
+        self.overlap_picker.set_year(self._outmost_year() + self.timeline.offset)
+
+    def _on_year_entered(self, year: int):
+        """Move the sample so that its last ring is at `year`."""
+        if self.plot_df is None or self._input_layer is None:
+            return
+        # The view stays, widened where the series sticks out of it
+        self.timeline.set_offset(year - self._outmost_year())
 
     # -------------------------------------------------------- the overlaps
 
@@ -291,16 +325,13 @@ class CrossDatingPlotterWidget(Container):
         self.overlap_picker.set_selected(None)
 
     def _on_overlap_picked(self, overlap: Overlap):
-        """Shift the sample series to an overlap and show it with a margin."""
+        """
+        Shift the sample series to an overlap. The view stays, widened where
+        the series sticks out of it.
+        """
         if self._input_layer is None:
             return
-        self.timeline.set_offset(
-            overlap.offset_for(self._outmost_year()),
-            show_years=(
-                overlap.start_year - VIEW_MARGIN_YEARS,
-                overlap.end_year + VIEW_MARGIN_YEARS,
-            ),
-        )
+        self.timeline.set_offset(overlap.offset_for(self._outmost_year()))
 
     # ------------------------------------------------------ apply / export
 
@@ -310,14 +341,14 @@ class CrossDatingPlotterWidget(Container):
         if layer is None:
             return
         offset = self.timeline.offset
+        # The sample stays where it is shown, now dated there without an
+        # offset: so do the years shown
+        shown = self.timeline.x_window
         # Back to no offset first: the layer's events below redraw the plot
         # with the shifted years
-        self.timeline.set_offset(0)
-        years = shift_rings_layer_years(self._viewer, layer, offset)
-        if years is not None:
-            self.timeline.set_offset(0, show_years=(
-                years[0] - VIEW_MARGIN_YEARS, years[1] + VIEW_MARGIN_YEARS
-            ))
+        self.timeline.set_offset(0, show_years=shown)
+        if shift_rings_layer_years(self._viewer, layer, offset) is not None:
+            self.timeline.set_offset(0, show_years=shown)
         self._update_plot()
 
         self._sync_rings_editor_year()
@@ -326,6 +357,16 @@ class CrossDatingPlotterWidget(Container):
         save_layers_annotated_image(
             self._viewer.layers, layer.metadata.get("sample_stem_path")
         )
+
+    def _apply_and_close(self):
+        """Apply the offset, then close the window as its close button does."""
+        self._apply_offset_to_layer()
+        dock = self.native.parentWidget()
+        while dock is not None and not isinstance(dock, QDockWidget):
+            dock = dock.parentWidget()
+        if dock is not None:
+            # What napari's close button (x) calls
+            dock.destroyOnClose()
 
     def _sync_rings_editor_year(self):
         """Show the new outmost year in the rings editor, if it is open."""

@@ -160,15 +160,115 @@ def test_series_longer_than_view_keeps_covering_it(timeline):
     assert _sample_years(timeline) == (1988, 1997)
 
 
-def test_set_offset_shows_given_years_or_recenters(timeline):
+def test_set_offset_shows_the_given_years(timeline):
     timeline.set_offset(60, show_years=(2041, 2070))
     assert _sample_years(timeline) == (2051, 2060)
     assert _shown_years(timeline) == (2041, 2070)
 
-    # Without years to show, a series moved out of sight is centered again
-    timeline.set_offset(-50)
-    assert _sample_years(timeline) == (1941, 1950)
-    assert _shown_years(timeline) == (1931, 1960)
+
+def test_a_series_moved_within_the_view_keeps_it(timeline):
+    """A wide view chosen by the user stays when the series lands inside it."""
+    timeline.set_offset(0, show_years=(1900, 2099))
+
+    timeline.set_offset(-80)
+    assert _sample_years(timeline) == (1911, 1920)
+    assert _shown_years(timeline) == (1900, 2099)
+
+
+def test_a_series_moved_out_of_the_view_widens_it_on_that_side(timeline):
+    """Only the edge the series sticks out of moves, to 10 years beyond it."""
+    # Partly out on the right
+    timeline.set_offset(15)
+    assert _sample_years(timeline) == (2006, 2015)
+    assert _shown_years(timeline) == (1981, 2025)
+
+    # Far out on the left: the right edge stays
+    timeline.set_offset(-500)
+    assert _sample_years(timeline) == (1491, 1500)
+    assert _shown_years(timeline) == (1481, 2025)
+
+
+def test_the_last_ring_stays_within_the_supported_years(timeline):
+    """The sample's last ring (2000) can go from -100,000 to 9,999."""
+    timeline.set_offset(10_000)
+    assert _sample_years(timeline) == (9990, 9999)
+    assert timeline.offset == 7999
+
+    # Already at the limit: the arrow keys don't push it further
+    timeline.nudge_offset(1)
+    assert timeline.offset == 7999
+
+    timeline.set_offset(-200_000)
+    assert _sample_years(timeline) == (-100_009, -100_000)
+
+
+def _region(window):
+    return tuple(round(v, 6) for v in window.getRegion())
+
+
+def test_the_width_window_stops_at_the_ends_when_moved(timeline):
+    """Like the year window: a move keeps its size and stays on the strip."""
+    window = timeline.width_strip.window
+    low, high = timeline._width_bounds
+    timeline.width_strip.window.setRegion((low + 1, low + 3))
+    size = 2
+
+    # Dragged far below the strip, as by the mouse
+    window.setRegion((low - 1000, low - 1000 + size))
+    assert _region(window) == _region_of(low, low + size)
+    assert tuple(round(v, 6) for v in timeline.shown_widths) == _region_of(
+        low, low + size
+    )
+
+    window.setRegion((high + 1000 - size, high + 1000))
+    assert _region(window) == _region_of(high - size, high)
+
+
+def test_the_width_window_cannot_be_resized_beyond_the_strip(timeline):
+    window = timeline.width_strip.window
+    low, high = timeline._width_bounds
+    window.setRegion((low + 1, low + 3))
+
+    # One edge dragged past the end: cut there
+    window.setRegion((low - 50, low + 3))
+    assert _region(window) == _region_of(low, low + 3)
+
+    # Narrowed to almost nothing: back to where it was
+    window.setRegion((low + 1, low + 1.0001))
+    assert _region(window) == _region_of(low, low + 3)
+
+
+def _region_of(low, high):
+    return round(low, 6), round(high, 6)
+
+
+class _Click:
+    """A scene click as pyqtgraph reports it."""
+
+    def __init__(self, position, double):
+        self._position, self._double = position, double
+
+    def button(self):
+        return Qt.MouseButton.LeftButton
+
+    def scenePos(self):
+        return self._position
+
+    def double(self):
+        return self._double
+
+
+def test_double_clicking_the_timeline_centers_on_the_series(timeline):
+    timeline.set_offset(0, show_years=(1900, 2099))
+    view = timeline.overview.getViewBox()
+    on_overview = view.mapViewToScene(
+        QPointF(1950, sum(view.viewRange()[1]) / 2)
+    )
+
+    timeline._on_scene_clicked(_Click(on_overview, double=True))
+
+    assert _shown_years(timeline) == (1981, 2010)
+    assert _sample_years(timeline) == (1991, 2000)
 
 
 def test_arrow_keys_shift_the_series(qtbot):

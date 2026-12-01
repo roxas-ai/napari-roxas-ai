@@ -6,6 +6,7 @@ from qtpy.QtCore import QRectF, Qt, Signal
 from qtpy.QtWidgets import QFrame, QGraphicsView, QSizePolicy, QWidget
 
 from ..._analysis._scales import value_bounds
+from ..._year_limits import MAX_LAST_RING_YEAR, MIN_LAST_RING_YEAR
 from .._style import PLOT_LINE_WIDTH
 from ._detail_plot import DetailPlot
 from ._latest_only import LatestOnly
@@ -37,12 +38,13 @@ class CrossdatingTimeline(pg.GraphicsLayoutWidget):
       shifts the sample.
     - Overview: all years, with a window selecting the detail plot's years.
       Drag its edges to resize it, inside to move it, or click beside it
-      to center it there.
+      to center it there. Double-click it to center the view on the sample.
     - Width strip: all widths, with a window selecting the detail plot's
       widths. Double-click it to fit them to the data again.
 
     The view follows the sample until the user chooses the years or widths.
-    offset_changed reports every change of the offset.
+    offset_changed reports every change of the offset. The sample's last ring
+    can't be moved beyond the supported calendar years.
     """
 
     offset_changed = Signal(int)
@@ -180,6 +182,11 @@ class CrossdatingTimeline(pg.GraphicsLayoutWidget):
         self._years_chosen = False
         self._widths_chosen = False
 
+    def center_on_sample(self) -> None:
+        """Show the sample with a margin of VIEW_MARGIN_YEARS on either side."""
+        self._years_chosen = False
+        self._update()
+
     def fit_widths(self) -> None:
         """Fit the widths shown to the data shown again."""
         self._widths_chosen = False
@@ -206,7 +213,10 @@ class CrossdatingTimeline(pg.GraphicsLayoutWidget):
     def set_offset(
         self, offset: int, show_years: Optional[tuple[int, int]] = None
     ) -> None:
-        """Shift the sample by `offset` years and show `show_years`, if given."""
+        """
+        Shift the sample by `offset` years and show `show_years`, if given.
+        Otherwise the years shown stay, widened where the sample sticks out.
+        """
         if show_years is not None:
             self._years = whole_years(show_years)
             self._years_chosen = True
@@ -214,7 +224,7 @@ class CrossdatingTimeline(pg.GraphicsLayoutWidget):
 
     def nudge_offset(self, years: int) -> None:
         """Shift the sample by `years` more; the view follows it beyond its edges."""
-        offset = self._offset + years
+        offset = self._allowed_offset(self._offset + years)
         shifted = self._sample_period(offset)
         if shifted is None or self._years is None:
             return
@@ -222,7 +232,21 @@ class CrossdatingTimeline(pg.GraphicsLayoutWidget):
         self._years_chosen = True
         self._change_offset(offset, keep_view=True)
 
+    def _allowed_offset(self, offset: int) -> int:
+        """
+        `offset`, limited so that the sample's last ring stays within the
+        supported years.
+        """
+        if self._sample is None or len(self._sample.index) == 0:
+            return offset
+        last_ring = int(self._sample.index.max())
+        return int(min(
+            max(offset, MIN_LAST_RING_YEAR - last_ring),
+            MAX_LAST_RING_YEAR - last_ring,
+        ))
+
     def _change_offset(self, offset: int, keep_view: bool) -> None:
+        offset = self._allowed_offset(offset)
         changed = offset != self._offset
         self._offset = offset
         self._update(keep_view=keep_view)
@@ -343,6 +367,9 @@ class CrossdatingTimeline(pg.GraphicsLayoutWidget):
         year = self.overview.year_at(position)
         if year is None:
             return
+        if ev.double():
+            self.center_on_sample()
+            return
         grab = self.overview.grab_years()
         if self._window[0] - grab <= year <= self._window[1] + grab:
             return  # on the window, which moves or resizes it
@@ -363,13 +390,18 @@ class CrossdatingTimeline(pg.GraphicsLayoutWidget):
     # ----------------------------------------------------- the width window
 
     def _on_width_window_moved(self) -> None:
+        previous = self._widths or self._width_bounds
         widths = clamp_width_window(
-            self.width_strip.window.getRegion(), self._width_bounds
+            self.width_strip.window.getRegion(), previous, self._width_bounds
         )
         if widths is None:
+            # Too narrow: back to where it was
+            self.width_strip.show_window(previous)
             return
         self._widths = widths
         self._widths_chosen = True
+        # The window stays where it is allowed, like the year window
+        self.width_strip.show_window(widths)
         self.detail.show_widths(widths)
 
     # ---------------------------------------------------------- read-only

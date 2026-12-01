@@ -5,7 +5,6 @@ from qtpy.QtCore import Signal
 from qtpy.QtWidgets import QComboBox, QFormLayout, QGroupBox, QWidget
 
 from .._reference._loader import ReferenceFile
-from ._style import CONTROL_ROW_HEIGHT
 
 
 class ReferencePicker(QGroupBox):
@@ -33,7 +32,6 @@ class ReferencePicker(QGroupBox):
                 QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
             )
             combo.setMinimumContentsLength(8)
-            combo.setFixedHeight(CONTROL_ROW_HEIGHT)
             form.addRow(label, combo)
 
         self.file_combo.currentIndexChanged.connect(self._on_file_chosen)

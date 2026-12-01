@@ -198,10 +198,11 @@ Open **Plugins > ROXAS AI > 7 - Visual crossdating** to verify ring counts and c
     - The plot opens on the sample (red) with $\pm 10$ years on each side. The timeline below the plot shows all years; drag the edges of its window to show more or fewer years, or drag inside it to move it.
 4. **Shift the Sample**:
     - Drag anywhere in the plot, or press the left/right arrow keys, to shift the sample year by year. The legend updates $r$ and GLK as you go.
+    - To jump to a known date, type the year of the sample's last ring into **Last Ring Year** (above the plot) and press **Enter**.
 5. **Best Overlaps**:
-    - The three best positions, ranked by Pearson correlation ($r$), are listed below the plot. Choose whether they are found with the **Reference series** or the **Mean of all series**, and click one to shift the sample there.
+    - The three best positions, ranked by Pearson correlation ($r$), are listed above the plot. Choose whether they are found with the **Reference series** or the **Mean of all series**, and click one to shift the sample there.
 6. **Confirm Dating & Export Plot**:
-    - Click **Apply** to update the sample's outermost complete year metadata, shift ring years across `.rings` and `.rings_table.csv`, regenerate `<sample>_annotated.jpg`, and export the reference plot.
+    - Click **Apply Year** to update the sample's outermost complete year metadata, shift ring years across `.rings` and `.rings_table.csv`, regenerate `<sample>_annotated.jpg`, and export the reference plot. **Apply & Close** does the same and closes the window.
     - Click **Export Plot** to only save the `<sample>_ReferenceSeries.jpg` image (70 px per year) in the sample directory, without changing the dating.
 
 ---

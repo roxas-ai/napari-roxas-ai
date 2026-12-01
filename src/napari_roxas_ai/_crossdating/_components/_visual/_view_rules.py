@@ -6,10 +6,10 @@ import pandas as pd
 
 # Years shown on either side of the sample series
 VIEW_MARGIN_YEARS = 10
-# Re-center the view on the sample series if less of it than this is shown
-VISIBLE_FRACTION = 0.90
 # Fewest years the timeline window can be narrowed to
 MIN_WINDOW_YEARS = 2
+# Smallest share of all widths the width window can be narrowed to
+MIN_WIDTH_WINDOW_FRACTION = 0.02
 
 Span = tuple[float, float]
 
@@ -60,30 +60,31 @@ def settle_years_shown(
     """
     The years to show for `sample`, and whether they no longer just follow it.
 
-    Without a sample: the whole span. Not chosen yet, or less than
-    VISIBLE_FRACTION of the sample visible: the sample with a margin.
-    Otherwise: the years shown, within the span.
+    Without a sample: the whole span. Not chosen yet: the sample with a
+    margin. Otherwise the years shown, widened to cover the sample
+    (years_covering): the view never jumps away from what the user chose.
     """
     if sample is None:
         return span, chosen
-    around_sample = around(sample)
     if not chosen or shown is None:
-        return around_sample, True
+        return around(sample), True
+    return years_covering(shown, sample), True
 
+
+def years_covering(
+    shown: tuple[int, int], sample: tuple[int, int]
+) -> tuple[int, int]:
+    """
+    The years shown, each edge the sample sticks out of moved to
+    VIEW_MARGIN_YEARS beyond it. Unchanged if the sample is inside them.
+    """
     low, high = shown
     first, last = sample
-    if last > first:
-        visible = max(0, min(last, high) - max(first, low))
-        if visible < VISIBLE_FRACTION * (last - first):
-            return around_sample, True
-    elif not low <= first <= high:
-        return around_sample, True
-
-    min_year, max_year = span
-    return (
-        low if min_year <= low < max_year else around_sample[0],
-        high if min_year < high <= max_year else around_sample[1],
-    ), True
+    if first < low:
+        low = first - VIEW_MARGIN_YEARS
+    if last > high:
+        high = last + VIEW_MARGIN_YEARS
+    return low, high
 
 
 def years_following(
@@ -116,24 +117,31 @@ def drag_offset(
     return int(min(max(start + dragged, low), high))
 
 
-def clamp_year_window(
-    window: Span, previous: Span, bounds: Span
+def clamp_window(
+    window: Span, previous: Span, bounds: Span, min_size: float
 ) -> Optional[Span]:
     """
-    The year window kept within `bounds`. A move (same width as `previous`)
-    stops at the ends; a resize also at MIN_WINDOW_YEARS (None if narrower).
+    A selection window kept within `bounds`. A move (same size as `previous`)
+    stops at the ends; a resize also at `min_size` (None if smaller).
     """
     low, high = window
     bound_low, bound_high = bounds
-    width = high - low
-    if abs(width - (previous[1] - previous[0])) < 1e-9:
-        width = min(width, bound_high - bound_low)
-        low = min(max(low, bound_low), bound_high - width)
-        return low, low + width
+    size = high - low
+    if abs(size - (previous[1] - previous[0])) < 1e-9:
+        size = min(size, bound_high - bound_low)
+        low = min(max(low, bound_low), bound_high - size)
+        return low, low + size
     low, high = max(low, bound_low), min(high, bound_high)
-    if high - low < MIN_WINDOW_YEARS:
+    if high - low < min_size:
         return None
     return low, high
+
+
+def clamp_year_window(
+    window: Span, previous: Span, bounds: Span
+) -> Optional[Span]:
+    """The year window kept within `bounds`: see clamp_window."""
+    return clamp_window(window, previous, bounds, MIN_WINDOW_YEARS)
 
 
 def window_centered_on(year: float, window: Span, bounds: Span) -> Span:
@@ -142,10 +150,15 @@ def window_centered_on(year: float, window: Span, bounds: Span) -> Span:
     return clamp_year_window((year - half, year + half), window, bounds)
 
 
-def clamp_width_window(window: Span, bounds: Span) -> Optional[Span]:
-    """The width window cut to `bounds`; None if nothing is left."""
-    low, high = max(window[0], bounds[0]), min(window[1], bounds[1])
-    return (low, high) if high > low else None
+def clamp_width_window(
+    window: Span, previous: Span, bounds: Span
+) -> Optional[Span]:
+    """
+    The width window kept within `bounds`, like the year window: see
+    clamp_window.
+    """
+    min_size = MIN_WIDTH_WINDOW_FRACTION * (bounds[1] - bounds[0])
+    return clamp_window(window, previous, bounds, min_size)
 
 
 def value_range(series: pd.Series) -> Optional[Span]:

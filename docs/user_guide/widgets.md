@@ -484,20 +484,22 @@ The plot works like a video editor's timeline:
     - Drag the window's **edges** to show more or fewer years.
     - Drag **inside** the window to move it.
     - **Click beside** the window to center it there.
+    - **Double-click** the timeline to center the view on the sample again, with ±10 years on either side.
 - **Width Strip** (left): shows the spread of all ring widths. The highlighted window marks the widths shown in the detail view, and a red bar marks the widths of the sample. The widths follow the visible data until you drag the window; **double-click** the strip to fit them to the data again.
 
 #### Shifting the Sample
 - **Drag anywhere in the detail view**: the red series follows the mouse year by year. It stays within the years shown; widen the timeline window to shift it further.
 - **Left/Right Arrow Keys**: shift the series by one year, wherever the focus is in the cross-dating window. The view follows the series when it reaches an edge.
+- **Last Ring Year** (top right): shows the year of the sample's last (outermost) ring at its current position. Type a year and press **Enter** (or click elsewhere) to move the sample's last ring there; its up/down arrows shift the sample by one year.
 
 #### Best Overlaps
-- The three positions of the sample with the highest Pearson correlation ($r$) of the raw ring widths are found automatically whenever the sample or the reference changes, and listed below the plot with their year span and scores (e.g., `#1   1900–1980   r=0.642  ·  glk=72`).
+- The three positions of the sample with the highest Pearson correlation ($r$) of the raw ring widths are found automatically whenever the sample or the reference changes, and listed above the plot with their year span and scores (e.g., `#1   1900–1980   r=0.642  ·  glk=72`).
 - **Compare With**: find the overlaps with the selected **Reference series** or with the **Mean of all series** in the file.
 - Click an overlap to shift the sample there. The highlighted overlap is the one the sample is at; none is highlighted after shifting it elsewhere.
 - **Partial Overlap**: The sample may extend beyond either end of the reference (e.g., extra rings near the bark or pith that the reference lacks), as long as at least $\max(5, \lceil \frac{2}{3} \cdot N_{\text{sample}} \rceil)$ of its years overlap with it. $r$ and GLK are computed over the overlapping years.
 
 #### Exported Reference Plot
-- Reference plot images (`<sample>_ReferenceSeries.jpg`) are saved when clicking **Export Plot** or **Apply**, and during batch measurement runs in [9B - Batch Measure & Update](#9b-batch-measure-update).
+- Reference plot images (`<sample>_ReferenceSeries.jpg`) are saved when clicking **Export Plot**, **Apply Year** or **Apply & Close**, and during batch measurement runs in [9B - Batch Measure & Update](#9b-batch-measure-update).
 - They are 800 pixels high with a constant scale of **70 pixels per year**, spanning the whole (shifted) sample and its overlap with the reference with a ±10-year margin, so rings outside the reference stay visible.
 - The legend shows the full year span of the sample (`RXS: <sample> (<start_year>-<end_year>)`), including years beyond the reference.
 
@@ -531,9 +533,9 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
     - Because traversal stops at the first directory containing matches, a cross-dating file located in a sample's local subfolder takes precedence over a cross-dating file located in parent or root directories.
 
 ### Files and Layers Saved
-- **In-Memory Modifications**: Clicking **Apply** updates the year labels on the `Rings Years` text overlay, shifts `.rings` label indices, and marks the `.rings` layer as modified with the new outermost year.
-- **Annotated Overview Image (`<sample>_annotated.jpg`)**: Automatically re-generated and saved to disk with updated ring calendar year labels upon clicking **Apply**.
-- **Reference Series Plot (`<sample>_ReferenceSeries.jpg`)**: Generated and saved to disk when clicking **Apply** or **Export Plot** (or automatically during batch measurement updates via [9B - Batch Measure & Update](#9b-batch-measure-update)), plotting the sample's ring widths against the selected reference series.
+- **In-Memory Modifications**: Clicking **Apply Year** (or **Apply & Close**) updates the year labels on the `Rings Years` text overlay, shifts `.rings` label indices, and marks the `.rings` layer as modified with the new outermost year.
+- **Annotated Overview Image (`<sample>_annotated.jpg`)**: Automatically re-generated and saved to disk with updated ring calendar year labels upon clicking **Apply Year** or **Apply & Close**.
+- **Reference Series Plot (`<sample>_ReferenceSeries.jpg`)**: Generated and saved to disk when clicking **Apply Year**, **Apply & Close** or **Export Plot** (or automatically during batch measurement updates via [9B - Batch Measure & Update](#9b-batch-measure-update)), plotting the sample's ring widths against the selected reference series.
 - **Metadata (`<sample>.metadata.json`)**: Updated with the validated outermost year (`rings_outmost_complete_year`) and the selected reference series column (`reference_series`). The cross-dating file path itself is not stored, enabling portable directory hierarchies.
 - **Ring Table Synchronization (`<sample>.rings_table.csv`)**: If measurement tables already exist on disk, their `YEAR` column is automatically updated to reflect the new dating.
 
@@ -542,10 +544,12 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
 - **Series Dropdown**: Selects the reference series of the file. Series whose names match the sample name are listed first, and the series recorded for the sample is preselected.
 - **Compare With (Reference series / Mean of all series)**: Whether the best overlaps are found with the selected series or with the mean of all series in the file.
 - **Best Overlaps**: The three best positions of the sample; click one to shift the sample there.
+- **Last Ring Year**: The year of the sample's last ring; enter a year to move the sample there.
 - **Detail View / Arrow Keys**: Drag in the plot or press the left/right arrow keys to shift the sample.
-- **Timeline Window**: Selects the years shown: drag its edges to resize it, drag inside it to move it, click beside it to center it there.
+- **Timeline Window**: Selects the years shown: drag its edges to resize it, drag inside it to move it, click beside it to center it there, double-click the timeline to center it on the sample.
 - **Width Strip Window**: Selects the ring widths (µm) shown; double-click the strip to fit them to the data again.
-- **Apply Button**: Confirms the new dating: updates the ring years, shifts the `.rings` layer labels, records the new outermost year in the sample metadata (`rings_outmost_complete_year`), updates `.rings_table.csv`, regenerates `<sample>_annotated.jpg`, and exports `<sample>_ReferenceSeries.jpg`.
+- **Apply Year Button**: Confirms the new dating: updates the ring years, shifts the `.rings` layer labels, records the new outermost year in the sample metadata (`rings_outmost_complete_year`), updates `.rings_table.csv`, regenerates `<sample>_annotated.jpg`, and exports `<sample>_ReferenceSeries.jpg`.
+- **Apply & Close Button**: Does what **Apply Year** does, then closes the cross-dating window.
 - **Export Plot Button**: Saves the current plot as `<sample>_ReferenceSeries.jpg` in the sample directory and records the reference series in `<sample>.metadata.json`, without changing the dating.
 
 ---
@@ -568,7 +572,7 @@ The **Samples Saving Widget** writes modified cell masks, ring boundaries, and u
     - `"Saved rings layer."` (when only `.rings` was modified)
     - `"Saved cells and rings layers."` (when both were modified)
     - `"No unsaved changes in cells or rings layers."` (when no changes were pending)
-- **Fast Saving Decoupled from Overview Rendering**: Manual layer saving does **not** redraw the annotated overview image (`<sample>_annotated.jpg`), ensuring saves complete in milliseconds without disk or CPU overhead. The annotated overview image is automatically regenerated at key workflow checkpoints instead: AI segmentation (3A/3B), **Update Year** (6), **Apply** in cross-dating (7), and trait measurement (9A/9B).
+- **Fast Saving Decoupled from Overview Rendering**: Manual layer saving does **not** redraw the annotated overview image (`<sample>_annotated.jpg`), ensuring saves complete in milliseconds without disk or CPU overhead. The annotated overview image is automatically regenerated at key workflow checkpoints instead: AI segmentation (3A/3B), **Update Year** (6), **Apply Year** / **Apply & Close** in cross-dating (7), and trait measurement (9A/9B).
 - Updates `<sample>.metadata.json` with updated ring counts, outermost year, and timestamps.
 - Operates in a non-blocking background worker thread.
 

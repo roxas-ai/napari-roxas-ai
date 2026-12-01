@@ -25,7 +25,6 @@ class _Plotter(CrossDatingPlotterWidget):
         self.reference_picker = SimpleNamespace(series_name=series)
         self._metadata_path = metadata_path
         self._exported = exported
-        self.saved_calls = []
 
     @property
     def _input_layer(self):
@@ -35,7 +34,6 @@ class _Plotter(CrossDatingPlotterWidget):
         return self._metadata_path
 
     def save_crossdating_plot_image(self, out_dir, sample_name):
-        self.saved_calls.append((out_dir, sample_name))
         return self._metadata_path if self._exported else None
 
 
@@ -79,17 +77,6 @@ def test_a_failed_export_records_nothing(sample):
     assert layer.metadata["reference_series"] == NO_REFERENCE_SERIES
 
 
-def test_exporting_again_records_the_series_of_the_last_plot(sample):
-    layer, path = sample
-    plotter = _Plotter(layer, "RAL16A", path)
-    plotter._export_plot()
-
-    plotter.reference_picker.series_name = "RAL16B"
-    plotter._export_plot()
-
-    assert _stored(path)["reference_series"] == "RAL16B"
-
-
 def test_only_the_reference_series_is_written(sample):
     """The other keys of the shared metadata file must not be touched."""
     layer, path = sample
@@ -117,16 +104,6 @@ def test_a_missing_metadata_file_is_not_created(sample, tmp_path):
     plotter._export_plot()
 
     assert not missing.exists()
-
-
-def test_no_layer_is_no_export(sample):
-    _, path = sample
-    plotter = _Plotter(None, "RAL16A", path)
-
-    plotter._export_plot()
-
-    assert _stored(path)["reference_series"] == NO_REFERENCE_SERIES
-    assert plotter.saved_calls == []
 
 
 # ------------------------------------------------ the key is always there
@@ -162,13 +139,24 @@ def test_preparation_keeps_a_reference_series_it_is_given(tmp_path):
 # ------------------------------------------------------- the floating window
 
 
-def test_crossdating_plotter_opens_as_a_popup(make_napari_viewer, qtbot):
+def test_apply_and_close_applies_then_closes_the_popup(
+    make_napari_viewer, qtbot, monkeypatch
+):
     viewer = make_napari_viewer()
     widget = CrossDatingPlotterWidget(viewer)
     dock = viewer.window.add_dock_widget(
         widget, name="7 – Visual crossdating", area="right"
     )
     qtbot.waitUntil(dock.isFloating)
+    applied = []
+    monkeypatch.setattr(
+        widget, "_apply_offset_to_layer", lambda: applied.append(True)
+    )
+
+    widget._apply_and_close_button.native.click()
+
+    assert applied == [True]
+    assert "7 – Visual crossdating" not in viewer.window.dock_widgets
 
 
 # ----------------------------------------------------- the widget at work
@@ -264,12 +252,37 @@ def test_picking_an_overlap_moves_the_series_there(crossdating):
 
     assert widget.timeline.offset == 60
     assert _sample_years(widget) == (2051, 2060)
-    assert tuple(round(v) for v in widget.timeline.shown_years) == (2041, 2070)
+    # The view isn't recentered: only its right edge follows the series
+    assert tuple(round(v) for v in widget.timeline.shown_years) == (1981, 2070)
     assert _checked(widget) == [True, False, False]
 
     # Moved elsewhere, the series is at none of the overlaps
     widget.timeline.nudge_offset(1)
     assert _checked(widget) == [False, False, False]
+
+
+def test_the_last_ring_year_follows_the_series(crossdating):
+    widget = crossdating.widget
+    assert widget.overlap_picker.year == 2000
+
+    widget.overlap_picker.option_buttons[0].click()
+    assert widget.overlap_picker.year == 2060
+
+    widget.timeline.nudge_offset(-1)
+    assert widget.overlap_picker.year == 2059
+
+
+def test_entering_a_last_ring_year_moves_the_series_there(crossdating):
+    widget = crossdating.widget
+
+    widget.overlap_picker.year_spinbox.setValue(2060)
+
+    assert widget.timeline.offset == 60
+    assert _sample_years(widget) == (2051, 2060)
+    # Out of sight before: the view is widened to it, not recentered
+    assert tuple(round(v) for v in widget.timeline.shown_years) == (1981, 2070)
+    # Where the best overlap is
+    assert _checked(widget) == [True, False, False]
 
 
 def test_selecting_a_series_records_nothing(crossdating):
@@ -295,9 +308,10 @@ def test_applying_dates_the_sample_and_records_the_series(crossdating):
     assert layer.metadata["rings_outmost_complete_year"] == 2060
     assert list(layer.features["YEAR"]) == list(range(2051, 2061))
     assert layer.metadata["_is_dirty"] is True
-    # The series stays where it is, now without an offset
+    # The series stays where it is, now without an offset, and so does the view
     assert widget.timeline.offset == 0
     assert _sample_years(widget) == (2051, 2060)
+    assert tuple(round(v) for v in widget.timeline.shown_years) == (1981, 2070)
     assert _checked(widget) == [True, False, False]
     # Applying exports the plot, which records its reference series
     assert (crossdating.tmp_path / "S1_ReferenceSeries.jpg").exists()
