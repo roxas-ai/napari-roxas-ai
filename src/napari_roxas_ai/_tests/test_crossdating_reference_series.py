@@ -152,11 +152,33 @@ def test_apply_and_close_applies_then_closes_the_popup(
     monkeypatch.setattr(
         widget, "_apply_offset_to_layer", lambda: applied.append(True)
     )
-
     widget._apply_and_close_button.native.click()
 
     assert applied == [True]
     assert "7 – Visual crossdating" not in viewer.window.dock_widgets
+
+
+def test_without_a_crossdating_file_only_a_message_is_shown(
+    make_napari_viewer, qtbot, tmp_path
+):
+    """Applying without a reference would redate the sample for nothing."""
+    import napari.layers
+
+    viewer = make_napari_viewer()
+    viewer.add_layer(napari.layers.Labels(
+        np.zeros((10, 10), dtype=np.uint32),
+        name="S1.rings",
+        # Searched next to its file, not in the configured project directory
+        metadata={"sample_name": "S1", "path": str(tmp_path / "S1.rings.tif")},
+    ))
+    widget = CrossDatingPlotterWidget(viewer)
+    viewer.window.add_dock_widget(
+        widget, name="7 – Visual crossdating", area="right"
+    )
+
+    assert widget._content_page.isHidden()
+    assert not widget._message_page.isHidden()
+    assert "No crossdating file" in widget._message.text()
 
 
 # ----------------------------------------------------- the widget at work
@@ -297,6 +319,17 @@ def test_selecting_a_series_records_nothing(crossdating):
     assert widget.reference_picker.series_name == "OTHER"
     assert _stored(crossdating.metadata_path)["reference_series"] == NO_REFERENCE_SERIES
     assert crossdating.layer.metadata.get("reference_series") in (None, NO_REFERENCE_SERIES)
+
+
+def test_a_sample_without_widths_only_shows_a_message(crossdating):
+    """Without a red curve there is nothing to crossdate (or to apply)."""
+    widget, layer = crossdating.widget, crossdating.layer
+    features = layer.features.copy()
+    features["enabled"] = False  # No ring has a width left
+    layer.features = features
+
+    assert widget._content_page.isHidden()
+    assert "no ring widths" in widget._message.text()
 
 
 def test_applying_dates_the_sample_and_records_the_series(crossdating):

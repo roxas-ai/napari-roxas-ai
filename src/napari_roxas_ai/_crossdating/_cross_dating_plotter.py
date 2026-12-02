@@ -5,7 +5,15 @@ import napari.layers
 import pandas as pd
 from magicgui.widgets import Container, PushButton
 from napari.utils.notifications import show_info, show_warning
-from qtpy.QtWidgets import QDockWidget, QHBoxLayout, QWidget
+from qtpy.QtCore import Qt
+from qtpy.QtWidgets import (
+    QDockWidget,
+    QHBoxLayout,
+    QLabel,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._utils._callback_manager import (
@@ -83,9 +91,14 @@ class CrossDatingPlotterWidget(Container):
         )
         self._apply_and_close_button.changed.connect(self._apply_and_close)
 
-        self.native.layout().addWidget(self._build_top_bar())
-        self.native.layout().addWidget(self.timeline, 1)
-        self.native.layout().addWidget(self._build_actions_bar())
+        # Either the crossdating or why there is nothing to crossdate is
+        # shown. Both take the whole height: napari fills a window whose
+        # widgets don't with empty space.
+        self._content_page = self._build_content_page()
+        self._message_page = self._build_message_page()
+        for page in (self._content_page, self._message_page):
+            page.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
+            self.native.layout().addWidget(page, 1)
 
         # The arrow keys shift the sample series anywhere in this window
         self._arrow_keys = SeriesArrowKeys(self.native, self.timeline)
@@ -94,9 +107,57 @@ class CrossDatingPlotterWidget(Container):
         self._viewer.layers.events.removed.connect(self._on_layer_change)
 
         self._on_new_input_layer()
+        self._show_page()
         make_own_dock_popup(self)
 
     # ------------------------------------------------------------- layout
+
+    def _build_content_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._build_top_bar())
+        layout.addWidget(self.timeline, 1)
+        layout.addWidget(self._build_actions_bar())
+        return page
+
+    def _build_message_page(self) -> QWidget:
+        """Why there is nothing to crossdate."""
+        self._message = QLabel()
+        self._message.setWordWrap(True)
+        self._message.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(self._message)
+        return page
+
+    def _show_page(self) -> None:
+        """The crossdating if the rings layer can be crossdated, else why not."""
+        problem = self._nothing_to_crossdate()
+        self._message.setText(problem or "")
+        self._content_page.setVisible(problem is None)
+        self._message_page.setVisible(problem is not None)
+
+    def _nothing_to_crossdate(self) -> Optional[str]:
+        """Why there is nothing to crossdate, if there isn't."""
+        layer = self._input_layer
+        if layer is None:
+            return "Load a rings layer to crossdate it."
+        extension = "".join(
+            settings.get("file_extensions.crossdating_file_extension")
+        )
+        reference_file = self.reference_picker.reference_file
+        if reference_file is None:
+            return (
+                f"No crossdating file (*{extension}) found for {layer.name}.\n"
+                "It is looked for in the sample's folder and the folders above it."
+            )
+        if self.reference_picker.series_name is None:
+            return f"The crossdating file {Path(reference_file.path).name} has no series."
+        if self.plot_df is None:
+            # E.g. all its rings are disabled, or no widths were measured
+            return f"{layer.name} has no ring widths to plot."
+        return None
 
     def _build_top_bar(self) -> QWidget:
         """The controls above the plot: the reference, the sample's position."""
@@ -171,8 +232,6 @@ class CrossDatingPlotterWidget(Container):
         files = find_crossdating_files(sample_directory(
             layer.metadata, layer.name, settings.get("project_directory")
         ))
-        if not files:
-            show_info(f"No crossdating file found in the directory tree for layer {layer}.")
         # Reads the first file, which updates the plot
         self.reference_picker.set_files(
             files, layer.name, layer.metadata.get("reference_series")
@@ -208,8 +267,6 @@ class CrossDatingPlotterWidget(Container):
     def _on_reference_file_changed(self, reference_file):
         self.timeline.reset_view()
         self.timeline.set_offset(0)
-        if not reference_file.series_names:
-            show_info(f"No data or series found in the crossdating file {reference_file.path}.")
         self._update_plot()
 
     def _on_reference_series_changed(self, _series_name: str):
@@ -247,7 +304,12 @@ class CrossDatingPlotterWidget(Container):
     def _update_plot(self):
         """Plot the current data and find its best overlaps."""
         self.plot_df = self._build_plot_df()
-        if self.plot_df is None or self.plot_df.empty:
+        # Without a single width of the sample there is nothing to crossdate
+        if (
+            self.plot_df is None
+            or self.plot_df.empty
+            or not self.plot_df["layer_series"].notna().any()
+        ):
             self._clear_plot()
             return
         self.timeline.set_series(
@@ -258,12 +320,14 @@ class CrossDatingPlotterWidget(Container):
         self._refresh_labels()
         self._refresh_overlaps()
         self._show_last_ring_year()
+        self._show_page()
 
     def _clear_plot(self):
         self.plot_df = None
         self.timeline.clear_series()
         self.overlap_picker.set_overlaps([])
         self.overlap_picker.set_year(None)
+        self._show_page()
 
     def _refresh_labels(self):
         """Legend with the agreement of the sample at its current offset."""
