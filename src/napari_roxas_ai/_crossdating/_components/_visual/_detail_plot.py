@@ -52,7 +52,7 @@ class DetailPlot(pg.PlotItem):
         legend = self.addLegend(
             offset=(-10, 10),
             labelTextSize=LEGEND_TEXT_SIZE,
-            brush=pg.mkBrush(0, 0, 0, 200),
+            brush=pg.mkBrush(0, 0, 0, 225),
             pen=pg.mkPen(AXIS_COLOR),
         )
         self._curves: dict[str, pg.PlotDataItem] = {}
