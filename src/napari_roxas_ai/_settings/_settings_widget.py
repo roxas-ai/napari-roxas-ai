@@ -13,10 +13,10 @@ entered in the first place, and applying the settings writes the file and
 updates the running session at the same time -- no restart.
 """
 
+from collections.abc import Callable
 from typing import (
     TYPE_CHECKING,
     Any,
-    Callable,
     Dict,
     FrozenSet,
     List,
@@ -26,21 +26,18 @@ from typing import (
 
 from magicgui.widgets import Container, LineEdit, PushButton
 from napari.utils.notifications import show_info
-from qtpy.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer, QUrl
-from qtpy.QtGui import QColor, QCursor, QDesktopServices, QPainter, QPalette, QPen
+from qtpy.QtCore import Qt, QTimer, QUrl
+from qtpy.QtGui import QDesktopServices
 from qtpy.QtWidgets import (
-    QApplication,
     QCheckBox,
     QDoubleSpinBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMainWindow,
     QMessageBox,
     QPlainTextEdit,
     QScrollArea,
-    QSizeGrip,
     QSizePolicy,
     QSpinBox,
     QToolTip,
@@ -48,6 +45,12 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 from superqt import QCollapsible
+
+from napari_roxas_ai._utils._floating_dock import (
+    column_geometry,
+    make_own_dock_popup,
+    show_popup,
+)
 
 from ._settings_manager import FLOAT_SETTING_SPECS, SettingsManager
 
@@ -206,18 +209,14 @@ SETTING_HINTS: Dict[str, str] = {
         "Max CWT ratio between a side and its adjacent sides"
     ),
     "cwt_visualization.enabled": "Enable CWT Circle Visualization",
-    "cwt_visualization.sample_interval": (
-        "Sample Interval (every N-th cell)"
-    ),
+    "cwt_visualization.sample_interval": ("Sample Interval (every N-th cell)"),
     "cwt_visualization.included_color": (
         "Color for included CWT measurement circles"
     ),
     "cwt_visualization.excluded_color": (
         "Color for excluded CWT measurement circles"
     ),
-    "cwt_visualization.edge_width": (
-        "Circle edge width in pixels"
-    ),
+    "cwt_visualization.edge_width": ("Circle edge width in pixels"),
     "project_directory": "Current project directory",
     "annotated_image.cell_opacity": (
         "Opacity percentage of the cells overlay (0-100)"
@@ -229,9 +228,7 @@ SETTING_HINTS: Dict[str, str] = {
     "annotated_image.scale_factor": (
         "Scale factor for downscaling the annotated image"
     ),
-    "annotated_image.quality": (
-        "JPEG quality (1-100) of the annotated image"
-    ),
+    "annotated_image.quality": ("JPEG quality (1-100) of the annotated image"),
 }
 
 FLOAT_SETTING_RANGES: Dict[str, Tuple[float, float]] = {
@@ -466,7 +463,7 @@ class _FormEntry:
         self.widgets = widgets
         self.depth = depth
         self.group = group
-        self.children: List["_FormEntry"] = []
+        self.children: List[_FormEntry] = []
 
     def set_visible(self, visible: bool) -> None:
         for widget in self.widgets:
@@ -600,9 +597,7 @@ def _build_group(
             label = _row_label(key, hint)
             form.addRow(label, editor)
             collectors[key] = getter
-            entries.append(
-                _FormEntry(full_key, [label, editor], depth)
-            )
+            entries.append(_FormEntry(full_key, [label, editor], depth))
 
     return lambda: {key: getter() for key, getter in collectors.items()}
 
@@ -655,7 +650,7 @@ class SettingsForm(Container):
 
     A Container wrapping a native Qt widget, so that it can sit among the
     magicgui widgets of the settings widget while being built with Qt layouts
-    (the same approach as MatplotlibCanvas in the crossdating plotter). napari
+    (as the crossdating plotter does with its plot). napari
     does not put dock widgets in a scroll area, so this brings its own.
 
     The form declares itself vertically expanding, which is what makes the
@@ -711,7 +706,9 @@ class SettingsForm(Container):
         target_entry = None
         target_name = section_name.lower()
         for entry in self._entries:
-            if entry.path == target_name or entry.path.endswith(f".{target_name}"):
+            if entry.path == target_name or entry.path.endswith(
+                f".{target_name}"
+            ):
                 target_entry = entry
                 break
 
@@ -734,7 +731,9 @@ class SettingsForm(Container):
                 widget_height = group.height()
                 viewport_height = self._scroll_area.viewport().height()
 
-                target_scroll = max(0, widget_y - (viewport_height - widget_height) // 2)
+                target_scroll = max(
+                    0, widget_y - (viewport_height - widget_height) // 2
+                )
                 self._scroll_area.verticalScrollBar().setValue(target_scroll)
                 self._scroll_area.ensureWidgetVisible(group)
             except (RuntimeError, AttributeError, Exception):
@@ -815,84 +814,6 @@ class SettingsForm(Container):
         return depth
 
 
-class _ProminentSizeGrip(QSizeGrip):
-    """A size grip that renders visible diagonal lines and uses a resize cursor."""
-
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
-        super().__init__(parent)
-        self.setCursor(QCursor(Qt.CursorShape.SizeFDiagCursor))
-        self.setFixedSize(18, 18)
-
-    def sizeHint(self) -> QSize:
-        return QSize(18, 18)
-
-    def paintEvent(self, event: Any) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        # Determine theme-adapted contrast color
-        text_color = self.palette().color(QPalette.ColorRole.WindowText)
-        if not text_color.isValid():
-            text_color = QColor(180, 180, 180)
-
-        # Main grip line color
-        line_color = QColor(text_color)
-        line_color.setAlpha(180 if self.underMouse() else 130)
-
-        # Subtle shadow / bevel line for depth
-        shadow_color = QColor(0, 0, 0, 80)
-
-        w = self.width()
-        h = self.height()
-
-        # Draw 3 diagonal lines with shadow for clear texture
-        for offset in (4, 8, 12):
-            # Shadow line offset by 1px
-            painter.setPen(QPen(shadow_color, 1.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            painter.drawLine(w - offset, h - 1, w - 1, h - offset)
-            # Main line
-            painter.setPen(QPen(line_color, 1.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            painter.drawLine(w - offset - 1, h - 2, w - 2, h - offset - 1)
-
-
-class _DockSizeGripHandler(QObject):
-    """Positions and controls visibility of a QSizeGrip attached to a QDockWidget."""
-
-    def __init__(self, dock_widget: QWidget, size_grip: QSizeGrip) -> None:
-        super().__init__(dock_widget)
-        self._dock = dock_widget
-        self._grip = size_grip
-        self._dock.installEventFilter(self)
-        if hasattr(self._dock, "topLevelChanged"):
-            self._dock.topLevelChanged.connect(self._on_top_level_changed)
-        self.update_geometry()
-
-    def _on_top_level_changed(self, is_floating: bool) -> None:
-        self._grip.setVisible(is_floating)
-        if is_floating:
-            self.update_geometry()
-            self._grip.raise_()
-
-    def update_geometry(self) -> None:
-        grip_size = self._grip.sizeHint()
-        rect = self._dock.rect()
-        self._grip.move(
-            rect.width() - grip_size.width(),
-            rect.height() - grip_size.height(),
-        )
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        if watched is self._dock and event.type() in (
-            QEvent.Resize,
-            QEvent.Move,
-            QEvent.Show,
-            QEvent.LayoutRequest,
-        ):
-            self.update_geometry()
-            self._grip.raise_()
-        return super().eventFilter(watched, event)
-
-
 class SettingsWidget(Container):
     """Edit the plugin settings and apply them without restarting napari."""
 
@@ -954,7 +875,7 @@ class SettingsWidget(Container):
         self._reset_button.changed.connect(self._reset)
 
         self._build_form()
-        QTimer.singleShot(0, self._ensure_floating)
+        make_own_dock_popup(self, column_geometry)
 
         # A project directory chosen in another widget must show up here right
         # away, otherwise the next "Apply" would write the old one back
@@ -965,106 +886,6 @@ class SettingsWidget(Container):
     def _on_project_directory_changed(self, directory: Optional[str]) -> None:
         """Show a project directory that was changed anywhere in the plugin."""
         self._form.set_top_level_text("project_directory", directory or "")
-
-    def _ensure_floating(self) -> None:
-        """Find the hosting dock widget and ensure it floats with standard geometry."""
-        dock = self._find_dock_widget()
-        if dock is not None:
-            self._configure_floating_dock(dock, self._viewer)
-
-    def _find_dock_widget(self) -> Optional[Any]:
-        """Find the QDockWidget wrapping this settings widget."""
-        # 1. Walk parent widgets
-        parent = self.native.parentWidget()
-        while parent is not None:
-            if hasattr(parent, "setFloating") and hasattr(parent, "isFloating"):
-                return parent
-            parent = parent.parentWidget()
-
-        # 2. Check viewer window dock widgets
-        if hasattr(self._viewer, "window"):
-            docks = getattr(self._viewer.window, "dock_widgets", None) or getattr(
-                self._viewer.window, "_dock_widgets", {}
-            )
-            for name, dock in docks.items():
-                w = getattr(dock, "widget", lambda: dock)()
-                if w is self or getattr(w, "_magic_widget", None) is self:
-                    return dock
-                if "Settings" in name or "settings" in name.lower():
-                    return dock
-        return None
-
-    @staticmethod
-    def _configure_floating_dock(
-        dock_widget: Any, viewer: Optional["napari.viewer.Viewer"] = None
-    ) -> None:
-        """Set dock widget floating, centered on the active screen and sized comfortably."""
-        if hasattr(dock_widget, "setFloating"):
-            dock_widget.setFloating(True)
-        if hasattr(dock_widget, "show"):
-            dock_widget.show()
-
-        target_screen = None
-        try:
-            main_window = None
-            # Walk up to napari's main window (a floating QDockWidget stays parented to it)
-            parent = getattr(dock_widget, "native", dock_widget)
-            while parent is not None and not isinstance(parent, QMainWindow):
-                parent = parent.parentWidget() if hasattr(parent, "parentWidget") else None
-            if parent is not None:
-                main_window = parent
-            elif hasattr(dock_widget, "native"):
-                main_window = dock_widget.native.window()
-            elif hasattr(dock_widget, "window"):
-                main_window = dock_widget.window()
-
-            if main_window is not None:
-                if hasattr(main_window, "screen") and main_window.screen() is not None:
-                    target_screen = main_window.screen()
-                elif hasattr(main_window, "windowHandle") and main_window.windowHandle() is not None:
-                    target_screen = main_window.windowHandle().screen()
-
-            if target_screen is None and hasattr(QApplication, "screenAt") and main_window is not None:
-                center_point = main_window.mapToGlobal(main_window.rect().center())
-                target_screen = QApplication.screenAt(center_point)
-
-            if target_screen is None and hasattr(QApplication, "primaryScreen"):
-                target_screen = QApplication.primaryScreen()
-        except Exception:
-            target_screen = None
-
-        if target_screen is not None and hasattr(dock_widget, "setGeometry"):
-            avail_geom = target_screen.availableGeometry()
-            # Maximized vertically with 100 px margin (50 px top, 50 px bottom)
-            target_height = max(200, avail_geom.height() - 100)
-            target_y = avail_geom.top() + (avail_geom.height() - target_height) // 2
-
-            # Width: wide enough to comfortably read all entries (e.g. 600px or sizeHint)
-            target_width = 600
-            if hasattr(dock_widget, "sizeHint"):
-                target_width = max(target_width, dock_widget.sizeHint().width())
-            target_width = min(target_width, avail_geom.width() - 50)
-            target_x = avail_geom.left() + (avail_geom.width() - target_width) // 2
-
-            dock_widget.setGeometry(QRect(target_x, target_y, target_width, target_height))
-
-        if hasattr(dock_widget, "raise_"):
-            dock_widget.raise_()
-        if hasattr(dock_widget, "activateWindow"):
-            dock_widget.activateWindow()
-
-        # Attach prominent QSizeGrip directly to the QDockWidget if not already attached
-        if hasattr(dock_widget, "findChild") and isinstance(dock_widget, QWidget):
-            size_grip = getattr(dock_widget, "_roxas_size_grip", None)
-            if size_grip is None:
-                size_grip = _ProminentSizeGrip(dock_widget)
-                dock_widget._roxas_size_grip = size_grip
-                dock_widget._roxas_size_grip_handler = _DockSizeGripHandler(
-                    dock_widget, size_grip
-                )
-            if hasattr(dock_widget, "isFloating"):
-                size_grip.setVisible(dock_widget.isFloating())
-            size_grip.raise_()
 
     @classmethod
     def open_floating(
@@ -1090,7 +911,9 @@ class SettingsWidget(Container):
                         settings_widget = w
                         dock_widget = dock
                         break
-                    if hasattr(w, "_magic_widget") and isinstance(w._magic_widget, cls):
+                    if hasattr(w, "_magic_widget") and isinstance(
+                        w._magic_widget, cls
+                    ):
                         settings_widget = w._magic_widget
                         dock_widget = dock
                         break
@@ -1101,14 +924,15 @@ class SettingsWidget(Container):
                         settings_widget = w
                         dock_widget = dock
                         break
-                    if hasattr(w, "_magic_widget") and isinstance(w._magic_widget, cls):
+                    if hasattr(w, "_magic_widget") and isinstance(
+                        w._magic_widget, cls
+                    ):
                         settings_widget = w._magic_widget
                         dock_widget = dock
                         break
 
         if dock_widget is None:
-            # A newly created widget floats itself; positioning it here as well
-            # would move it twice and make it flicker
+            # A new widget makes its dock a popup itself
             settings_widget = cls(viewer)
             viewer.window.add_dock_widget(
                 settings_widget,
@@ -1116,10 +940,9 @@ class SettingsWidget(Container):
                 area="right",
             )
         else:
-            # Already open (e.g. docked by the user): bring it back to the
-            # floating layout. Its own lookup finds the hosting QDockWidget,
-            # whereas dock_widgets may only hold the inner widget.
-            settings_widget._ensure_floating()
+            # Already open, maybe hidden: show it again. Its popup window is
+            # its dock (dock_widgets may only hold the inner widget).
+            show_popup(settings_widget.native.window())
 
         if section_name and settings_widget is not None:
             settings_widget.focus_section(section_name)
