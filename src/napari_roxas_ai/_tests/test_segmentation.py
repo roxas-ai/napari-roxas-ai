@@ -404,6 +404,72 @@ class TestSingleSegmentationOperation:
         assert list(results) == ["rings"]
 
 
+class FakeDecayModel:
+    """Finds decay over the top-left corner of the fake cell (40:60)."""
+
+    def infer_steps(self, img):
+        mask = np.zeros(img.shape[:2], dtype=np.uint8)
+        mask[30:45, 30:45] = 1
+        yield 1, 1
+        return mask
+
+
+class TestDecayAnalysis:
+    def test_cells_touching_decay_are_removed(self):
+        from napari_roxas_ai._utils._segmentation_postprocess import (
+            remove_components_intersecting,
+        )
+
+        cells = np.zeros((10, 10), dtype=np.uint8)
+        cells[1:3, 1:3] = 1  # touches the decay
+        cells[6:8, 6:8] = 1  # does not
+        decay = np.zeros_like(cells)
+        decay[2, 2] = 1
+
+        kept = remove_components_intersecting(cells, decay)
+
+        assert kept[1:3, 1:3].sum() == 0
+        assert kept[6:8, 6:8].all()
+
+    def test_detect_cells_with_decay(self, test_image):
+        from napari_roxas_ai._segmentation._operations import detect_cells
+
+        events, without = _run(detect_cells(test_image, FakeCellsModel()))
+        assert without.sum() == 400
+        assert [f for f, _ in events] == [0.5, 1.0]
+
+        events, with_decay = _run(
+            detect_cells(test_image, FakeCellsModel(), FakeDecayModel())
+        )
+        assert with_decay.sum() == 0
+        # Decay is the first half of the progress, cells the second
+        assert [f for f, _ in events] == [0.5, 0.75, 1.0]
+        assert events[0][1] == "Detecting decay 1/1"
+
+    def test_segment_sample_runs_the_decay_model(
+        self, test_image, fake_models, monkeypatch
+    ):
+        from napari_roxas_ai._segmentation import _operations
+
+        monkeypatch.setattr(
+            _operations,
+            "load_decay_model",
+            lambda path, try_gpu: FakeDecayModel(),
+        )
+        _, results = _run(
+            _operations.segment_sample(
+                test_image,
+                Path("cells.pth"),
+                None,
+                False,
+                "s.cells",
+                "s.rings",
+                Path("decay.pt"),
+            )
+        )
+        assert results["cells"]["data"].sum() == 0
+
+
 SINGLE = "napari_roxas_ai._segmentation._single_sample_segmentation"
 
 
@@ -447,6 +513,45 @@ class TestSingleSegmentationWidget:
         rings = viewer.layers["sample_01.rings"]
         assert len(rings.features) == 2
         assert widget._run_segmentation_button.enabled
+
+    def test_decay_analysis_removes_the_cells_in_decay(
+        self, single_widget, fake_models, monkeypatch
+    ):
+        from napari_roxas_ai._segmentation import _operations
+
+        viewer, widget = single_widget
+        loaded = []
+        monkeypatch.setattr(
+            _operations,
+            "load_decay_model",
+            lambda path, try_gpu: loaded.append(path) or FakeDecayModel(),
+        )
+        widget._decay_model_weights_file.choices = ("decay.pt",)
+        widget._use_decay_checkbox.enabled = True
+        assert widget._decay_model_weights_file.native.isHidden()
+        widget._use_decay_checkbox.value = True
+        assert not widget._decay_model_weights_file.native.isHidden()
+        widget._decay_model_weights_file.value = "decay.pt"
+
+        widget._run_segmentation_button.press()
+
+        assert [p.name for p in loaded] == ["decay.pt"]
+        assert viewer.layers["sample_01.cells"].data.sum() == 0
+
+    def test_decay_analysis_is_disabled_without_models(
+        self, make_napari_viewer, tmp_path
+    ):
+        from napari_roxas_ai._segmentation._single_sample_segmentation import (
+            SingleSampleSegmentationWidget,
+        )
+
+        with (
+            patch(f"{SINGLE}.check_assets_and_download"),
+            patch(f"{SINGLE}.DECAY_MODELS_PATH", tmp_path / "missing"),
+        ):
+            widget = SingleSampleSegmentationWidget(make_napari_viewer())
+        assert not widget._use_decay_checkbox.enabled
+        assert widget._decay_model_weights_file.choices == ()
 
     def test_failed_segmentation_reports_and_leaves_the_widget_usable(
         self, single_widget, monkeypatch
@@ -521,8 +626,9 @@ class TestBatchSampleSegmentation:
             assert widget[3] is widget._file_selection_container
             assert widget[4] is widget._reverse_selection_button
             assert widget[5] is widget._cells_row
-            assert widget[6] is widget._rings_row
-            assert widget[7] is widget._run_segmentation_button
+            assert widget[6] is widget._decay_row
+            assert widget[7] is widget._rings_row
+            assert widget[8] is widget._run_segmentation_button
 
             # Check checkbox labels and tooltips
             assert (
