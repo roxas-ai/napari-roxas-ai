@@ -42,7 +42,7 @@ flowchart TD
     - **Cells Model**: `linear_cells_model` (ResNet-50 U-Net architecture)
     - **Rings Model**: `LinearRingModel_v3_iterative.pt` (Iterative boundary regression)
 3. Click **Run Segmentation**.
-   
+
    !!! info "Automatic Model Weights Download"
        If you are running segmentation for the first time, ROXAS AI automatically downloads pre-trained model weights in the background and caches them locally for all subsequent runs.
 
@@ -193,16 +193,17 @@ Open **Plugins > ROXAS AI > 7 - Visual crossdating** to verify ring counts and c
 1. **Automatic File Discovery & Upward Traversal**:
     - The plotter searches strictly upwards from the sample folder through parent project directories to auto-discover all available `.crossdating.txt` files.
 2. **Reference Series Selection**:
-    - Select reference series from the dropdown (or use the site composite curve with **Use Mean**). ROXAS AI automatically prioritizes series names matching the sample stem.
-3. **Inspect Standard View ($\pm 10$ Years)**:
-    - The plotter opens centered on the sample series with an overview buffer of $\pm 10$ years on each side.
-4. **Expand Year Range & Offset Slider**:
-    - To explore candidate shifts larger than $\pm 10$ years, widen the **Year Range** slider; this automatically expands the bounds of the **Offset** slider, allowing you to slide the sample across larger time spans.
-5. **Auto-Offset Alignment**:
-    - Click **Find Best Overlap** to let ROXAS AI compute candidate alignments ranked by statistical correlation ($r$), Gleichläufigkeit (GLK), and $t$-value. Interactive candidate alignment buttons allow instantaneous toggling between suggested shifts.
+    - Select the reference series in the **Series** dropdown. Series whose names match the sample name are listed first.
+3. **Inspect the Standard View ($\pm 10$ Years)**:
+    - The plot opens on the sample (red) with $\pm 10$ years on each side. The timeline below the plot shows all years; drag the edges of its window to show more or fewer years, or drag inside it to move it.
+4. **Shift the Sample**:
+    - Drag anywhere in the plot, or press the left/right arrow keys, to shift the sample year by year. The legend updates $r$ and GLK as you go.
+    - To jump to a known date, type the year of the sample's last ring into **Last Complete Ring Year** (above the plot) and press **Enter**.
+5. **Best Statistical Matches**:
+    - The three best positions, ranked by Pearson correlation ($r$), are listed above the plot. Choose whether they are found with the **Reference series** or the **Mean of all series**, and click one to shift the sample there.
 6. **Confirm Dating & Export Plot**:
-    - Click **Apply Changes** to update the sample's outermost complete year metadata, shift ring years across `.rings` and `.rings_table.csv`, and regenerate `<sample>_annotated.jpg`.
-    - Click **Export Plot** to save a publication-ready `<sample>_ReferenceSeries.jpg` image (rendered with a standardized 70 px/year aspect ratio) in the sample directory.
+    - Click **Apply Year** to update the sample's outermost complete year metadata, shift ring years across `.rings` and `.rings_table.csv`, regenerate `<sample>_annotated.jpg`, and export the reference plot. **Apply & Close** does the same and closes the window.
+    - Click **Export Plot** to only save the `<sample>_ReferenceSeries.jpg` image (70 px per year) in the sample directory, without changing the dating.
 
 ---
 
