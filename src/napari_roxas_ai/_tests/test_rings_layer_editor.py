@@ -21,7 +21,7 @@ def models_path(tmp_path, monkeypatch):
     path.mkdir()
     for name in (
         "linear_rings_model.v1.pth",
-        "linear_rings_model_iterative.v3.pt",
+        "LinearRingModel_v3_iterative.pt",
     ):
         (path / name).write_bytes(b"weights")
     (path / "manifest.json").write_text("{}")
@@ -64,12 +64,12 @@ def test_model_choices_filtered_and_default_selected(
     # The manifest must not be offered as a model
     assert set(widget._rings_model_weights_file.choices) == {
         "linear_rings_model.v1.pth",
-        "linear_rings_model_iterative.v3.pt",
+        "LinearRingModel_v3_iterative.pt",
     }
     # The version of the default
     assert (
         widget._rings_model_weights_file.value
-        == "linear_rings_model_iterative.v3.pt"
+        == "LinearRingModel_v3_iterative.pt"
     )
 
 

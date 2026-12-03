@@ -135,7 +135,7 @@ RINGS_MODELS = Asset(
     # The segmentation model and the rings editor's rerun model
     required=(
         "linear_rings_model.pth",
-        "linear_rings_model_iterative.pt",
+        "LinearRingModel_v3_iterative.pt",
     ),
 )
 
