@@ -154,6 +154,10 @@ SETTING_HINTS: Dict[str, str] = {
     "file_extensions.roxas_file_extensions": "roxas file extensions",
     "file_extensions.image_file_extensions": "Supported image file extensions",
     "file_extensions.text_file_extensions": "Supported text file extensions",
+    "assets.download_url": (
+        "Where the models and sample data are downloaded from; {version} is "
+        "the plugin version, {archive} the archive name (e.g. cells_models)"
+    ),
     "processing.try_to_use_gpu": "Try to use GPU if available",
     "processing.try_to_use_autocast": "Try to use autocast if available",
     "vectorization.cells_tolerance": (

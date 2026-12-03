@@ -1,4 +1,4 @@
-import os
+import json
 import shutil
 import tempfile
 import zipfile
@@ -11,157 +11,120 @@ from napari_roxas_ai._jobs import Message, Progress
 
 from ._registry import ASSET_ID_FILE, Asset
 
-REPO = "roxas-ai/napari-roxas-ai"
-RELEASES_URL = f"https://api.github.com/repos/{REPO}/releases"
 MB = 1024 * 1024
 CHUNK_SIZE = 5 * MB
 
+# Setting holding the URL the archives are downloaded from
+DOWNLOAD_URL_SETTING = "assets.download_url"
 
-def download_assets(assets: Iterable[Asset]):
-    """
-    Job operation: download and install the given assets that are missing.
 
-    Each asset ends up installed or with a warning saying why not (e.g.
-    GitHub is not reachable, or the release lacks a required file: a release
-    already installed is then not downloaded again). Each archive is downloaded to a temporary directory and only installed
-    once complete, so a cancelled or failed download leaves nothing behind.
+def download_assets(assets: Iterable[Asset], update: bool = False):
     """
-    # Look up all archives first: their size is the progress total
-    to_download = []
+    Job operation: download and install the given assets that are missing,
+    and with ``update`` also those whose archive changed on the server.
+
+    Each asset ends up installed or with a warning saying why not (e.g. the
+    server is not reachable, or the archive lacks a required file: an
+    archive already installed is then not downloaded again). An archive is
+    downloaded to a temporary directory and only installed once complete,
+    so a cancelled or failed download leaves nothing behind.
+    """
+    assets = list(assets)
+    installed = False
     for asset in assets:
-        if asset.is_available():  # E.g. downloaded for an earlier request
-            continue
-        release_asset = yield from _release_asset_to_download(asset)
-        if release_asset is not None:
-            to_download.append((asset, release_asset))
-
-    total = sum(release_asset["size"] for _, release_asset in to_download)
-    done = 0
-    for asset, release_asset in to_download:
-        label = asset.label.lower()
-        with tempfile.TemporaryDirectory() as temp_dir:
-            archive = Path(temp_dir) / asset.archive
-            try:
-                for chunk_size in _stream(
-                    release_asset["browser_download_url"], archive
-                ):
-                    done += chunk_size
-                    yield Progress(
-                        done,
-                        total,
-                        f"Downloading {label} "
-                        f"({done / MB:.1f}/{total / MB:.1f} MB)",
-                    )
-            except requests.RequestException as e:
-                yield Message(
-                    f"Could not download the {label} ({e}).", level="warning"
-                )
-                continue
-            yield Progress(done, total, f"Installing {label}...")
-            _install(archive, asset, release_asset["id"])
-        if asset.missing():
-            yield _not_in_release(asset)
+        if asset.is_available() and not update:
+            continue  # E.g. downloaded for an earlier request
+        installed |= yield from _download_asset(asset)
+    if update and not installed and all(a.is_available() for a in assets):
+        yield Message("All ROXAS AI assets are up to date.")
 
 
-def _release_asset_to_download(asset: Asset):
-    """
-    The GitHub asset to download for ``asset``, or None after a warning
-    saying why there is none.
-    """
+def _download_asset(asset: Asset) -> Generator[Progress | Message, None, bool]:
+    """Download and install one asset. Returns whether it was installed."""
     label = asset.label.lower()
+    url = _url(asset)
+    if not url:
+        yield _warning(f"Could not download the {label}: no download URL is set.")
+        return False
     try:
-        release_asset = _find_in_releases(asset.archive)
-    except ConnectionError as e:
-        yield Message(
-            f"Could not download the {label} ({e}).", level="warning"
-        )
-        return None
-    if release_asset is None:
-        yield Message(
-            f"Could not download the {label}: {asset.archive} is in no "
-            "release.",
-            level="warning",
-        )
-        return None
-    if asset.installed_id() == str(release_asset["id"]):
-        yield _not_in_release(asset)
-        return None
-    return release_asset
+        with requests.get(url, stream=True, timeout=30) as response:
+            if response.status_code == 404:
+                yield _warning(
+                    f"Could not download the {label}: {url} was not found."
+                )
+                return False
+            response.raise_for_status()
+            # Identifies the archive, to not download it again
+            source = response.headers.get("ETag") or url
+            if asset.archive_installed(source):
+                if asset.missing():
+                    yield _not_in_archive(asset)
+                return False
+            with tempfile.TemporaryDirectory() as temp_dir:
+                archive = Path(temp_dir) / asset.archive
+                total = yield from _save(response, archive, label)
+                yield Progress(total, total, f"Installing {label}...")
+                _install(archive, asset, source)
+    except requests.RequestException as e:
+        yield _warning(f"Could not download the {label} ({e}).")
+        return False
+    if asset.missing():
+        yield _not_in_archive(asset)
+    return True
 
 
-def _not_in_release(asset: Asset) -> Message:
-    return Message(
-        f"The release does not contain {', '.join(asset.missing())} "
-        f"({asset.label.lower()}).",
-        level="warning",
+def _url(asset: Asset) -> str:
+    """The URL of the asset's archive, "" if none is set."""
+    from napari_roxas_ai import __version__
+    from napari_roxas_ai._settings import SettingsManager
+
+    template = (SettingsManager().get(DOWNLOAD_URL_SETTING) or "").strip()
+    return template.replace("{version}", __version__).replace(
+        "{archive}", asset.archive
     )
 
 
-def _find_in_releases(archive: str) -> dict | None:
+def _warning(text: str) -> Message:
+    return Message(text, level="warning")
+
+
+def _not_in_archive(asset: Asset) -> Message:
+    return _warning(
+        f"The downloaded {asset.archive} does not contain "
+        f"{', '.join(asset.missing())} ({asset.label.lower()})."
+    )
+
+
+def _save(
+    response: requests.Response, target: Path, label: str
+) -> Generator[Progress, None, int]:
     """
-    The GitHub asset ``archive`` of the release matching the installed plugin
-    version, or of the latest release if that one is missing or lacks it.
-
-    Returns:
-        The GitHub asset (with "id", "size" and "browser_download_url"),
-        None if neither release contains ``archive``.
-    Raises:
-        ConnectionError: GitHub is not reachable.
+    Write the body of ``response`` to ``target``, reporting progress.
+    Returns its size if the server told it (Content-Length), else 0.
     """
-    from napari_roxas_ai import __version__
-
-    for url in (
-        f"{RELEASES_URL}/tags/v{__version__}",
-        f"{RELEASES_URL}/latest",
-    ):
-        release = _get_release(url) or {}
-        for release_asset in release.get("assets", []):
-            if release_asset["name"] == archive:
-                return release_asset
-    return None
-
-
-def _get_release(url: str) -> dict | None:
-    """The release at ``url``, None if there is no such release."""
-    try:
-        response = requests.get(url, headers=_headers(), timeout=10)
-        if response.status_code == 404:
-            return None
-        response.raise_for_status()
-    except requests.RequestException as e:
-        raise ConnectionError(
-            f"Cannot access the GitHub releases ({e}). Please check your "
-            "internet connection."
-        ) from e
-    return response.json()
+    total = int(response.headers.get("Content-Length") or 0)
+    size = f"/{total / MB:.1f}" if total else ""
+    done = 0
+    with open(target, "wb") as file:
+        for chunk in response.iter_content(CHUNK_SIZE):
+            file.write(chunk)
+            done += len(chunk)
+            yield Progress(
+                done,
+                total,
+                f"Downloading {label} ({done / MB:.1f}{size} MB)",
+            )
+    return total
 
 
-def _headers() -> dict:
-    """Authenticate with GITHUB_TOKEN if set (higher API rate limit)."""
-    token = os.environ.get("GITHUB_TOKEN")
-    return {"Authorization": f"Bearer {token}"} if token else {}
-
-
-def _stream(url: str, target: Path) -> Generator[int, None, None]:
-    """Download ``url`` to ``target``, yielding the size of each chunk."""
-    with requests.get(
-        url, headers=_headers(), stream=True, timeout=30
-    ) as response:
-        response.raise_for_status()
-        with open(target, "wb") as file:
-            for chunk in response.iter_content(CHUNK_SIZE):
-                file.write(chunk)
-                yield len(chunk)
-
-
-def _install(archive: Path, asset: Asset, release_asset_id: int) -> None:
+def _install(archive: Path, asset: Asset, source: str) -> None:
     """
-    Put the content of the zip ``archive`` in the asset's directory,
-    replacing files already there (e.g. models kept from a previous release),
-    and remember which release asset it came from.
+    Make the asset's directory hold the content of the zip ``archive``:
+    its files replace those of the archive installed before, also removing
+    the files that one had and this one does not (e.g. a model dropped from
+    it). Files added by the user are kept.
 
-    The release archives hold a single root folder, whose content is
-    installed.
+    The archives hold a single root folder, whose content is installed.
     """
     extracted = archive.parent / "extracted"
     with zipfile.ZipFile(archive) as zf:
@@ -170,13 +133,32 @@ def _install(archive: Path, asset: Asset, release_asset_id: int) -> None:
     root = (
         entries[0] if len(entries) == 1 and entries[0].is_dir() else extracted
     )
+    contains = sorted(
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*")
+        if path.is_file()
+    )
 
-    asset.directory.mkdir(parents=True, exist_ok=True)
-    for item in root.iterdir():
-        target = asset.directory / item.name
-        if target.is_dir():
-            shutil.rmtree(target)
-        elif target.exists():
+    directory = asset.directory.resolve()
+    for name in set(asset.installed_contents()) - set(contains):
+        old = (directory / name).resolve()
+        if old.is_relative_to(directory) and old.is_file():
+            old.unlink()
+            _remove_empty_folders(old.parent, directory)
+
+    for name in contains:
+        target = directory / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.is_file():
             target.unlink()
-        shutil.move(str(item), str(target))
-    (asset.directory / ASSET_ID_FILE).write_text(str(release_asset_id))
+        shutil.move(str(root / name), str(target))
+    (directory / ASSET_ID_FILE).write_text(
+        json.dumps({"source": source, "contains": contains})
+    )
+
+
+def _remove_empty_folders(folder: Path, directory: Path) -> None:
+    """Remove ``folder`` and its parents up to ``directory`` while empty."""
+    while folder != directory and folder.is_dir() and not any(folder.iterdir()):
+        folder.rmdir()
+        folder = folder.parent

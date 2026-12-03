@@ -12,9 +12,9 @@ contributions:
       title: Load Sample Data (Conifer)
 
     # Menu contributions
-    - id: napari-roxas-ai.download_missing_assets
-      python_name: napari_roxas_ai:download_missing_assets
-      title: Download ROXAS AI Assets
+    - id: napari-roxas-ai.update_assets
+      python_name: napari_roxas_ai:update_assets
+      title: Download / Update ROXAS AI Assets
 
     # Widgets contributions
     - id: napari-roxas-ai.open_project_directory_dialog
@@ -97,7 +97,7 @@ contributions:
 
   menus:
     napari/file/io_utilities:
-      - command: napari-roxas-ai.download_missing_assets
+      - command: napari-roxas-ai.update_assets
 
   readers:
     - command: napari-roxas-ai.napari_get_reader

@@ -3,7 +3,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import napari
-from napari.utils.notifications import show_info, show_warning
+from napari.utils.notifications import show_warning
 from psygnal import SignalInstance
 
 from napari_roxas_ai._job_runner import get_runner
@@ -19,7 +19,9 @@ assets_updated = SignalInstance()
 
 
 def request_assets(
-    assets: Iterable[Asset], on_done: Callable[[bool], None] | None = None
+    assets: Iterable[Asset],
+    on_done: Callable[[bool], None] | None = None,
+    update: bool = False,
 ) -> None:
     """
     Download the given assets that are missing, in the background: returns
@@ -34,11 +36,13 @@ def request_assets(
         on_done: Called (in the GUI thread) with whether all assets are
             available, right away if they are already. Each asset that is
             not got a warning saying why, unless the download was cancelled.
+        update: Also check the assets present: those whose archive changed
+            on the server are downloaded again.
     """
     global _download_job
-    request = _Request(list(assets), on_done)
+    request = _Request(list(assets), on_done, update)
     _remove_stale_archives(request.assets)
-    if all(asset.is_available() for asset in request.assets):
+    if not update and all(asset.is_available() for asset in request.assets):
         request.answer()
         return
     if _download_job is not None and _download_job.add(request):
@@ -59,15 +63,13 @@ def request_assets(
         AssetsDownloadDialog(handle, parent=_main_window()).open()
 
 
-def download_missing_assets() -> None:
+def update_assets() -> None:
     """
-    Menu command (File > IO Utilities): download every missing asset, e.g.
-    after a download failed or was cancelled.
+    Menu command (File > IO Utilities): download every missing asset (e.g.
+    after a download failed or was cancelled) and update those whose archive
+    changed on the server (e.g. new models, or another download URL).
     """
-    if all(asset.is_available() for asset in ALL_ASSETS):
-        show_info("All ROXAS AI assets are already downloaded.")
-        return
-    request_assets(ALL_ASSETS)
+    request_assets(ALL_ASSETS, update=True)
 
 
 def wait_for_assets(assets: Iterable[Asset]) -> bool:
@@ -119,8 +121,11 @@ def ensure_file(path: str | Path) -> bool:
 class _Request:
     """One call of request_assets."""
 
-    def __init__(self, assets: list[Asset], on_done: Callable | None):
+    def __init__(
+        self, assets: list[Asset], on_done: Callable | None, update: bool
+    ):
         self.assets = assets
+        self.update = update
         self._on_done = on_done
         self._answered = False
 
@@ -161,7 +166,7 @@ class _DownloadJob:
         """Job operation."""
         try:
             while (request := self._next()) is not None:
-                yield from download_assets(request.assets)
+                yield from download_assets(request.assets, request.update)
                 yield Partial(request)  # Answered in the GUI thread
         finally:
             # Also when cancelled or failed
@@ -188,7 +193,7 @@ _download_job: _DownloadJob | None = None
 def _remove_stale_archives(assets: list[Asset]) -> None:
     """Remove an archive left behind by a failed download of version 0.2.0."""
     for asset in assets:
-        stale = asset.directory / asset.archive
+        stale = asset.directory / f"{asset.archive}.zip"
         if stale.is_file():
             stale.unlink()
 

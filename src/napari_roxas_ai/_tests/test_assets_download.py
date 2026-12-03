@@ -13,11 +13,12 @@ from napari_roxas_ai._assets_files import (
     Asset,
     _download,
     _manager,
-    download_missing_assets,
     ensure_file,
     request_assets,
+    update_assets,
 )
 from napari_roxas_ai._assets_files._download import download_assets
+from napari_roxas_ai._assets_files._registry import first_match, matches
 from napari_roxas_ai._jobs import Job, JobStatus, run_job_sync
 
 
@@ -31,19 +32,21 @@ def zip_archive(files: dict, root: str = "archive") -> bytes:
 
 
 class _Response:
-    def __init__(self, status_code=200, json=None, content=b""):
+    def __init__(self, status_code=200, content=b"", etag=None, on_read=None):
         self.status_code = status_code
-        self._json = json
         self._content = content
-
-    def json(self):
-        return self._json
+        self._on_read = on_read
+        self.headers = {"Content-Length": str(len(content))}
+        if etag is not None:
+            self.headers["ETag"] = etag
 
     def raise_for_status(self):
         if self.status_code >= 400:
             raise requests.HTTPError(f"{self.status_code}")
 
     def iter_content(self, chunk_size=1):
+        if self._on_read is not None:
+            self._on_read()
         # Small chunks, so that a download can be cancelled half way
         for start in range(0, len(self._content), 1024):
             yield self._content[start : start + 1024]
@@ -55,48 +58,63 @@ class _Response:
         return False
 
 
+GITHUB = "https://github.com/roxas-ai/napari-roxas-ai/releases"
+
+
 class FakeGitHub:
     """
-    The GitHub releases of the plugin, served from memory.
+    The GitHub releases of the plugin, served from memory at their download
+    links (releases/download/<tag>/<archive>.zip).
 
-    ``publish(tag, archive, files)`` adds an archive to a release, the last
-    published release being the latest one. ``downloads`` lists the archives
-    downloaded; ``offline = True`` makes every request fail.
+    ``publish(tag, archive, files)`` adds an archive to a release.
+    ``downloads`` lists the archives
+    downloaded (whose content was read); ``offline = True`` makes every
+    request fail.
     """
 
     def __init__(self):
-        self.releases: dict[str, list[dict]] = {}
-        self.latest: str | None = None
+        self.releases: dict[str, dict[str, tuple[str, bytes]]] = {}
         self.downloads: list[str] = []
         self.offline = False
-        self._contents: dict[str, bytes] = {}
+        self._published = 0
 
     def publish(self, tag: str, archive: str, files: dict) -> None:
-        url = f"https://example.org/{tag}/{archive}"
-        content = zip_archive(files, root=archive.removesuffix(".zip"))
-        self._contents[url] = content
-        self.releases.setdefault(tag, []).append(
-            {
-                "name": archive,
-                "id": len(self._contents),
-                "size": len(content),
-                "browser_download_url": url,
-            }
-        )
-        self.latest = tag
+        self._published += 1
+        content = zip_archive(files, root=archive)
+        etag = f'"{self._published}"'
+        self.releases.setdefault(tag, {})[archive] = (etag, content)
 
     def get(self, url, **kwargs):
         if self.offline:
             raise requests.ConnectionError("offline")
-        if url in self._contents:
-            self.downloads.append(url.rsplit("/", 1)[-1])
-            return _Response(content=self._contents[url])
-        tag = (
-            self.latest if url.endswith("/latest") else url.rsplit("/", 1)[-1]
-        )
-        if tag not in self.releases:
+        path = url.removeprefix(f"{GITHUB}/")
+        if not (path.startswith("download/") and path.endswith(".zip")):
             return _Response(status_code=404)
-        return _Response(json={"tag_name": tag, "assets": self.releases[tag]})
+        tag, archive = path.removeprefix("download/").removesuffix(".zip").split("/", 1)
+        published = self.releases.get(tag, {}).get(archive)
+        if published is None:
+            return _Response(status_code=404)
+        etag, content = published
+        return _Response(
+            content=content,
+            etag=etag,
+            on_read=lambda: self.downloads.append(archive),
+        )
+
+
+@pytest.fixture(autouse=True)
+def settings(tmp_path, monkeypatch):
+    """An isolated settings.json with the default download URLs."""
+    import json
+
+    from napari_roxas_ai._settings import SettingsManager
+    from napari_roxas_ai._settings._settings_manager import DEFAULT_SETTINGS
+
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps(DEFAULT_SETTINGS), encoding="utf-8")
+    monkeypatch.setattr(SettingsManager, "_instance", None)
+    monkeypatch.setattr(SettingsManager, "_settings_file", path)
+    return SettingsManager()
 
 
 @pytest.fixture
@@ -120,7 +138,7 @@ def installed_tag():
 def asset(tmp_path):
     return Asset(
         label="Ring models",
-        archive="rings_models.zip",
+        archive="rings_models",
         directory=tmp_path / "_rings",
         required=("old_model.pth", "new_model.pt"),
     )
@@ -149,16 +167,13 @@ def test_missing_assets_come_from_the_installed_version_release(
     ).read_bytes() == b"release weights"
 
 
-@pytest.mark.parametrize("version_release", ["missing", "without archive"])
-def test_latest_release_is_used_when_the_version_release_lacks_the_assets(
-    asset, sync_runner, fake_github, installed_tag, version_release
+def test_an_archive_missing_on_the_server_is_reported(
+    asset, sync_runner, fake_github, warnings
 ):
-    if version_release == "without archive":
-        fake_github.publish(installed_tag, "sample_data.zip", {"a.txt": b""})
     fake_github.publish("v99.0.0", asset.archive, RELEASE_FILES)
 
-    assert _ensure(asset) is True
-    assert asset.is_available()
+    assert _ensure(asset) is False
+    assert len(warnings) == 1 and "was not found" in warnings[0]
 
 
 def test_present_assets_are_not_downloaded(asset, sync_runner, fake_github):
@@ -176,23 +191,19 @@ def test_existing_installation_is_completed(
     asset.directory.mkdir()
     (asset.directory / "old_model.pth").write_bytes(b"old weights")
     # Archive left behind by a failed download of version 0.2.0
-    (asset.directory / asset.archive).write_bytes(b"stale archive")
+    (asset.directory / f"{asset.archive}.zip").write_bytes(b"stale archive")
     fake_github.publish(installed_tag, asset.archive, RELEASE_FILES)
 
     assert _ensure(asset) is True
     assert (
         asset.directory / "old_model.pth"
     ).read_bytes() == b"release weights"
-    assert not (asset.directory / asset.archive).exists()
+    assert not (asset.directory / f"{asset.archive}.zip").exists()
 
 
 def test_release_lacking_a_required_file_is_downloaded_only_once(
-    asset, sync_runner, fake_github, installed_tag, monkeypatch
+    asset, sync_runner, fake_github, installed_tag, warnings
 ):
-    from napari_roxas_ai._job_runner import _runner
-
-    warnings = []
-    monkeypatch.setattr(_runner, "show_warning", warnings.append)
     fake_github.publish(
         installed_tag, asset.archive, {"old_model.pth": b"weights"}
     )
@@ -205,6 +216,19 @@ def test_release_lacking_a_required_file_is_downloaded_only_once(
     assert fake_github.downloads == [asset.archive]
     # What the release has is installed and usable
     assert (asset.directory / "old_model.pth").exists()
+
+
+def test_a_deleted_file_is_downloaded_again(
+    asset, sync_runner, fake_github, installed_tag
+):
+    fake_github.publish(installed_tag, asset.archive, RELEASE_FILES)
+    assert _ensure(asset) is True
+
+    # The archive is unchanged, but it does contain the deleted file
+    (asset.directory / "new_model.pt").unlink()
+
+    assert _ensure(asset) is True
+    assert fake_github.downloads == [asset.archive, asset.archive]
 
 
 def test_offline_keeps_the_files_present(asset, sync_runner, fake_github):
@@ -254,7 +278,7 @@ def test_requests_during_a_download_are_answered_once_their_assets_are(
     other = dataclasses.replace(
         asset,
         label="Sample data",
-        archive="sample.zip",
+        archive="sample",
         directory=tmp_path / "sample",
         required=("scan.jpg",),
     )
@@ -268,7 +292,7 @@ def test_requests_during_a_download_are_answered_once_their_assets_are(
 
     def get_and_request(url, **kwargs):
         if url.endswith(".zip"):
-            events.append(f"download {url.rsplit('/', 1)[-1]}")
+            events.append(f"download {url.rsplit('/', 1)[-1].removesuffix('.zip')}")
             if len(events) == 1:
                 request_assets([other], lambda ok: events.append(("2", ok)))
                 request_assets([asset], lambda ok: events.append(("3", ok)))
@@ -286,17 +310,86 @@ def test_requests_during_a_download_are_answered_once_their_assets_are(
     ]
 
 
-def test_menu_downloads_the_missing_assets_once(
-    asset, sync_runner, fake_github, installed_tag, monkeypatch
-):
+@pytest.fixture
+def warnings(monkeypatch):
+    """The warnings shown by jobs."""
+    from napari_roxas_ai._job_runner import _runner
+
+    shown = []
+    monkeypatch.setattr(_runner, "show_warning", shown.append)
+    return shown
+
+
+@pytest.fixture
+def infos(monkeypatch):
+    """The infos shown by jobs."""
+    from napari_roxas_ai._job_runner import _runner
+
+    shown = []
+    monkeypatch.setattr(_runner, "show_info", shown.append)
+    return shown
+
+
+@pytest.fixture
+def only(asset, monkeypatch):
+    """Make ``asset`` the only asset, e.g. for the menu command."""
     monkeypatch.setattr(_manager, "ALL_ASSETS", (asset,))
-    fake_github.publish(installed_tag, asset.archive, RELEASE_FILES)
+    return asset
 
-    download_missing_assets()
-    download_missing_assets()
 
-    assert asset.is_available()
-    assert fake_github.downloads == [asset.archive]
+def test_menu_downloads_an_unchanged_archive_only_once(
+    only, sync_runner, fake_github, installed_tag, infos
+):
+    fake_github.publish(installed_tag, only.archive, RELEASE_FILES)
+
+    update_assets()
+    update_assets()
+
+    assert only.is_available()
+    assert fake_github.downloads == [only.archive]
+    assert infos[-1] == "All ROXAS AI assets are up to date."
+
+
+def test_menu_updates_a_changed_archive_to_exactly_its_files(
+    only, sync_runner, fake_github, installed_tag
+):
+    fake_github.publish(
+        installed_tag, only.archive, {**RELEASE_FILES, "dropped.pth": b"x"}
+    )
+    update_assets()
+    (only.directory / "mine.pth").write_bytes(b"added by the user")
+
+    # The archive is replaced on the server, without dropped.pth
+    fake_github.publish(
+        installed_tag,
+        only.archive,
+        {"old_model.pth": b"retrained", "new_model.pt": b"new"},
+    )
+    update_assets()
+
+    assert (only.directory / "old_model.pth").read_bytes() == b"retrained"
+    assert not (only.directory / "dropped.pth").exists()
+    assert (only.directory / "mine.pth").exists()
+
+
+def test_another_download_url_installs_its_archive_also_an_older_one(
+    asset, sync_runner, fake_github, installed_tag, settings, monkeypatch
+):
+    versioned = dataclasses.replace(asset, required=("model.pth",))
+    monkeypatch.setattr(_manager, "ALL_ASSETS", (versioned,))
+    fake_github.publish("v0.1.0", asset.archive, {"model.v1.pth": b"old"})
+    fake_github.publish(installed_tag, asset.archive, {"model.v3.pth": b"new"})
+    update_assets()
+    assert versioned.missing() == []
+    assert (versioned.directory / "model.v3.pth").exists()
+
+    settings.set(
+        "assets.download_url", f"{GITHUB}/download/v0.1.0/{{archive}}.zip"
+    )
+    update_assets()
+
+    assert (versioned.directory / "model.v1.pth").exists()
+    assert not (versioned.directory / "model.v3.pth").exists()
 
 
 @pytest.fixture
@@ -326,3 +419,42 @@ def test_ensure_file_downloads_a_missing_asset_but_does_not_wait(
 def test_ensure_file_outside_the_assets_is_false(asset, requested, tmp_path):
     assert ensure_file(tmp_path / "elsewhere.pth") is False
     assert requested == []
+
+
+def test_download_url_from_the_settings_is_used(
+    asset, sync_runner, fake_github, installed_tag, settings, monkeypatch
+):
+    mirror = zip_archive(RELEASE_FILES, root="rings_models")
+    urls = []
+
+    def get(url, **kwargs):
+        urls.append(url)
+        if url.startswith("https://mirror.example.org/"):
+            return _Response(content=mirror)
+        return fake_github.get(url, **kwargs)
+
+    monkeypatch.setattr(_download.requests, "get", get)
+    settings.set(
+        "assets.download_url", "https://mirror.example.org/{version}/{archive}"
+    )
+
+    assert _ensure(asset) is True
+    from napari_roxas_ai import __version__
+
+    assert urls == [f"https://mirror.example.org/{__version__}/{asset.archive}"]
+
+
+def test_versioned_names_match_their_name():
+    spec = "model.pth"
+    assert matches(spec, "model.pth")
+    assert matches(spec, "model.v2.pth")
+    assert not matches(spec, "model_iterative.v1.pth")
+    assert not matches(spec, "model.v2.pt")
+    assert matches("data/scan.jpg", "data/scan.jpg")
+    assert not matches("data/scan.jpg", "scan.jpg")
+
+
+def test_the_first_matching_name_is_selected():
+    names = ["other.v1.pth", "model.v2.pth", "model.v1.pth"]
+    assert first_match("model.pth", names) == "model.v2.pth"
+    assert first_match("model.pt", names) is None

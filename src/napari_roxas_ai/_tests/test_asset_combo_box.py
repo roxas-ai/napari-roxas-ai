@@ -18,7 +18,7 @@ from napari_roxas_ai._assets_files import (
 def models(tmp_path):
     return Asset(
         label="Ring models",
-        archive="rings_models.zip",
+        archive="rings_models",
         directory=tmp_path / "_rings",
         required=("standard.pth", "rerun.pt"),
     )

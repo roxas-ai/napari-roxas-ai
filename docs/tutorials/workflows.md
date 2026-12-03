@@ -40,7 +40,7 @@ flowchart TD
 1. In the docked sidebar, locate **3A - Detect cells & rings (individual image)**.
 2. Select the deep-learning models:
     - **Cells Model**: `linear_cells_model` (ResNet-50 U-Net architecture)
-    - **Rings Model**: `LinearRingModel_v3_iterative.pt` (Iterative boundary regression)
+    - **Rings Model**: `linear_rings_model_iterative.v3.pt` (Iterative boundary regression)
 3. Click **Run Segmentation**.
 
    !!! info "Automatic Model Weights Download"
@@ -277,7 +277,7 @@ flowchart TD
 
 1. In the same batch container, scroll to **3B - Batch detect cells & rings**.
 2. **Real-Time Dynamic Sync**: The widget automatically listens to the project directory so all newly prepared samples appear immediately in the file list.
-3. Select your deep-learning models (`linear_cells_model` and `LinearRingModel_v3_iterative.pt`).
+3. Select your deep-learning models (`linear_cells_model` and `linear_rings_model_iterative.v3.pt`).
 4. Click **Run Batch Segmentation**.
 5. The multi-threaded background queue processes each sample sequentially, creating `<sample>.cells.png` and `<sample>.rings.tif` masks without loading full-resolution images into memory.
 

@@ -9,7 +9,7 @@ Technical reference on the deep-learning neural network architectures, boundary 
 Traditional quantitative wood anatomy (QWA) workflows often rely on manual thresholding and morphological filtering, which can be sensitive to staining variations, compression wood, cutting artifacts, or resin deposits. **ROXAS AI** replaces these manual thresholds with specialized deep-learning models trained specifically on conifer wood micro-sections and surface scans:
 
 1. **Cell Lumina Semantic Segmentation (`linear_cells_model`)**: Delineates tracheid cell lumina across whole-slide cross-sections.
-2. **Tree-Ring Boundary Regression (`linear_rings_model.pth` / `LinearRingModel_v3_iterative.pt`)**: Detects annual growth boundaries using an iterative regression formulation along the radial axis.
+2. **Tree-Ring Boundary Regression (`linear_rings_model.v1.pth` / `linear_rings_model_iterative.v3.pt`)**: Detects annual growth boundaries using an iterative regression formulation along the radial axis.
 
 All models run locally on your system using PyTorch and PyTorch Lightning. Inference seamlessly leverages hardware acceleration (NVIDIA CUDA or Apple Silicon Metal Performance Shaders / MPS) when available, falling back to multi-core CPU execution.
 
@@ -127,15 +127,16 @@ ROXAS AI automatically handles model checkpoint discovery, remote downloads, int
 
 | Model Identifier | File Name | Format | Primary Task |
 | :--- | :--- | :--- | :--- |
-| **Cell Segmentation** | `linear_cells_model.pth` | PyTorch State Dict / TorchScript | Tracheid lumen semantic segmentation |
-| **Ring Segmentation** | `linear_rings_model.pth` | PyTorch Package (`torch.package`) | Initial annual ring boundary regression |
-| **Ring Re-run Model** | `LinearRingModel_v3_iterative.pt` | PyTorch Package (`torch.package`) | Iterative boundary regression below edited ring |
+| **Cell Segmentation** | `linear_cells_model.v1.pth` | PyTorch State Dict / TorchScript | Tracheid lumen semantic segmentation |
+| **Ring Segmentation** | `linear_rings_model.v1.pth` | PyTorch Package (`torch.package`) | Initial annual ring boundary regression |
+| **Ring Re-run Model** | `linear_rings_model_iterative.v3.pt` | PyTorch Package (`torch.package`) | Iterative boundary regression below edited ring |
 
 ### Background Download & Local Checkpoints
 
 - **Automatic Asset Detection**: When a model dropdown is first shown (segmentation widgets, rings editor), ROXAS AI checks that the local directories (`_models/_cells` and `_models/_rings`) contain every required model. The list of files per archive is kept in one place, `_assets_files/_registry.py`.
-- **GitHub Release Storage**: If checkpoints are missing or incomplete, the asset manager (`request_assets`) downloads `cells_models.zip` and `rings_models.zip` from the GitHub release matching the installed plugin version (falling back to the latest release). A modal "Downloading assets" dialog shows the progress and can cancel the download. If the download fails or is cancelled, the model dropdowns stay empty and point to **File > IO Utilities > Download ROXAS AI Assets**, which downloads every missing asset; open widgets list the models once it is done.
-- **Atomic Extraction & Tracking**: Archives are downloaded into temporary directories and extracted atomically. A `.asset_id` marker tracks the release version to prevent duplicate downloads.
+- **Download Location**: If checkpoints are missing or incomplete, the asset manager (`request_assets`) downloads `cells_models.zip` and `rings_models.zip` from the download URL in the settings (**Assets**), by default the GitHub release matching the installed plugin version. It can point to another server, e.g. a Hugging Face repository; `{version}` and `{archive}` in it are replaced by the plugin version and the archive name. A modal "Downloading assets" dialog shows the progress and can cancel the download. If the download fails or is cancelled, the model dropdowns stay empty and point to **File > IO Utilities > Download / Update ROXAS AI Assets**, which downloads every missing asset and updates those whose archive changed on the server (e.g. new models, or another download URL); open widgets list the models once it is done. The installed files always match the downloaded archive: files it no longer contains are removed, files added by the user are kept.
+- **Model Versions**: Model files carry their version in their name, `<name>.v<version><ext>` (e.g. `linear_rings_model.v2.pth`); the plugin asks for `<name><ext>` and selects the first file matching it. New versions (e.g. retrained weights) are delivered by updating the archive and must run with the same code; a model that needs other code gets another name.
+- **Atomic Extraction & Tracking**: Archives are downloaded into temporary directories and only installed once complete. A `.asset_id` file records the installed archive (its ETag) and its files, so an unchanged archive is not downloaded again.
 - **Offline Reliability**: Once downloaded, model checkpoints reside locally and do not require active internet access.
 
 ### Hardware Acceleration & Resource Management

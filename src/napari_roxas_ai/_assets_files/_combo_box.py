@@ -2,7 +2,7 @@ from magicgui.widgets import ComboBox
 from qtpy.QtCore import QEvent, QObject
 
 from ._manager import assets_updated, request_assets
-from ._registry import Asset
+from ._registry import Asset, first_match
 
 # Where the user can download the assets again, shown in empty dropdowns
 DOWNLOAD_MENU_HINT = "Download in File > IO Utilities"
@@ -18,7 +18,8 @@ class AssetComboBox(ComboBox):
 
     Args:
         asset: The asset whose files are listed.
-        default: File selected when it is listed.
+        default: File selected when it is listed: the first one matching
+            it (see ``matches``).
         suffixes: Only list the files with these suffixes (all if None).
         **kwargs: Passed to the ComboBox (e.g. ``label``).
     """
@@ -58,8 +59,11 @@ class AssetComboBox(ComboBox):
         request_assets([self._asset])
 
     def _select_default(self) -> None:
-        if self._default in self.choices:
-            self.value = self._default
+        if self._default is None:
+            return
+        default = first_match(self._default, self.choices)
+        if default is not None:
+            self.value = default
 
     def _refresh(self) -> None:
         try:

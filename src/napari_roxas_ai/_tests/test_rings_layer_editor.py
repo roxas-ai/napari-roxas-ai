@@ -8,7 +8,6 @@ from napari.layers import Shapes
 from napari_roxas_ai._assets_files import RINGS_MODELS
 from napari_roxas_ai._edition import _rings_layer_editor
 from napari_roxas_ai._edition._rings_layer_editor import (
-    DEFAULT_RINGS_MODEL,
     UNDO_HISTORY_LIMIT,
     RingsLayerEditorWidget,
     rearrange_coordinates,
@@ -20,8 +19,11 @@ def models_path(tmp_path, monkeypatch):
     """Provide a local rings models folder and prevent any asset download."""
     path = tmp_path / "_rings"
     path.mkdir()
-    (path / "linear_rings_model.pth").write_bytes(b"weights")
-    (path / DEFAULT_RINGS_MODEL).write_bytes(b"weights")
+    for name in (
+        "linear_rings_model.v1.pth",
+        "linear_rings_model_iterative.v3.pt",
+    ):
+        (path / name).write_bytes(b"weights")
     (path / "manifest.json").write_text("{}")
     monkeypatch.setattr(
         _rings_layer_editor,
@@ -61,10 +63,14 @@ def test_model_choices_filtered_and_default_selected(
 
     # The manifest must not be offered as a model
     assert set(widget._rings_model_weights_file.choices) == {
-        "linear_rings_model.pth",
-        DEFAULT_RINGS_MODEL,
+        "linear_rings_model.v1.pth",
+        "linear_rings_model_iterative.v3.pt",
     }
-    assert widget._rings_model_weights_file.value == DEFAULT_RINGS_MODEL
+    # The version of the default
+    assert (
+        widget._rings_model_weights_file.value
+        == "linear_rings_model_iterative.v3.pt"
+    )
 
 
 def test_ui_visibility_idle_and_editing(make_napari_viewer, models_path):

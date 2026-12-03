@@ -171,8 +171,8 @@ class TestSingleSampleSegmentation:
         with patch(
             "napari_roxas_ai._assets_files.AssetComboBox._files",
             return_value=(
-                "LinearRingModel_v3_iterative.pt",
-                "linear_rings_model.pth",
+                "linear_rings_model_iterative.v3.pt",
+                "linear_rings_model.v2.pth",
             ),
         ), patch(
             "napari_roxas_ai._segmentation._single_sample_segmentation.SettingsManager",
@@ -184,7 +184,7 @@ class TestSingleSampleSegmentation:
             viewer.layers = []
             widget = SingleSampleSegmentationWidget(viewer)
 
-        assert widget._rings_model_weights_file.value == "linear_rings_model.pth"
+        assert widget._rings_model_weights_file.value == "linear_rings_model.v2.pth"
 
     def test_extract_base_name(self, mock_settings):
         """Test extracting base name from layer name."""
@@ -394,7 +394,7 @@ def single_widget(make_napari_viewer, sync_runner):
     with (
         patch(
             "napari_roxas_ai._assets_files.AssetComboBox._files",
-            return_value=("linear_rings_model.pth",),
+            return_value=("linear_rings_model.v1.pth",),
         ),
     ):
         widget = SingleSampleSegmentationWidget(viewer)
@@ -870,10 +870,12 @@ def test_run_is_enabled_once_the_models_are_listed(
     for asset in (cells, rings):
         asset.directory.mkdir()
         for name in asset.required:
-            (asset.directory / name).write_bytes(b"weights")
+            # E.g. linear_rings_model.pth as linear_rings_model.v1.pth
+            stem, ext = name.rsplit(".", 1)
+            (asset.directory / f"{stem}.v1.{ext}").write_bytes(b"weights")
     assets_updated.emit()
 
-    assert widget._rings_model_weights_file.value == "linear_rings_model.pth"
+    assert widget._rings_model_weights_file.value == "linear_rings_model.v1.pth"
     assert widget._run_segmentation_button.enabled
 
 

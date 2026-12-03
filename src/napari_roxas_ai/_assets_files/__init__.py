@@ -1,5 +1,6 @@
 """
-The models and sample data downloaded from the GitHub releases.
+The models and sample data, downloaded when missing (see the download
+URL in the settings).
 
 ex:
 self._cells_model = AssetComboBox(CELLS_MODELS, label="Model:")
@@ -10,7 +11,7 @@ if not ensure_file(CELLS_MODELS.directory / model_file): return
 from ._combo_box import DOWNLOAD_MENU_HINT, AssetComboBox
 from ._manager import (
     assets_updated,
-    download_missing_assets,
+    update_assets,
     ensure_file,
     request_assets,
     wait_for_assets,
@@ -32,7 +33,7 @@ __all__ = [
     "RINGS_MODELS",
     "SAMPLE_DATA",
     "assets_updated",
-    "download_missing_assets",
+    "update_assets",
     "ensure_file",
     "request_assets",
     "wait_for_assets",
