@@ -6,17 +6,17 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from napari_roxas_ai._crossdating._cross_dating_plotter import (
-    build_crossdating_plot_df,
+from napari_roxas_ai._crossdating._analysis._series import ring_width_series
+from napari_roxas_ai._crossdating._reference._loader import (
+    ReferenceFile,
     find_crossdating_files,
+)
+from napari_roxas_ai._crossdating._reference._plot_export import (
     reference_plot_path,
-    ring_width_series,
     save_crossdating_plot,
-    simplify_string,
 )
 from napari_roxas_ai._jobs import Message, Progress
 from napari_roxas_ai._reader import read_cells_file, read_rings_file
-from napari_roxas_ai._reader._crossdating_reader import read_crossdating_file
 from napari_roxas_ai._writer import write_single_layer
 from napari_roxas_ai._writer._writer import (
     save_sample_annotated_image,
@@ -109,7 +109,7 @@ class BatchMeasurer:
         self._meas_by = get_measurement_operator()
 
         # Crossdating files read so far, as most samples of a project share one
-        self._crossdating_dataframes: dict[Path, pd.DataFrame] = {}
+        self._reference_files: dict[Path, ReferenceFile] = {}
 
     def process(self, stem: str, files: dict[str, Optional[str]]) -> list[str]:
         """Measure and update one sample. Returns what was done (for the log)."""
@@ -274,13 +274,11 @@ class BatchMeasurer:
             return "Annotated image skipped (no scan file)"
         return "Annotated image"
 
-    def _crossdating_dataframe(self, path: Path) -> pd.DataFrame:
-        """Read a crossdating file and add its average series (cached)."""
-        if path not in self._crossdating_dataframes:
-            dataframe = read_crossdating_file(str(path))
-            dataframe["average"] = dataframe.mean(axis=1, skipna=True)
-            self._crossdating_dataframes[path] = dataframe
-        return self._crossdating_dataframes[path]
+    def _reference_file(self, path: Path) -> ReferenceFile:
+        """A crossdating file, read once."""
+        if path not in self._reference_files:
+            self._reference_files[path] = ReferenceFile(path)
+        return self._reference_files[path]
 
     def _update_reference_plot(self, stem: str, rings: Optional[Rings]) -> str:
         """
@@ -380,10 +378,10 @@ class BatchMeasurer:
         ):
             return None
         for path in crossdating_files:
-            dataframe = self._crossdating_dataframe(path)
-            if reference_series in dataframe.columns:
-                return reference_series, build_crossdating_plot_df(
-                    dataframe, reference_series, width_series
+            reference_file = self._reference_file(path)
+            if reference_series in reference_file.series_names:
+                return reference_series, reference_file.plot_df(
+                    reference_series, width_series
                 )
         return None
 
@@ -397,20 +395,8 @@ class BatchMeasurer:
         Plot data against the reference series whose name matches the sample name.
         """
         for path in crossdating_files:
-            dataframe = self._crossdating_dataframe(path)
-            column_names = sorted(
-                dataframe.drop("average", axis=1, errors="ignore").columns,
-                key=lambda x: len(x),
-                reverse=True,
-            )
-            matching_columns = [
-                col
-                for col in column_names
-                if simplify_string(col) in simplify_string(sample_name)
-            ]
-            if matching_columns:
-                col = matching_columns[0]
-                return col, build_crossdating_plot_df(
-                    dataframe, col, width_series
-                )
+            reference_file = self._reference_file(path)
+            matching = reference_file.matching_series(sample_name)
+            if matching:
+                return matching[0], reference_file.plot_df(matching[0], width_series)
         return None
