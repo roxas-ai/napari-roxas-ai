@@ -1,7 +1,7 @@
 from magicgui.widgets import ComboBox
 from qtpy.QtCore import QEvent, QObject
 
-from ._manager import assets_updated, ensure_assets
+from ._manager import assets_updated, request_assets
 from ._registry import Asset
 
 # Where the user can download the assets again, shown in empty dropdowns
@@ -55,7 +55,7 @@ class AssetComboBox(ComboBox):
         )
 
     def _download(self) -> None:
-        ensure_assets([self._asset])
+        request_assets([self._asset])
 
     def _select_default(self) -> None:
         if self._default in self.choices:

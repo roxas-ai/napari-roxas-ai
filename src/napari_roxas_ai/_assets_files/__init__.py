@@ -3,11 +3,18 @@ The models and sample data downloaded from the GitHub releases.
 
 ex:
 self._cells_model = AssetComboBox(CELLS_MODELS, label="Model:")
-ensure_assets([SAMPLE_DATA], on_done=self._on_sample_data_ready)
+request_assets([SAMPLE_DATA], on_done=self._on_sample_data_ready)
+if not ensure_file(CELLS_MODELS.directory / model_file): return
 """
 
 from ._combo_box import DOWNLOAD_MENU_HINT, AssetComboBox
-from ._manager import assets_updated, download_missing_assets, ensure_assets
+from ._manager import (
+    assets_updated,
+    download_missing_assets,
+    ensure_file,
+    request_assets,
+    wait_for_assets,
+)
 from ._registry import (
     ALL_ASSETS,
     CELLS_MODELS,
@@ -26,5 +33,7 @@ __all__ = [
     "SAMPLE_DATA",
     "assets_updated",
     "download_missing_assets",
-    "ensure_assets",
+    "ensure_file",
+    "request_assets",
+    "wait_for_assets",
 ]

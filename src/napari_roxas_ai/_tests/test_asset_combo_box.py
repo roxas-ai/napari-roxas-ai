@@ -69,14 +69,14 @@ def test_keeps_the_selection_after_a_download(models):
 
 
 def test_downloads_the_asset_when_first_shown(models, qtbot):
-    with patch.object(_combo_box, "ensure_assets") as ensure_assets:
+    with patch.object(_combo_box, "request_assets") as request_assets:
         combo = AssetComboBox(models)
         qtbot.addWidget(combo.native)
         # E.g. the hidden rings editor created by the loading widget
-        ensure_assets.assert_not_called()
+        request_assets.assert_not_called()
 
         combo.show()
         combo.hide()
         combo.show()
 
-    ensure_assets.assert_called_once_with([models])
+    request_assets.assert_called_once_with([models])

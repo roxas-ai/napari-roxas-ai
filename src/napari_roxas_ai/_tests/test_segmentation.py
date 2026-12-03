@@ -27,6 +27,18 @@ def create_test_image(size=(100, 100), channels=3):
 
 
 # Fixtures for testing
+@pytest.fixture(autouse=True)
+def models_present(monkeypatch):
+    """The tests list fake model files: treat them as present."""
+    from napari_roxas_ai._segmentation import (
+        _batch_sample_segmentation,
+        _single_sample_segmentation,
+    )
+
+    for module in (_single_sample_segmentation, _batch_sample_segmentation):
+        monkeypatch.setattr(module, "ensure_file", lambda path: True)
+
+
 @pytest.fixture
 def test_image():
     """Create a test image for segmentation."""

@@ -23,6 +23,7 @@ from napari_roxas_ai._assets_files import (
     DOWNLOAD_MENU_HINT,
     RINGS_MODELS,
     AssetComboBox,
+    ensure_file,
 )
 from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._saving import start_saving
@@ -2259,6 +2260,10 @@ class RingsLayerEditorWidget(Container):
 
         if not self._rings_model_weights_file.value:
             show_info(f"No rings model available. {DOWNLOAD_MENU_HINT}.")
+            return
+        if not ensure_file(
+            RINGS_MODELS.directory / self._rings_model_weights_file.value
+        ):
             return
 
         if not self._input_layer:

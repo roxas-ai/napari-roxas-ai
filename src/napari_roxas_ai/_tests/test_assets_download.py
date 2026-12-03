@@ -14,7 +14,8 @@ from napari_roxas_ai._assets_files import (
     _download,
     _manager,
     download_missing_assets,
-    ensure_assets,
+    ensure_file,
+    request_assets,
 )
 from napari_roxas_ai._assets_files._download import download_assets
 from napari_roxas_ai._jobs import Job, JobStatus, run_job_sync
@@ -129,9 +130,9 @@ RELEASE_FILES = {"old_model.pth": b"release weights", "new_model.pt": b"new"}
 
 
 def _ensure(asset) -> bool:
-    """Whether the asset is available once ensure_assets is done."""
+    """Whether the asset is available once request_assets is done."""
     results = []
-    ensure_assets([asset], results.append)
+    request_assets([asset], results.append)
     (available,) = results
     return available
 
@@ -269,12 +270,12 @@ def test_requests_during_a_download_are_answered_once_their_assets_are(
         if url.endswith(".zip"):
             events.append(f"download {url.rsplit('/', 1)[-1]}")
             if len(events) == 1:
-                ensure_assets([other], lambda ok: events.append(("2", ok)))
-                ensure_assets([asset], lambda ok: events.append(("3", ok)))
+                request_assets([other], lambda ok: events.append(("2", ok)))
+                request_assets([asset], lambda ok: events.append(("3", ok)))
         return get(url, **kwargs)
 
     monkeypatch.setattr(_download.requests, "get", get_and_request)
-    ensure_assets([asset], lambda ok: events.append(("1", ok)))
+    request_assets([asset], lambda ok: events.append(("1", ok)))
 
     assert events == [
         f"download {asset.archive}",
@@ -296,3 +297,32 @@ def test_menu_downloads_the_missing_assets_once(
 
     assert asset.is_available()
     assert fake_github.downloads == [asset.archive]
+
+
+@pytest.fixture
+def requested(asset, monkeypatch):
+    """The assets ensure_file requests, with `asset` as the only asset."""
+    requests_made = []
+    monkeypatch.setattr(_manager, "ALL_ASSETS", [asset])
+    monkeypatch.setattr(_manager, "request_assets", requests_made.append)
+    return requests_made
+
+
+def test_ensure_file_is_true_for_a_present_file(asset, requested):
+    asset.directory.mkdir()
+    (asset.directory / "old_model.pth").write_bytes(b"weights")
+
+    assert ensure_file(asset.directory / "old_model.pth") is True
+    assert requested == []
+
+
+def test_ensure_file_downloads_a_missing_asset_but_does_not_wait(
+    asset, requested
+):
+    assert ensure_file(asset.directory / "old_model.pth") is False
+    assert requested == [[asset]]
+
+
+def test_ensure_file_outside_the_assets_is_false(asset, requested, tmp_path):
+    assert ensure_file(tmp_path / "elsewhere.pth") is False
+    assert requested == []

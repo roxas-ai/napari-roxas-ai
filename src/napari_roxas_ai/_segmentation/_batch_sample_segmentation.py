@@ -17,6 +17,7 @@ from napari_roxas_ai._assets_files import (
     CELLS_MODELS,
     RINGS_MODELS,
     AssetComboBox,
+    ensure_file,
 )
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
@@ -516,6 +517,8 @@ class BatchSampleSegmentationWidget(Container):
                     None, "Error", "Please select a cells model file"
                 )
                 return
+            if not ensure_file(CELLS_MODELS.directory / self.cells_model_file):
+                return
 
         # Validate rings model if rings segmentation is selected
         self.rings_model_file = None
@@ -525,6 +528,8 @@ class BatchSampleSegmentationWidget(Container):
                 QMessageBox.warning(
                     None, "Error", "Please select a rings model file"
                 )
+                return
+            if not ensure_file(RINGS_MODELS.directory / self.rings_model_file):
                 return
 
         # The project directory may have changed on disk since the list was

@@ -1,8 +1,9 @@
 import threading
 from collections.abc import Callable, Iterable
+from pathlib import Path
 
 import napari
-from napari.utils.notifications import show_info
+from napari.utils.notifications import show_info, show_warning
 from psygnal import SignalInstance
 
 from napari_roxas_ai._job_runner import get_runner
@@ -17,11 +18,12 @@ from ._registry import ALL_ASSETS, Asset
 assets_updated = SignalInstance()
 
 
-def ensure_assets(
+def request_assets(
     assets: Iterable[Asset], on_done: Callable[[bool], None] | None = None
 ) -> None:
     """
-    Download the given assets that are missing.
+    Download the given assets that are missing, in the background: returns
+    right away, see `wait_for_assets` to wait for them.
 
     There is at most one download job, shown in a modal "Downloading assets"
     dialog that can cancel it. A request made while it runs is added to its
@@ -65,11 +67,57 @@ def download_missing_assets() -> None:
     if all(asset.is_available() for asset in ALL_ASSETS):
         show_info("All ROXAS AI assets are already downloaded.")
         return
-    ensure_assets(ALL_ASSETS)
+    request_assets(ALL_ASSETS)
+
+
+def wait_for_assets(assets: Iterable[Asset]) -> bool:
+    """
+    Download the given assets that are missing and wait for them; returns
+    whether they are all available.
+
+    Only for callers that must return them, e.g. napari's sample data hook.
+    Waits in a local event loop of the GUI thread, so napari is still drawn
+    and the download can be cancelled. Needs a running Qt application.
+    """
+    from qtpy.QtCore import QEventLoop
+
+    waiting = QEventLoop()
+    available = None
+
+    def done(ok: bool) -> None:
+        nonlocal available
+        available = ok
+        waiting.quit()
+
+    request_assets(assets, done)
+    if available is None:  # Still downloading
+        waiting.exec()
+    return available
+
+
+def ensure_file(path: str | Path) -> bool:
+    """
+    Whether a file needed right now is present, e.g. the selected model.
+
+    If it is missing from an asset that can be downloaded, the download is
+    started (see `request_assets`) and False is returned anyway: the caller
+    stops and can be run again once the download is done.
+    """
+    path = Path(path)
+    if path.is_file():
+        return True
+    asset = next(
+        (a for a in ALL_ASSETS if path.is_relative_to(a.directory)), None
+    )
+    if asset is not None and not asset.is_available():
+        request_assets([asset])
+    else:
+        show_warning(f"{path.name} is missing.")
+    return False
 
 
 class _Request:
-    """One call of ensure_assets."""
+    """One call of request_assets."""
 
     def __init__(self, assets: list[Asset], on_done: Callable | None):
         self.assets = assets

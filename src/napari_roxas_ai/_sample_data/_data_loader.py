@@ -3,9 +3,8 @@ This module provides sample data to experiment with the plugin
 """
 
 from PIL import Image
-from qtpy.QtCore import QEventLoop
 
-from napari_roxas_ai._assets_files import SAMPLE_DATA, ensure_assets
+from napari_roxas_ai._assets_files import SAMPLE_DATA, wait_for_assets
 from napari_roxas_ai._reader import read_directory
 
 # Disable DecompressionBomb warnings for large images
@@ -35,26 +34,9 @@ def load_sample_data():
     The sample data is downloaded first if missing; nothing is loaded if
     the download is cancelled or fails.
     """
-    if not _download_sample_data():
+    # napari's sample data hook must return the layers: wait for them
+    if not wait_for_assets([SAMPLE_DATA]):
         return []
     layers = read_directory(str(SAMPLE_DATA.directory))
     return sorted(layers, key=_layer_order_key)
 
-
-def _download_sample_data() -> bool:
-    """
-    Download the sample data if missing and wait for it: napari's sample data
-    hook must return the layers. Returns whether the sample data is available.
-    """
-    waiting = QEventLoop()
-    available = None
-
-    def done(ok: bool) -> None:
-        nonlocal available
-        available = ok
-        waiting.quit()
-
-    ensure_assets([SAMPLE_DATA], done)
-    if available is None:  # Still downloading, napari is drawn meanwhile
-        waiting.exec()
-    return available
