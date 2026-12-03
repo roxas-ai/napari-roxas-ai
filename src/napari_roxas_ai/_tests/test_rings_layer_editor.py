@@ -442,33 +442,25 @@ def test_undo_restores_user_edits_in_reverse_order(
     assert widget._undo_current is None
 
 
-def test_open_visual_crossdating_positions_widget_only_once(
-    make_napari_viewer, models_path, monkeypatch
+def test_open_visual_crossdating_again_shows_the_same_popup(
+    make_napari_viewer, models_path, qtbot
 ):
-    from napari_roxas_ai._crossdating import CrossDatingPlotterWidget
-
     viewer = make_napari_viewer()
     widget = RingsLayerEditorWidget(viewer)
 
-    configured = []
-    monkeypatch.setattr(
-        CrossDatingPlotterWidget,
-        "_configure_floating_dock",
-        staticmethod(lambda d, v: configured.append(d)),
-    )
-
-    # First opening: the new widget positions itself (deferred), so the
-    # editor must not position it as well
     widget._visual_crossdating_button.clicked.emit()
-    assert any(
-        name.startswith("7 - Visual crossdating")
-        for name in viewer.window.dock_widgets
-    )
-    assert configured == []
+    names = [n for n in viewer.window.dock_widgets if n.startswith("7 - Visual crossdating")]
+    assert len(names) == 1
+    crossdating = viewer.window.dock_widgets[names[0]]
+    # Its own window once its dock is a popup
+    qtbot.waitUntil(lambda: crossdating.native.window() is not viewer.window._qt_window)
+    dock = crossdating.native.window()
 
-    # Already open: the editor brings the existing widget back to the floating layout
+    # Hidden, then opened again: the same popup is shown again
+    dock.hide()
     widget._visual_crossdating_button.clicked.emit()
-    assert len(configured) == 1
+    assert dock.isVisible()
+    assert [n for n in viewer.window.dock_widgets if n.startswith("7 - Visual crossdating")] == names
 
 
 def test_save_all_layers_without_layers_reenables_buttons(
@@ -479,15 +471,13 @@ def test_save_all_layers_without_layers_reenables_buttons(
 
     messages = []
     monkeypatch.setattr(
-        "napari_roxas_ai._saving._samples_saving_widget.show_info",
-        messages.append,
+        "napari_roxas_ai._saving._actions.show_info", messages.append
     )
 
     widget._save_all_layers()
 
     assert widget._save_all_layers_button.enabled
     assert widget._edit_rings_geometries_button.enabled
-    assert not widget._progress_bar.visible
     assert messages == ["No rings or cells layers to save"]
 
 
@@ -575,12 +565,12 @@ def test_save_all_layers_shows_hint_when_completed(
 
     written = []
     monkeypatch.setattr(
-        "napari_roxas_ai._saving._samples_saving_widget.write_single_layer",
+        "napari_roxas_ai._saving._operations.write_single_layer",
         lambda path, data, kwargs, **options: written.append(path),
     )
-    from napari_roxas_ai._saving import _samples_saving_widget
+    from napari_roxas_ai._saving import _actions
 
-    saving_settings = _samples_saving_widget.settings
+    saving_settings = _actions.settings
     original_get = saving_settings.get
     monkeypatch.setattr(
         saving_settings,
@@ -590,11 +580,11 @@ def test_save_all_layers_shows_hint_when_completed(
         ),
     )
     messages = []
-    monkeypatch.setattr(_samples_saving_widget, "show_info", messages.append)
+    monkeypatch.setattr(_actions, "show_info", messages.append)
 
-    widget._save_all_layers()
+    widget._save_all_layers_button._button.native.click()
     qtbot.wait_until(
-        lambda: widget._save_all_layers_button.enabled, timeout=5000
+        lambda: not widget._save_all_layers_button.is_busy, timeout=20000
     )
 
     assert len(written) == 1
