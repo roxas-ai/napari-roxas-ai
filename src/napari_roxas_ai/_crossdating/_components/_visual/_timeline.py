@@ -25,9 +25,15 @@ from ._view_rules import (
     width_histogram,
     widths_between,
     window_centered_on,
+    years_covering,
     years_following,
+    years_within,
+    zoomed_years,
 )
 from ._width_strip import WidthStrip
+
+# Share of the years kept per wheel step when zooming in
+_ZOOM_PER_STEP = 0.85
 
 
 class CrossdatingTimeline(pg.GraphicsLayoutWidget):
@@ -35,7 +41,7 @@ class CrossdatingTimeline(pg.GraphicsLayoutWidget):
     A sample series shifted along a reference series.
 
     - Detail plot: the selected years. Dragging in it, or nudge_offset,
-      shifts the sample.
+      shifts the sample; scrolling in it zooms the years.
     - Overview: all years, with a window selecting the detail plot's years.
       Drag its edges to resize it, inside to move it, or click beside it
       to center it there. Double-click it to center the view on the sample.
@@ -87,7 +93,9 @@ class CrossdatingTimeline(pg.GraphicsLayoutWidget):
         # Mouse moves are handled with the latest position only
         self._latest = LatestOnly(self)
 
-        self.detail = DetailPlot(self._on_series_drag, line_width)
+        self.detail = DetailPlot(
+            self._on_series_drag, self._on_detail_wheel, line_width
+        )
         self.overview = OverviewPlot()
         self.width_strip = WidthStrip()
         self.addItem(self.detail, row=0, col=1)
@@ -215,12 +223,23 @@ class CrossdatingTimeline(pg.GraphicsLayoutWidget):
     ) -> None:
         """
         Shift the sample by `offset` years and show `show_years`, if given.
-        Otherwise the years shown stay, widened where the sample sticks out.
+        Otherwise the years shown stay, widened where the sample sticks out
+        and narrowed where no series is left (e.g. the sample jumped away).
         """
+        offset = self._allowed_offset(int(offset))
+        sample = self._sample_period(offset)
         if show_years is not None:
             self._years = whole_years(show_years)
             self._years_chosen = True
-        self._change_offset(int(offset), keep_view=show_years is not None)
+        elif self._years_chosen and self._years is not None and sample:
+            span = timeline_span(self._reference, self._average, sample)
+            self._years = years_within(
+                years_covering(self._years, sample), span
+            )
+        else:
+            self._change_offset(offset, keep_view=False)
+            return
+        self._change_offset(offset, keep_view=True)
 
     def nudge_offset(self, years: int) -> None:
         """Shift the sample by `years` more; the view follows it beyond its edges."""
@@ -377,6 +396,19 @@ class CrossdatingTimeline(pg.GraphicsLayoutWidget):
         window = window_centered_on(year, self._window, self._span)
         self._show_window(window)
         self._latest.later("years", self._choose_years, window)
+
+    def _on_detail_wheel(self, year: float, steps: float) -> None:
+        """Zoom the years around `year`: in when scrolling up."""
+        if self._years is None or self._sample is None or not steps:
+            return
+        # From the window as drawn: the years chosen lag behind fast scrolling
+        years = zoomed_years(
+            whole_years(self._window), year, _ZOOM_PER_STEP**steps
+        )
+        window = clamp_year_window(years, self._window, self._span)
+        if window is not None:
+            self._show_window(window)
+            self._latest.later("years", self._choose_years, window)
 
     def _choose_years(self, window: tuple[float, float]) -> None:
         """Show the years chosen with the window."""

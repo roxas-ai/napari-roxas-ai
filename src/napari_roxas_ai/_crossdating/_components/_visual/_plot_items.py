@@ -29,13 +29,19 @@ class PlainAxis(pg.AxisItem):
 
 class SeriesDragViewBox(pg.ViewBox):
     """
-    View box without panning or zooming; dragging in it calls `on_drag(started,
-    finished, years)`.
+    View box without panning or zooming of its own; dragging in it calls
+    `on_drag(started, finished, years)`, scrolling `on_wheel(year, steps)`
+    with the year under the mouse and the wheel steps (positive: up).
     """
 
-    def __init__(self, on_drag: Callable[[bool, bool, float], None]) -> None:
+    def __init__(
+        self,
+        on_drag: Callable[[bool, bool, float], None],
+        on_wheel: Callable[[float, float], None],
+    ) -> None:
         super().__init__(enableMenu=False)
         self._on_drag = on_drag
+        self._on_wheel = on_wheel
         self.setMouseEnabled(False, False)
         self.setCursor(Qt.CursorShape.SizeHorCursor)
 
@@ -49,7 +55,9 @@ class SeriesDragViewBox(pg.ViewBox):
         self._on_drag(ev.isStart(), ev.isFinish(), year - start)
 
     def wheelEvent(self, ev, axis=None) -> None:
-        ev.ignore()
+        ev.accept()
+        year = self.mapSceneToView(ev.scenePos()).x()
+        self._on_wheel(year, ev.delta() / 120)
 
 
 class SelectionWindow(pg.LinearRegionItem):
