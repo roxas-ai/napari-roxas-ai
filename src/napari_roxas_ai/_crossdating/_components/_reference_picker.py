@@ -79,9 +79,12 @@ class ReferencePicker(QGroupBox):
             return
         self.file_combo.setToolTip(str(path))
         self._file = ReferenceFile(path)
+        names = self._file.series_names_for(self._sample_name)
         self._set_series(
-            self._file.series_names_for(self._sample_name),
-            self._file.default_series(self._sample_name, self._stored_series),
+            names,
+            self._file.default_series(
+                self._sample_name, self._stored_series, names
+            ),
         )
         self.file_changed.emit(self._file)
 

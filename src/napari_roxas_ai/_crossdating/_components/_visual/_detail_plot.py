@@ -42,7 +42,7 @@ class DetailPlot(pg.PlotItem):
         )
         fix_ranges(self)
         self.setTitle(
-            "⇔  drag anywhere in the plot to shift the series <br/> ← → to shift the series <br/> scroll to zoom the years <br/> double-click the timeline to recenter",
+            "⇔  drag anywhere in the plot to shift the series <br/> ← → to shift the series <br/> double-click the timeline to recenter",
             color=HINT_COLOR,
             size="9pt",
         )
