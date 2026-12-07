@@ -100,6 +100,14 @@ class StrokeSelectTool(CustomTool):
         )
         if len(stroke) >= self.min_points:
             selected |= self.hits(layer.data, np.array(stroke))
+        # napari redraws the highlight on a selection change *before* it
+        # clears its outline cache, so the redraw can use stale outlines
+        # (shown until the hovered shape changes). A change that is not the
+        # last one only clears the cache: go through an empty selection (from
+        # an empty one, through the new one first) before the new selection.
+        if not layer.selected_data:
+            layer.selected_data = selected
+        layer.selected_data = set()
         layer.selected_data = selected
         tools.update_actions()
 
