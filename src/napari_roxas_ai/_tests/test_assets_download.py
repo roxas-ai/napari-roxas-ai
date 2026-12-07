@@ -16,9 +16,10 @@ from napari_roxas_ai._assets_files import (
     ensure_file,
     request_assets,
     update_assets,
+    wait_for_assets,
 )
 from napari_roxas_ai._assets_files._download import download_assets
-from napari_roxas_ai._assets_files._registry import first_match, matches
+from napari_roxas_ai._assets_files._registry import latest_match, matches
 from napari_roxas_ai._jobs import Job, JobStatus, run_job_sync
 
 
@@ -58,13 +59,14 @@ class _Response:
         return False
 
 
-GITHUB = "https://github.com/roxas-ai/napari-roxas-ai/releases"
+GITHUB = "https://fake-asset-server.test/releases"
 
 
 class FakeGitHub:
     """
-    The GitHub releases of the plugin, served from memory at their download
-    links (releases/download/<tag>/<archive>.zip).
+    A fake server with releases like GitHub's, served from memory at their
+    download links (releases/download/<tag>/<archive>.zip). The tests'
+    settings download from it (see ``settings``).
 
     ``publish(tag, archive, files)`` adds an archive to a release.
     ``downloads`` lists the archives
@@ -104,14 +106,19 @@ class FakeGitHub:
 
 @pytest.fixture(autouse=True)
 def settings(tmp_path, monkeypatch):
-    """An isolated settings.json with the default download URLs."""
+    """An isolated settings.json downloading from the fake server."""
+    import copy
     import json
 
     from napari_roxas_ai._settings import SettingsManager
     from napari_roxas_ai._settings._settings_manager import DEFAULT_SETTINGS
 
+    defaults = copy.deepcopy(DEFAULT_SETTINGS)
+    defaults["assets"]["download_url"] = (
+        f"{GITHUB}/download/v{{version}}/{{archive}}.zip"
+    )
     path = tmp_path / "settings.json"
-    path.write_text(json.dumps(DEFAULT_SETTINGS), encoding="utf-8")
+    path.write_text(json.dumps(defaults), encoding="utf-8")
     monkeypatch.setattr(SettingsManager, "_instance", None)
     monkeypatch.setattr(SettingsManager, "_settings_file", path)
     return SettingsManager()
@@ -416,6 +423,47 @@ def test_ensure_file_downloads_a_missing_asset_but_does_not_wait(
     assert requested == [[asset]]
 
 
+def test_wait_for_present_assets_returns_without_requesting(asset, requested):
+    asset.directory.mkdir()
+    for name in asset.required:
+        (asset.directory / name).write_bytes(b"weights")
+
+    assert wait_for_assets([asset]) is True
+    assert requested == []
+
+
+def test_only_the_root_folder_named_like_the_archive_is_installed(
+    asset, tmp_path
+):
+    archive = tmp_path / "archive.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        for name, content in RELEASE_FILES.items():
+            zf.writestr(f"rings_models/{name}", content)
+        zf.writestr("rings_models/.DS_Store", b"finder")
+        zf.writestr("__MACOSX/rings_models/._old_model.pth", b"resource fork")
+        zf.writestr("README.txt", b"any other entry")
+
+    _download._install(archive, asset, "source")
+
+    assert sorted(p.name for p in asset.directory.iterdir()) == sorted(
+        [*RELEASE_FILES, ".asset_id"]
+    )
+    assert sorted(asset.installed_contents()) == sorted(RELEASE_FILES)
+
+
+def test_an_archive_without_its_root_folder_changes_nothing(asset, tmp_path):
+    asset.directory.mkdir()
+    (asset.directory / "old_model.pth").write_bytes(b"weights")
+    archive = tmp_path / "archive.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("other_name/old_model.pth", b"new weights")
+
+    _download._install(archive, asset, "source")
+
+    assert [p.name for p in asset.directory.iterdir()] == ["old_model.pth"]
+    assert (asset.directory / "old_model.pth").read_bytes() == b"weights"
+
+
 def test_ensure_file_outside_the_assets_is_false(asset, requested, tmp_path):
     assert ensure_file(tmp_path / "elsewhere.pth") is False
     assert requested == []
@@ -454,7 +502,10 @@ def test_versioned_names_match_their_name():
     assert not matches("data/scan.jpg", "scan.jpg")
 
 
-def test_the_first_matching_name_is_selected():
-    names = ["other.v1.pth", "model.v2.pth", "model.v1.pth"]
-    assert first_match("model.pth", names) == "model.v2.pth"
-    assert first_match("model.pt", names) is None
+def test_the_highest_version_is_selected():
+    names = ["other.v99.pth", "model.v2.1.pth", "model.v10.0.pth", "model.pth"]
+    assert latest_match("model.pth", names) == "model.v10.0.pth"
+    assert latest_match("model.pth", ["model.pth", "model.v0.1.pth"]) == (
+        "model.v0.1.pth"
+    )
+    assert latest_match("model.pt", names) is None

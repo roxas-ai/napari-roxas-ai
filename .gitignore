@@ -93,5 +93,5 @@ src/napari_roxas_ai/_sample_data/sample_data/
 src/napari_roxas_ai/_segmentation/_models/
 
 # upload files for huggingface
-src/asset_upload/upload
+scripts/asset_upload/upload
 

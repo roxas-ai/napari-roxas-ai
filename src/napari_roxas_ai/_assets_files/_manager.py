@@ -81,6 +81,10 @@ def wait_for_assets(assets: Iterable[Asset]) -> bool:
     Waits in a local event loop of the GUI thread, so napari is still drawn
     and the download can be cancelled. Needs a running Qt application.
     """
+    assets = list(assets)
+    if all(asset.is_available() for asset in assets):
+        return True
+
     from qtpy.QtCore import QEventLoop
 
     waiting = QEventLoop()

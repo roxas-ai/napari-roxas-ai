@@ -2,9 +2,10 @@
 The downloaded assets: one entry per archive (see DOWNLOAD_URL_SETTING).
 
 Files that are updated independently of the plugin (the models) carry their
-version in their name, e.g. ``linear_rings_model.v2.pth``. The code names
-them without it (``linear_rings_model.pth``, see ``matches``). A new version
-must run with the same code; one that does not gets another name.
+version in their name, e.g. ``linear_rings_conifers.v1.0.pt``. The code
+names them without it (``linear_rings_conifers.pt``, see ``latest_match``).
+A new version must run with the same code; one that does not gets another
+name.
 
 A new file only needs its name added to ``required`` here, so that
 installations without it download the archive again.
@@ -12,6 +13,7 @@ installations without it download the archive again.
 
 import json
 import os
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,9 +40,24 @@ def matches(spec: str, path: str) -> bool:
     )
 
 
-def first_match(spec: str, paths: Iterable[str]) -> str | None:
-    """The first of ``paths`` that matches ``spec``, if any."""
-    return next((path for path in paths if matches(spec, path)), None)
+def latest_match(spec: str, paths: Iterable[str]) -> str | None:
+    """
+    The one of ``paths`` that matches ``spec`` with the highest version,
+    if any. Versions compare by their numbers (``v10.0`` is above ``v2.1``);
+    ``spec`` itself, without version, is below any version.
+    """
+    found = [path for path in paths if matches(spec, path)]
+    return max(found, key=lambda path: _version(spec, path), default=None)
+
+
+def _version(spec: str, path: str) -> tuple[int, ...]:
+    """The numbers of the version of ``path``, a match of ``spec``."""
+    stem, ext = os.path.splitext(spec.rpartition("/")[2])
+    name = path.rpartition("/")[2]
+    if name == stem + ext:
+        return ()
+    version = name[len(stem) : -len(ext)]
+    return tuple(int(number) for number in re.findall(r"\d+", version))
 
 
 @dataclass(frozen=True)
@@ -52,7 +69,7 @@ class Asset:
         label: Shown to the user, e.g. in the download dialog.
         archive: Name of the archive, {archive} in the download URL.
         directory: Where the archive's content is installed.
-        required: Paths (relative to ``directory``, see ``matches``)
+        required: Paths (relative to ``directory``, see ``latest_match``)
             that must be present.
     """
 
@@ -67,7 +84,7 @@ class Asset:
         return [
             spec
             for spec in self.required
-            if first_match(spec, present) is None
+            if latest_match(spec, present) is None
         ]
 
     def is_available(self) -> bool:
@@ -89,7 +106,7 @@ class Asset:
         if installed is None or installed["source"] != source:
             return False
         return not any(
-            first_match(spec, installed["contains"]) is not None
+            latest_match(spec, installed["contains"]) is not None
             for spec in self.missing()
         )
 
@@ -121,21 +138,25 @@ class Asset:
 
 SEGMENTATION_MODELS_PATH = PACKAGE_PATH / "_segmentation" / "_models"
 
+# Selected by default in the segmentation widgets and the rings editor
+DEFAULT_CELLS_MODEL = "linear_cells_conifers.pth"
+DEFAULT_RINGS_MODEL = "linear_rings_conifers.pt"
+
 CELLS_MODELS = Asset(
     label="Cell models",
     archive="cells_models",
     directory=SEGMENTATION_MODELS_PATH / "_cells",
-    required=("linear_cells_model.pth",),
+    required=(DEFAULT_CELLS_MODEL,),
 )
 
 RINGS_MODELS = Asset(
     label="Ring models",
     archive="rings_models",
     directory=SEGMENTATION_MODELS_PATH / "_rings",
-    # The segmentation model and the rings editor's rerun model
+    # The segmentation and the rings editor's rerun use the same models
     required=(
-        "linear_rings_model.pth",
-        "LinearRingModel_v3_iterative.pt",
+        "linear_rings_angiosperms.pt",
+        DEFAULT_RINGS_MODEL,
     ),
 )
 

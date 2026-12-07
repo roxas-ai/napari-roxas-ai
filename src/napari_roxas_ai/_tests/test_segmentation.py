@@ -145,7 +145,7 @@ class TestSingleSampleSegmentation:
         dummy_self._viewer = viewer
         dummy_self.input_layer = scan_layer
         dummy_self.settings = _single_sample_segmentation.SettingsManager()
-        dummy_self.cells_model_file = "cells_model.pth"
+        dummy_self.cells_model_file = "TEST_FAKE_CELLS.pth"
         dummy_self.rings_model_file = None
 
         results = {
@@ -162,18 +162,18 @@ class TestSingleSampleSegmentation:
         assert viewer.layers["sample_01.cells"].metadata["_is_dirty"] is True
         mock_annotate.assert_called_once_with(viewer.layers, "sample_01")
 
-    def test_standard_rings_model_preselected(self, mock_settings):
-        """The rerun model of the rings editor must not become the default."""
+    def test_default_rings_model_preselected(self, mock_settings):
+        """A version of the default is preselected, not the first one listed."""
         from napari_roxas_ai._segmentation._single_sample_segmentation import (
             SingleSampleSegmentationWidget,
         )
 
         with patch(
             "napari_roxas_ai._assets_files.AssetComboBox._files",
-            return_value=(
-                "linear_rings_model_iterative.v3.pt",
-                "linear_rings_model.v2.pth",
-            ),
+            return_value=("TEST_FAKE_OTHER.pt", "TEST_FAKE_DEFAULT.v2.0.pt"),
+        ), patch(
+            "napari_roxas_ai._segmentation._single_sample_segmentation.DEFAULT_RINGS_MODEL",
+            "TEST_FAKE_DEFAULT.pt",
         ), patch(
             "napari_roxas_ai._segmentation._single_sample_segmentation.SettingsManager",
             return_value=mock_settings,
@@ -184,7 +184,10 @@ class TestSingleSampleSegmentation:
             viewer.layers = []
             widget = SingleSampleSegmentationWidget(viewer)
 
-        assert widget._rings_model_weights_file.value == "linear_rings_model.v2.pth"
+        assert (
+            widget._rings_model_weights_file.value
+            == "TEST_FAKE_DEFAULT.v2.0.pt"
+        )
 
     def test_extract_base_name(self, mock_settings):
         """Test extracting base name from layer name."""
@@ -394,7 +397,7 @@ def single_widget(make_napari_viewer, sync_runner):
     with (
         patch(
             "napari_roxas_ai._assets_files.AssetComboBox._files",
-            return_value=("linear_rings_model.v1.pth",),
+            return_value=("TEST_FAKE_RINGS.pt",),
         ),
     ):
         widget = SingleSampleSegmentationWidget(viewer)
@@ -773,8 +776,8 @@ class TestBatchSegmentationOperation:
                 str(sample_image_dir / f"sample_0{i}.scan.tif")
                 for i in (1, 2, 3)
             ],
-            Path("/m/linear_cells_model.pth") if cells else None,
-            Path("/m/linear_rings_model.pth") if rings else None,
+            Path("/m/TEST_FAKE_CELLS.pth") if cells else None,
+            Path("/m/TEST_FAKE_RINGS.pt") if rings else None,
             False,
             ".cells",
             ".rings",
@@ -799,7 +802,7 @@ class TestBatchSegmentationOperation:
         out = capsys.readouterr().out
         assert (
             "[Batch Segmentation] [1/3] sample_01.scan.tif: "
-            "Cells (linear_cells_model.pth), Rings (linear_rings_model.pth)"
+            "Cells (TEST_FAKE_CELLS.pth), Rings (TEST_FAKE_RINGS.pt)"
         ) in out
         assert (
             "[Batch Segmentation] [2/3] Error processing sample_02.scan.tif: "
@@ -858,8 +861,16 @@ def test_run_is_enabled_once_the_models_are_listed(
     widget_module = importlib.import_module(
         f"napari_roxas_ai._segmentation.{module}"
     )
-    cells = dataclasses.replace(CELLS_MODELS, directory=tmp_path / "cells")
-    rings = dataclasses.replace(RINGS_MODELS, directory=tmp_path / "rings")
+    cells = dataclasses.replace(
+        CELLS_MODELS,
+        directory=tmp_path / "cells",
+        required=("TEST_FAKE_CELLS.pth",),
+    )
+    rings = dataclasses.replace(
+        RINGS_MODELS,
+        directory=tmp_path / "rings",
+        required=("TEST_FAKE_RINGS.pt",),
+    )
     monkeypatch.setattr(widget_module, "CELLS_MODELS", cells)
     monkeypatch.setattr(widget_module, "RINGS_MODELS", rings)
     with patch.object(widget_module, "install_unsaved_changes_guard", create=True):
@@ -870,12 +881,9 @@ def test_run_is_enabled_once_the_models_are_listed(
     for asset in (cells, rings):
         asset.directory.mkdir()
         for name in asset.required:
-            # E.g. linear_rings_model.pth as linear_rings_model.v1.pth
-            stem, ext = name.rsplit(".", 1)
-            (asset.directory / f"{stem}.v1.{ext}").write_bytes(b"weights")
+            (asset.directory / name).write_bytes(b"weights")
     assets_updated.emit()
 
-    assert widget._rings_model_weights_file.value == "linear_rings_model.v1.pth"
     assert widget._run_segmentation_button.enabled
 
 

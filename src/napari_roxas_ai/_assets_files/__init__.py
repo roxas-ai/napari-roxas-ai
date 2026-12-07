@@ -19,6 +19,8 @@ from ._manager import (
 from ._registry import (
     ALL_ASSETS,
     CELLS_MODELS,
+    DEFAULT_CELLS_MODEL,
+    DEFAULT_RINGS_MODEL,
     RINGS_MODELS,
     SAMPLE_DATA,
     Asset,
@@ -29,6 +31,8 @@ __all__ = [
     "Asset",
     "AssetComboBox",
     "CELLS_MODELS",
+    "DEFAULT_CELLS_MODEL",
+    "DEFAULT_RINGS_MODEL",
     "DOWNLOAD_MENU_HINT",
     "RINGS_MODELS",
     "SAMPLE_DATA",

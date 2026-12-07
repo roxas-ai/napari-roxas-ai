@@ -20,6 +20,7 @@ from qtpy.QtCore import QObject, QThread, QTimer, Signal
 from qtpy.QtWidgets import QMessageBox, QSizePolicy
 
 from napari_roxas_ai._assets_files import (
+    DEFAULT_RINGS_MODEL,
     DOWNLOAD_MENU_HINT,
     RINGS_MODELS,
     AssetComboBox,
@@ -46,7 +47,6 @@ settings = SettingsManager()
 UNDO_HISTORY_LIMIT = 50
 
 RERUN_BUTTON_TEXT = "Rerun Ring Segmentation"
-DEFAULT_RINGS_MODEL = "linear_rings_model_iterative.pt"
 MODEL_FILE_SUFFIXES = (".pt", ".pth")
 CROSSDATING_WIDGET_NAME = "7 - Visual crossdating"
 

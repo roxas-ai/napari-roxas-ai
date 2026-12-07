@@ -19,16 +19,20 @@ def models_path(tmp_path, monkeypatch):
     """Provide a local rings models folder and prevent any asset download."""
     path = tmp_path / "_rings"
     path.mkdir()
-    for name in (
-        "linear_rings_model.v1.pth",
-        "LinearRingModel_v3_iterative.pt",
-    ):
+    for name in ("TEST_FAKE_OTHER.pt", "TEST_FAKE_DEFAULT.v2.0.pt"):
         (path / name).write_bytes(b"weights")
     (path / "manifest.json").write_text("{}")
     monkeypatch.setattr(
         _rings_layer_editor,
         "RINGS_MODELS",
-        dataclasses.replace(RINGS_MODELS, directory=path),
+        dataclasses.replace(
+            RINGS_MODELS,
+            directory=path,
+            required=("TEST_FAKE_OTHER.pt", "TEST_FAKE_DEFAULT.pt"),
+        ),
+    )
+    monkeypatch.setattr(
+        _rings_layer_editor, "DEFAULT_RINGS_MODEL", "TEST_FAKE_DEFAULT.pt"
     )
     return path
 
@@ -63,13 +67,13 @@ def test_model_choices_filtered_and_default_selected(
 
     # The manifest must not be offered as a model
     assert set(widget._rings_model_weights_file.choices) == {
-        "linear_rings_model.v1.pth",
-        "LinearRingModel_v3_iterative.pt",
+        "TEST_FAKE_OTHER.pt",
+        "TEST_FAKE_DEFAULT.v2.0.pt",
     }
-    # The version of the default
+    # A version of the default, not the first one listed
     assert (
         widget._rings_model_weights_file.value
-        == "LinearRingModel_v3_iterative.pt"
+        == "TEST_FAKE_DEFAULT.v2.0.pt"
     )
 
 

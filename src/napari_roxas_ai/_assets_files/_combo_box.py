@@ -2,7 +2,7 @@ from magicgui.widgets import ComboBox
 from qtpy.QtCore import QEvent, QObject
 
 from ._manager import assets_updated, request_assets
-from ._registry import Asset, first_match
+from ._registry import Asset, latest_match, matches
 
 # Where the user can download the assets again, shown in empty dropdowns
 DOWNLOAD_MENU_HINT = "Download in File > IO Utilities"
@@ -14,12 +14,14 @@ class AssetComboBox(ComboBox):
 
     The asset is downloaded if missing when the dropdown is first shown (so
     not for widgets that are created hidden). The files are listed again
-    after each download, also one started elsewhere (e.g. the File menu).
+    after each download, also one started elsewhere (e.g. the File menu):
+    if the selected file was replaced by another version, that one is
+    selected, else the default.
 
     Args:
         asset: The asset whose files are listed.
-        default: File selected when it is listed: the first one matching
-            it (see ``matches``).
+        default: File selected when it is listed: its highest version
+            (see ``latest_match``).
         suffixes: Only list the files with these suffixes (all if None).
         **kwargs: Passed to the ComboBox (e.g. ``label``).
     """
@@ -58,19 +60,30 @@ class AssetComboBox(ComboBox):
     def _download(self) -> None:
         request_assets([self._asset])
 
-    def _select_default(self) -> None:
-        if self._default is None:
-            return
-        default = first_match(self._default, self.choices)
-        if default is not None:
-            self.value = default
+    def _select_default(self, previous: str | None = None) -> None:
+        """
+        Select the latest version of the required file ``previous`` was a
+        version of, if listed, else that of the default.
+        """
+        specs = [
+            spec
+            for spec in self._asset.required
+            if previous is not None and matches(spec, previous)
+        ]
+        if self._default is not None:
+            specs.append(self._default)
+        for spec in specs:
+            match = latest_match(spec, self.choices)
+            if match is not None:
+                self.value = match
+                return
 
     def _refresh(self) -> None:
         try:
-            was_empty = not self.choices
+            previous = self.value
             self.reset_choices()
-            if was_empty:
-                self._select_default()
+            if previous not in self.choices:
+                self._select_default(previous)
         except RuntimeError:  # The widget was closed meanwhile
             assets_updated.disconnect(self._refresh)
 

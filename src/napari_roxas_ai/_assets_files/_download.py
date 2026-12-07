@@ -124,19 +124,21 @@ def _install(archive: Path, asset: Asset, source: str) -> None:
     the files that one had and this one does not (e.g. a model dropped from
     it). Files added by the user are kept.
 
-    The archives hold a single root folder, whose content is installed.
+    The archive's content is in a root folder named like it (e.g.
+    ``rings_models/``): other entries (e.g. macOS's ``__MACOSX``) and hidden
+    files are not installed. Without that folder, nothing is changed.
     """
     extracted = archive.parent / "extracted"
     with zipfile.ZipFile(archive) as zf:
         zf.extractall(extracted)
-    entries = list(extracted.iterdir())
-    root = (
-        entries[0] if len(entries) == 1 and entries[0].is_dir() else extracted
-    )
+    root = extracted / asset.archive
+    if not root.is_dir():
+        return  # Reported by the caller as missing the required files
     contains = sorted(
         path.relative_to(root).as_posix()
         for path in root.rglob("*")
         if path.is_file()
+        and not any(p.startswith(".") for p in path.relative_to(root).parts)
     )
 
     directory = asset.directory.resolve()

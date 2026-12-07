@@ -15,6 +15,8 @@ from qtpy.QtWidgets import QFileDialog, QMessageBox
 
 from napari_roxas_ai._assets_files import (
     CELLS_MODELS,
+    DEFAULT_CELLS_MODEL,
+    DEFAULT_RINGS_MODEL,
     RINGS_MODELS,
     AssetComboBox,
     ensure_file,
@@ -35,7 +37,6 @@ from ._operations import segment_samples
 if TYPE_CHECKING:
     import napari
 
-DEFAULT_RINGS_MODEL = "linear_rings_model.pth"
 
 # The file list is at least this many rows high and otherwise grows with
 # its content, one row per file, up to MAX_VISIBLE_IMAGE_ROWS
@@ -166,7 +167,9 @@ class BatchSampleSegmentationWidget(Container):
         )
 
         # Cells model selection
-        self._cells_model_weights_file = AssetComboBox(CELLS_MODELS, label="")
+        self._cells_model_weights_file = AssetComboBox(
+            CELLS_MODELS, default=DEFAULT_CELLS_MODEL, label=""
+        )
         self._cells_model_weights_file.changed.connect(
             self._update_run_button_state
         )
@@ -193,8 +196,7 @@ class BatchSampleSegmentationWidget(Container):
         )
 
         # Rings model selection
-        # The rings folder also holds the model for rerunning the editor's
-        # segmentation from a given year; keep the standard model preselected
+        # The rings folder holds a model per wood type (see DEFAULT_RINGS_MODEL)
         self._rings_model_weights_file = AssetComboBox(
             RINGS_MODELS, default=DEFAULT_RINGS_MODEL, label=""
         )
