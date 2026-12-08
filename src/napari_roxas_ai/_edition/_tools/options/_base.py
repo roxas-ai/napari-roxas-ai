@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 
 from magicgui.widgets import CheckBox, Container, Widget
+from qtpy.QtWidgets import QAbstractSpinBox
 
 
 class ToolOption:
@@ -56,6 +57,14 @@ class OptionsBox(Container):
         self._widgets = {}
         for option in self._options:
             widget = option.make_widget()
+            # superqt's spin boxes (e.g. a slider's readout) take the focus
+            # on every text change while tracking keys, also when the value
+            # is set from napari: the keys typed next (napari's shortcuts,
+            # e.g. ``1``: erase) would go to them. Typed values apply on Enter.
+            native = widget.native
+            for spin_box in [native, *native.findChildren(QAbstractSpinBox)]:
+                if isinstance(spin_box, QAbstractSpinBox):
+                    spin_box.setKeyboardTracking(False)
             if isinstance(widget, CheckBox):
                 # A checkbox shows its caption itself, not in the label column
                 widget.text = option.label
