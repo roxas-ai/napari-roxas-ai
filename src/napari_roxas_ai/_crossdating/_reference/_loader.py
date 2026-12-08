@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Optional, Union
 
 import pandas as pd
+from rapidfuzz.distance import Levenshtein
 
 from napari_roxas_ai._reader._crossdating_reader import read_crossdating_file
 from napari_roxas_ai._settings import SettingsManager
@@ -17,6 +18,21 @@ def simplify_string(string: str) -> str:
     return "".join(
         character for character in string if character.isalnum()
     ).lower()
+
+
+def name_distance(sample_name: str, series_name: str) -> float:
+    """
+    How far a series name is from a sample name: the edits turning one into
+    the other (letters and digits only, case ignored), each weighing less the
+    further along the sample name it is. Names go from coarse to specific, so
+    a typo at the end matters less than one at the start.
+    """
+    sample = simplify_string(sample_name)
+    series = simplify_string(series_name)
+    return sum(
+        1 - edit.dest_pos / (len(sample) + 1)
+        for edit in Levenshtein.editops(series, sample)
+    )
 
 
 def find_crossdating_files(start_dir: Union[str, Path]) -> list[Path]:
@@ -84,18 +100,26 @@ class ReferenceFile:
         ]
 
     def series_names_for(self, sample_name: str) -> list[str]:
-        """All series, those matching the sample's name first."""
+        """
+        All series: those matching the sample's name first, then the others
+        by how close their name is to it (name_distance).
+        """
         matching = self.matching_series(sample_name)
-        return matching + [
-            name for name in self.series_names if name not in matching
-        ]
+        others = [name for name in self.series_names if name not in matching]
+        return matching + sorted(
+            others, key=lambda name: name_distance(sample_name, name)
+        )
 
     def default_series(
-        self, sample_name: str, stored: Optional[str] = None
+        self,
+        sample_name: str,
+        stored: Optional[str] = None,
+        names: Optional[list[str]] = None,
     ) -> Optional[str]:
         """
         The series to compare a sample with: the one stored for it, else the
-        first matching its name, else the first one.
+        first matching its name, else the one with the closest name. `names`:
+        series_names_for(sample_name), if already known.
         """
         if (
             isinstance(stored, str)
@@ -103,7 +127,8 @@ class ReferenceFile:
             and stored in self.series_names
         ):
             return stored
-        names = self.series_names_for(sample_name)
+        if names is None:
+            names = self.series_names_for(sample_name)
         return names[0] if names else None
 
     def plot_df(

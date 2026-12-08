@@ -195,7 +195,7 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
     other = rng.rand(len(years)) * 100 + 50
     widths = reference[2051 - 1900:2061 - 1900].copy()
     pd.DataFrame(
-        {"RAL16A": reference, "OTHER": other}, index=pd.Index(years, name="YEAR")
+        {"RAL16A": reference, "UNRELATED_SERIES": other}, index=pd.Index(years, name="YEAR")
     ).to_csv(tmp_path / "ref.crossdating.txt", sep="\t")
 
     # A sample without a stem path, so its files are found next to its layer
@@ -252,7 +252,7 @@ def test_opening_shows_the_sample_against_its_crossdating_file(crossdating):
     widget = crossdating.widget
 
     assert widget.reference_picker.file_combo.currentText() == "ref.crossdating.txt"
-    # No series matches "S1", so the first (longest name first)
+    # No series matches "S1", so the one with the closest name
     assert widget.reference_picker.series_name == "RAL16A"
     assert _sample_years(widget) == (1991, 2000)
     assert widget.timeline.offset == 0
@@ -310,9 +310,9 @@ def test_selecting_a_series_records_nothing(crossdating):
     """
     widget = crossdating.widget
 
-    widget.reference_picker.select_series("OTHER")
+    widget.reference_picker.select_series("UNRELATED_SERIES")
 
-    assert widget.reference_picker.series_name == "OTHER"
+    assert widget.reference_picker.series_name == "UNRELATED_SERIES"
     assert _stored(crossdating.metadata_path)["reference_series"] == NO_REFERENCE_SERIES
     assert crossdating.layer.metadata.get("reference_series") in (None, NO_REFERENCE_SERIES)
 

@@ -232,9 +232,12 @@ class CrossDatingPlotterWidget(Container):
         files = find_crossdating_files(sample_directory(
             layer.metadata, layer.name, settings.get("project_directory")
         ))
-        # Reads the first file, which updates the plot
+        # Reads the first file, which updates the plot. The sample's name, not
+        # the layer's: its ".rings" would count when ranking the series names
         self.reference_picker.set_files(
-            files, layer.name, layer.metadata.get("reference_series")
+            files,
+            layer.metadata.get("sample_name") or layer.name,
+            layer.metadata.get("reference_series"),
         )
         if not files:
             self._update_plot()

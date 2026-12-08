@@ -6,6 +6,7 @@ import pandas as pd
 from napari_roxas_ai._crossdating._reference._loader import (
     ReferenceFile,
     find_crossdating_files,
+    name_distance,
 )
 from napari_roxas_ai._utils._metadata_keys import NO_REFERENCE_SERIES
 
@@ -55,3 +56,27 @@ def test_default_series_prefers_the_stored_one(tmp_path):
     )
     # Without one matching either, the first
     assert reference_file.default_series("XYZ") in {"OTHER", "RAL16A"}
+
+
+def test_without_a_matching_name_the_closest_series_is_chosen(tmp_path):
+    """A typo at the end of a name counts less than one at the start."""
+    path = _write_crossdating_file(
+        tmp_path / "ref.crossdating.txt",
+        {"PHXS.12-K": np.ones(10), "PHYS.12-D": np.ones(10)},
+    )
+    reference_file = ReferenceFile(path)
+
+    assert reference_file.default_series("PHYS.12-K") == "PHYS.12-D"
+    assert reference_file.series_names_for("PHYS.12-K") == [
+        "PHYS.12-D",
+        "PHXS.12-K",
+    ]
+    # However far off, there is always one
+    assert reference_file.default_series("ZZZ") is not None
+
+
+def test_name_distance():
+    assert name_distance("PHYS.12-K", "phys12k") == 0
+    assert name_distance("PHYS.12-K", "PHYS.12-D") < name_distance(
+        "PHYS.12-K", "PHXS.12-K"
+    )

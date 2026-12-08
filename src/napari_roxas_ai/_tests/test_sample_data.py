@@ -3,7 +3,8 @@ import numpy as np
 from napari_roxas_ai._sample_data import load_sample_data
 
 
-def test_load_sample_data():
+def test_load_sample_data(qapp):
+    # Downloads the sample data if missing, waiting in a Qt event loop
     # Call the function to load sample data
     sample_data = load_sample_data()
 
@@ -41,3 +42,15 @@ def test_load_sample_data():
     assert sample_data[2][2] == "labels" and "rings" in sample_data[2][1]["name"].lower()
 
     print("All sample data tests passed!")
+
+
+def test_load_sample_data_without_download_loads_nothing(monkeypatch):
+    from napari_roxas_ai._sample_data import _data_loader
+
+    monkeypatch.setattr(
+        _data_loader,
+        "wait_for_assets",
+        lambda assets: False,  # E.g. cancelled
+    )
+
+    assert load_sample_data() == []
