@@ -188,6 +188,20 @@ def test_a_series_moved_out_of_the_view_widens_it_on_that_side(timeline):
     assert _shown_years(timeline) == (1481, 2025)
 
 
+def test_a_jump_drops_the_years_left_empty(timeline):
+    """
+    A series jumping back from far away: the edge it moved to follows it, the
+    other one goes back to 10 years beyond the last series.
+    """
+    timeline.set_offset(7999)
+    assert _shown_years(timeline) == (1981, 10009)
+
+    timeline.set_offset(-890)
+    assert _sample_years(timeline) == (1101, 1110)
+    # The reference ends in 2099
+    assert _shown_years(timeline) == (1091, 2109)
+
+
 def test_the_last_ring_stays_within_the_supported_years(timeline):
     """The sample's last ring (2000) can go from -100,000 to 9,999."""
     timeline.set_offset(10_000)
@@ -268,6 +282,40 @@ def test_double_clicking_the_timeline_centers_on_the_series(timeline):
     timeline._on_scene_clicked(_Click(on_overview, double=True))
 
     assert _shown_years(timeline) == (1981, 2010)
+    assert _sample_years(timeline) == (1991, 2000)
+
+
+class _Wheel:
+    """A wheel event as pyqtgraph reports it."""
+
+    def __init__(self, position, delta):
+        self._position, self._delta = position, delta
+
+    def scenePos(self):
+        return self._position
+
+    def delta(self):
+        return self._delta
+
+    def accept(self):
+        pass
+
+
+def test_scrolling_in_the_detail_plot_zooms_the_years(timeline, qtbot):
+    view = timeline.detail.getViewBox()
+
+    def at_1995():
+        return view.mapViewToScene(QPointF(1995, sum(view.viewRange()[1]) / 2))
+
+    # Up: in, around the year under the mouse
+    view.wheelEvent(_Wheel(at_1995(), 120))
+    assert _shown_years(timeline) == (1984, 2007)
+    # Down: out again, by at least a year on either side. Right away: the
+    # zoom starts from what is shown, even before the years are chosen
+    view.wheelEvent(_Wheel(at_1995(), -120))
+    assert _shown_years(timeline) == (1982, 2010)
+    qtbot.waitUntil(lambda: timeline.x_window == (1982, 2010))
+    # The series stays
     assert _sample_years(timeline) == (1991, 2000)
 
 

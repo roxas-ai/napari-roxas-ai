@@ -1,3 +1,4 @@
+import math
 from collections.abc import Iterable
 from typing import Optional
 
@@ -85,6 +86,32 @@ def years_covering(
     if last > high:
         high = last + VIEW_MARGIN_YEARS
     return low, high
+
+
+def years_within(
+    shown: tuple[int, int], span: tuple[int, int]
+) -> tuple[int, int]:
+    """
+    The years shown, each edge beyond the timeline's span moved back to it:
+    no empty years beside the series.
+    """
+    return max(shown[0], span[0]), min(shown[1], span[1])
+
+
+def zoomed_years(
+    shown: tuple[int, int], year: float, factor: float
+) -> tuple[int, int]:
+    """
+    The years shown scaled by `factor` around `year`, in whole years: by at
+    least a year when zooming out, and never wider when zooming in.
+    """
+    low = year - (year - shown[0]) * factor
+    high = year + (shown[1] - year) * factor
+    if factor > 1:
+        return min(math.floor(low), shown[0] - 1), max(
+            math.ceil(high), shown[1] + 1
+        )
+    return math.ceil(low), math.floor(high)
 
 
 def years_following(

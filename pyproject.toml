@@ -39,6 +39,8 @@ dependencies = [
     "matplotlib>=3.9.4,<=3.10.1",
     # Interactive crossdating plot (matplotlib redraws too slowly to drag)
     "pyqtgraph==0.13.7",
+    # Closest reference series to a sample's name
+    "rapidfuzz>=3.0",
     # Downloads the models and sample data (_assets_files/_download.py)
     "requests>=2.28",
     # NOTE: the CPU vs CUDA build is selected at install time via the wheel

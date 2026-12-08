@@ -23,14 +23,18 @@ _SERIES = (("sample", "r", 3), ("reference", "y", 2), ("average", "w", 1))
 class DetailPlot(pg.PlotItem):
     """
     The zoomed plot: the series, a legend and the sample's first and last
-    year. Dragging in it calls `on_drag(started, finished, years)`.
+    year. Dragging in it calls `on_drag(started, finished, years)`, scrolling
+    `on_wheel(year, steps)` (see SeriesDragViewBox).
     """
 
     def __init__(
-        self, on_drag: Callable[[bool, bool, float], None], line_width: int
+        self,
+        on_drag: Callable[[bool, bool, float], None],
+        on_wheel: Callable[[float, float], None],
+        line_width: int,
     ) -> None:
         super().__init__(
-            viewBox=SeriesDragViewBox(on_drag),
+            viewBox=SeriesDragViewBox(on_drag, on_wheel),
             axisItems={
                 "bottom": PlainAxis("bottom", whole_numbers=True),
                 "left": PlainAxis("left"),
