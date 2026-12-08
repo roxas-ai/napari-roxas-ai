@@ -14,3 +14,15 @@ def sync_runner(monkeypatch):
     runner = JobRunner(synchronous=True)
     monkeypatch.setattr(_runner, "_runner", runner)
     return runner
+
+
+@pytest.fixture
+def sample_data_dir(qapp):
+    """
+    The sample data directory, downloaded first if missing (it is an asset,
+    no longer part of the repository).
+    """
+    from napari_roxas_ai._assets_files import SAMPLE_DATA, wait_for_assets
+
+    assert wait_for_assets([SAMPLE_DATA]), "The sample data could not be downloaded"
+    return SAMPLE_DATA.directory

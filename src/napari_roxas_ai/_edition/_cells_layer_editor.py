@@ -21,11 +21,18 @@ from qtpy.QtWidgets import QMessageBox
 
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
+from napari_roxas_ai._napari_patches import (
+    apply_shapes_patches,
+    enable_view_culling,
+)
 from napari_roxas_ai._saving import start_saving
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from ._operations import vectorize_cells
+
+# Faster Shapes editing for large cell layers (napari internals, version-guarded)
+apply_shapes_patches()
 
 if TYPE_CHECKING:
     import napari
@@ -787,6 +794,8 @@ class CellsLayerEditorWidget(Container):
                     },
                 )
                 self._viewer.add_layer(work_layer)
+                # Only the cells near the view are drawn and uploaded
+                enable_view_culling(work_layer)
                 self._is_editing = True
                 if sample_name is not None:
                     work_layer.metadata["sample_name"] = sample_name

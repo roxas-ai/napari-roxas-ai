@@ -137,10 +137,10 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
             ".tsv",
         ],  # Supported text file extensions
     },
-    # Tabular data settings
-    "tables": {
-        "index_column": "id",
-        "separator": ";",
+    "assets": {
+        # Where the models and sample data are downloaded from; {version} is
+        # the plugin version, {archive} the archive name (e.g. cells_models)
+        "download_url": "https://huggingface.co/roxas-ai/napari-roxas-ai/resolve/{archive}/{version}/{archive}.zip",
     },
     "processing": {
         "try_to_use_gpu": False,  # Try to use GPU if available

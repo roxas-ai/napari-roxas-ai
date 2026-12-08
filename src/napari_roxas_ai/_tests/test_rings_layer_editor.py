@@ -1,11 +1,13 @@
+import dataclasses
+
 import numpy as np
 import pandas as pd
 import pytest
 from napari.layers import Shapes
 
+from napari_roxas_ai._assets_files import RINGS_MODELS
 from napari_roxas_ai._edition import _rings_layer_editor
 from napari_roxas_ai._edition._rings_layer_editor import (
-    DEFAULT_RINGS_MODEL,
     UNDO_HISTORY_LIMIT,
     RingsLayerEditorWidget,
     rearrange_coordinates,
@@ -17,14 +19,20 @@ def models_path(tmp_path, monkeypatch):
     """Provide a local rings models folder and prevent any asset download."""
     path = tmp_path / "_rings"
     path.mkdir()
-    (path / "linear_rings_model.pth").write_bytes(b"weights")
-    (path / DEFAULT_RINGS_MODEL).write_bytes(b"weights")
+    for name in ("TEST_FAKE_OTHER.pt", "TEST_FAKE_DEFAULT_v2.0.pt"):
+        (path / name).write_bytes(b"weights")
     (path / "manifest.json").write_text("{}")
-    monkeypatch.setattr(_rings_layer_editor, "RINGS_MODELS_PATH", path)
     monkeypatch.setattr(
         _rings_layer_editor,
-        "check_assets_and_download",
-        lambda *args, **kwargs: None,
+        "RINGS_MODELS",
+        dataclasses.replace(
+            RINGS_MODELS,
+            directory=path,
+            required=("TEST_FAKE_OTHER.pt", "TEST_FAKE_DEFAULT.pt"),
+        ),
+    )
+    monkeypatch.setattr(
+        _rings_layer_editor, "DEFAULT_RINGS_MODEL", "TEST_FAKE_DEFAULT.pt"
     )
     return path
 
@@ -59,10 +67,14 @@ def test_model_choices_filtered_and_default_selected(
 
     # The manifest must not be offered as a model
     assert set(widget._rings_model_weights_file.choices) == {
-        "linear_rings_model.pth",
-        DEFAULT_RINGS_MODEL,
+        "TEST_FAKE_OTHER.pt",
+        "TEST_FAKE_DEFAULT_v2.0.pt",
     }
-    assert widget._rings_model_weights_file.value == DEFAULT_RINGS_MODEL
+    # A version of the default, not the first one listed
+    assert (
+        widget._rings_model_weights_file.value
+        == "TEST_FAKE_DEFAULT_v2.0.pt"
+    )
 
 
 def test_ui_visibility_idle_and_editing(make_napari_viewer, models_path):
@@ -442,33 +454,25 @@ def test_undo_restores_user_edits_in_reverse_order(
     assert widget._undo_current is None
 
 
-def test_open_visual_crossdating_positions_widget_only_once(
-    make_napari_viewer, models_path, monkeypatch
+def test_open_visual_crossdating_again_shows_the_same_popup(
+    make_napari_viewer, models_path, qtbot
 ):
-    from napari_roxas_ai._crossdating import CrossDatingPlotterWidget
-
     viewer = make_napari_viewer()
     widget = RingsLayerEditorWidget(viewer)
 
-    configured = []
-    monkeypatch.setattr(
-        CrossDatingPlotterWidget,
-        "_configure_floating_dock",
-        staticmethod(lambda d, v: configured.append(d)),
-    )
-
-    # First opening: the new widget positions itself (deferred), so the
-    # editor must not position it as well
     widget._visual_crossdating_button.clicked.emit()
-    assert any(
-        name.startswith("7 - Visual crossdating")
-        for name in viewer.window.dock_widgets
-    )
-    assert configured == []
+    names = [n for n in viewer.window.dock_widgets if n.startswith("7 - Visual crossdating")]
+    assert len(names) == 1
+    crossdating = viewer.window.dock_widgets[names[0]]
+    # Its own window once its dock is a popup
+    qtbot.waitUntil(lambda: crossdating.native.window() is not viewer.window._qt_window)
+    dock = crossdating.native.window()
 
-    # Already open: the editor brings the existing widget back to the floating layout
+    # Hidden, then opened again: the same popup is shown again
+    dock.hide()
     widget._visual_crossdating_button.clicked.emit()
-    assert len(configured) == 1
+    assert dock.isVisible()
+    assert [n for n in viewer.window.dock_widgets if n.startswith("7 - Visual crossdating")] == names
 
 
 def test_save_all_layers_without_layers_reenables_buttons(
@@ -625,109 +629,6 @@ def test_update_layer_year_redraws_annotated_image_and_marks_dirty(
 
     assert layer.metadata["_is_dirty"] is True
     assert annotated_calls == [(viewer.layers, "sample")]
-
-
-@pytest.fixture
-def missing_models(tmp_path, monkeypatch):
-    """Rings models folder of an older installation (default model missing)."""
-    path = tmp_path / "_rings_missing"
-    path.mkdir()
-    (path / "linear_rings_model.pth").write_bytes(b"weights")
-    monkeypatch.setattr(_rings_layer_editor, "RINGS_MODELS_PATH", path)
-    messages = []
-    monkeypatch.setattr(
-        _rings_layer_editor, "show_info", lambda m: messages.append(("info", m))
-    )
-    monkeypatch.setattr(
-        _rings_layer_editor,
-        "show_warning",
-        lambda m: messages.append(("warning", m)),
-    )
-    return path, messages
-
-
-def _wait_for_download_thread(qtbot):
-    qtbot.wait_until(
-        lambda: _rings_layer_editor._models_download["thread"] is None,
-        timeout=5000,
-    )
-
-
-def test_missing_model_downloaded_in_background(
-    make_napari_viewer, qtbot, missing_models, monkeypatch
-):
-    import threading
-
-    path, messages = missing_models
-    release_download = threading.Event()
-    download_threads = []
-
-    def fake_download(directory, asset_name, required_files=()):
-        download_threads.append(threading.current_thread())
-        release_download.wait(5)
-        (path / DEFAULT_RINGS_MODEL).write_bytes(b"weights")
-
-    monkeypatch.setattr(
-        _rings_layer_editor, "check_assets_and_download", fake_download
-    )
-
-    viewer = make_napari_viewer()
-    # E.g. the hidden editor of the loading widget and the one opened by the user
-    widget = RingsLayerEditorWidget(viewer)
-    second_widget = RingsLayerEditorWidget(viewer)
-
-    # The editors are created while the download is still running
-    assert _rings_layer_editor.is_rings_models_download_running()
-    assert widget._rings_model_weights_file.choices == ("linear_rings_model.pth",)
-    assert messages == [
-        (
-            "info",
-            f"The rings model '{DEFAULT_RINGS_MODEL}' is not available yet "
-            "and is being downloaded in the background...",
-        )
-    ]
-
-    # A rerun is refused while the model is being downloaded
-    widget._rerun_model_from_year()
-    assert "still being downloaded" in messages[-1][1]
-
-    release_download.set()
-    _wait_for_download_thread(qtbot)
-
-    # Downloaded once, outside the main thread
-    assert not _rings_layer_editor.is_rings_models_download_running()
-    assert len(download_threads) == 1
-    assert download_threads[0] is not threading.main_thread()
-    assert messages[-1] == (
-        "info",
-        f"The rings model '{DEFAULT_RINGS_MODEL}' has been downloaded "
-        "and is now available",
-    )
-    for editor in (widget, second_widget):
-        assert editor._rings_model_weights_file.value == DEFAULT_RINGS_MODEL
-
-
-def test_failed_background_download_shows_warning(
-    make_napari_viewer, qtbot, missing_models, monkeypatch
-):
-    path, messages = missing_models
-
-    def failing_download(directory, asset_name, required_files=()):
-        raise ConnectionError("offline")
-
-    monkeypatch.setattr(
-        _rings_layer_editor, "check_assets_and_download", failing_download
-    )
-
-    viewer = make_napari_viewer()
-    widget = RingsLayerEditorWidget(viewer)
-    _wait_for_download_thread(qtbot)
-
-    assert not _rings_layer_editor.is_rings_models_download_running()
-    assert messages[-1][0] == "warning"
-    assert "offline" in messages[-1][1]
-    # The editor keeps working with the models present locally
-    assert widget._rings_model_weights_file.choices == ("linear_rings_model.pth",)
 
 
 def test_undo_history_keeps_only_last_edits(make_napari_viewer, qtbot, models_path):

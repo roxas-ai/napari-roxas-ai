@@ -2,6 +2,7 @@
 Tests for the segmentation module functionality.
 """
 
+import importlib
 import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -26,6 +27,18 @@ def create_test_image(size=(100, 100), channels=3):
 
 
 # Fixtures for testing
+@pytest.fixture(autouse=True)
+def models_present(monkeypatch):
+    """The tests list fake model files: treat them as present."""
+    from napari_roxas_ai._segmentation import (
+        _batch_sample_segmentation,
+        _single_sample_segmentation,
+    )
+
+    for module in (_single_sample_segmentation, _batch_sample_segmentation):
+        monkeypatch.setattr(module, "ensure_file", lambda path: True)
+
+
 @pytest.fixture
 def test_image():
     """Create a test image for segmentation."""
@@ -113,26 +126,6 @@ def sample_image_dir(temp_dir):
 class TestSingleSampleSegmentation:
     """Tests for single sample segmentation functionality."""
 
-    def test_get_model_files(self):
-        """Test getting model files from directory."""
-        with patch(
-            "pathlib.Path.iterdir",
-            return_value=[
-                Path("dummy/path/model1.pth"),
-                Path("dummy/path/model2.pth"),
-            ],
-        ):
-            from napari_roxas_ai._segmentation._single_sample_segmentation import (
-                SingleSampleSegmentationWidget,
-            )
-
-            # Call the method directly as a normal function, passing a dummy self
-            dummy_self = MagicMock()
-            result = SingleSampleSegmentationWidget._get_model_files(
-                dummy_self, "dummy/path"
-            )
-            assert result == ("model1.pth", "model2.pth")
-
     def test_add_result_layers_marks_dirty_and_writes_annotated_image(
         self, make_napari_viewer
     ):
@@ -152,7 +145,7 @@ class TestSingleSampleSegmentation:
         dummy_self._viewer = viewer
         dummy_self.input_layer = scan_layer
         dummy_self.settings = _single_sample_segmentation.SettingsManager()
-        dummy_self.cells_model_file = "cells_model.pth"
+        dummy_self.cells_model_file = "TEST_FAKE_CELLS.pth"
         dummy_self.rings_model_file = None
 
         results = {
@@ -169,38 +162,18 @@ class TestSingleSampleSegmentation:
         assert viewer.layers["sample_01.cells"].metadata["_is_dirty"] is True
         mock_annotate.assert_called_once_with(viewer.layers, "sample_01")
 
-    def test_get_model_files_skips_hidden_files(self):
-        """The download bookkeeping file (.asset_id) is not a model."""
-        with patch(
-            "pathlib.Path.iterdir",
-            return_value=[
-                Path("dummy/path/.asset_id"),
-                Path("dummy/path/model1.pth"),
-            ],
-        ):
-            from napari_roxas_ai._segmentation._single_sample_segmentation import (
-                SingleSampleSegmentationWidget,
-            )
-
-            result = SingleSampleSegmentationWidget._get_model_files(
-                MagicMock(), "dummy/path"
-            )
-            assert result == ("model1.pth",)
-
-    def test_standard_rings_model_preselected(self, mock_settings):
-        """The rerun model of the rings editor must not become the default."""
+    def test_default_rings_model_preselected(self, mock_settings):
+        """A version of the default is preselected, not the first one listed."""
         from napari_roxas_ai._segmentation._single_sample_segmentation import (
             SingleSampleSegmentationWidget,
         )
 
         with patch(
-            "napari_roxas_ai._segmentation._single_sample_segmentation.check_assets_and_download"
+            "napari_roxas_ai._assets_files.AssetComboBox._files",
+            return_value=("TEST_FAKE_OTHER.pt", "TEST_FAKE_DEFAULT_v2.0.pt"),
         ), patch(
-            "napari_roxas_ai._segmentation._single_sample_segmentation.SingleSampleSegmentationWidget._get_model_files",
-            return_value=(
-                "LinearRingModel_v3_iterative.pt",
-                "linear_rings_model.pth",
-            ),
+            "napari_roxas_ai._segmentation._single_sample_segmentation.DEFAULT_RINGS_MODEL",
+            "TEST_FAKE_DEFAULT.pt",
         ), patch(
             "napari_roxas_ai._segmentation._single_sample_segmentation.SettingsManager",
             return_value=mock_settings,
@@ -211,7 +184,10 @@ class TestSingleSampleSegmentation:
             viewer.layers = []
             widget = SingleSampleSegmentationWidget(viewer)
 
-        assert widget._rings_model_weights_file.value == "linear_rings_model.pth"
+        assert (
+            widget._rings_model_weights_file.value
+            == "TEST_FAKE_DEFAULT_v2.0.pt"
+        )
 
     def test_extract_base_name(self, mock_settings):
         """Test extracting base name from layer name."""
@@ -250,9 +226,7 @@ class TestSingleSampleSegmentation:
         type(image_layer).__name__ = "Image"
         # Mock isinstance check
         with patch(
-            "napari_roxas_ai._segmentation._single_sample_segmentation.check_assets_and_download"
-        ), patch(
-            "napari_roxas_ai._segmentation._single_sample_segmentation.SingleSampleSegmentationWidget._get_model_files",
+            "napari_roxas_ai._assets_files.AssetComboBox._files",
             return_value=("dummy_model.pth",),
         ), patch(
             "napari_roxas_ai._segmentation._single_sample_segmentation.SettingsManager",
@@ -487,11 +461,9 @@ def single_widget(make_napari_viewer, sync_runner):
         metadata={"sample_name": "sample_01"},
     )
     with (
-        patch(f"{SINGLE}.check_assets_and_download"),
-        patch.object(
-            SingleSampleSegmentationWidget,
-            "_get_model_files",
-            return_value=("linear_rings_model.pth",),
+        patch(
+            "napari_roxas_ai._assets_files.AssetComboBox._files",
+            return_value=("TEST_FAKE_RINGS.pt",),
         ),
     ):
         widget = SingleSampleSegmentationWidget(viewer)
@@ -526,32 +498,27 @@ class TestSingleSegmentationWidget:
             "load_decay_model",
             lambda path, try_gpu: loaded.append(path) or FakeDecayModel(),
         )
-        widget._decay_model_weights_file.choices = ("decay.pt",)
-        widget._use_decay_checkbox.enabled = True
-        assert widget._decay_model_weights_file.native.isHidden()
+        widget._decay_model_weights_file.choices = ("TEST_FAKE_DECAY.pt",)
+        # Only chosen with the decay analysis
+        assert not widget._decay_model_weights_file.enabled
         widget._use_decay_checkbox.value = True
-        assert not widget._decay_model_weights_file.native.isHidden()
-        widget._decay_model_weights_file.value = "decay.pt"
+        assert widget._decay_model_weights_file.enabled
+        widget._decay_model_weights_file.value = "TEST_FAKE_DECAY.pt"
 
         widget._run_segmentation_button.press()
 
-        assert [p.name for p in loaded] == ["decay.pt"]
+        assert [p.name for p in loaded] == ["TEST_FAKE_DECAY.pt"]
         assert viewer.layers["sample_01.cells"].data.sum() == 0
 
-    def test_decay_analysis_is_disabled_without_models(
-        self, make_napari_viewer, tmp_path
+    def test_unchecking_the_cells_disables_the_decay_analysis(
+        self, single_widget
     ):
-        from napari_roxas_ai._segmentation._single_sample_segmentation import (
-            SingleSampleSegmentationWidget,
-        )
+        _, widget = single_widget
+        assert widget._decay_row.enabled
 
-        with (
-            patch(f"{SINGLE}.check_assets_and_download"),
-            patch(f"{SINGLE}.DECAY_MODELS_PATH", tmp_path / "missing"),
-        ):
-            widget = SingleSampleSegmentationWidget(make_napari_viewer())
-        assert not widget._use_decay_checkbox.enabled
-        assert widget._decay_model_weights_file.choices == ()
+        widget._segment_cells_checkbox.value = False
+
+        assert not widget._decay_row.enabled
 
     def test_failed_segmentation_reports_and_leaves_the_widget_usable(
         self, single_widget, monkeypatch
@@ -578,37 +545,14 @@ class TestSingleSegmentationWidget:
 class TestBatchSampleSegmentation:
     """Tests for batch sample segmentation functionality."""
 
-    def test_get_model_files(self):
-        """Test getting model files from directory."""
-        with patch(
-            "pathlib.Path.iterdir",
-            return_value=[
-                Path("dummy/path/model1.pth"),
-                Path("dummy/path/model2.pth"),
-            ],
-        ):
-            from napari_roxas_ai._segmentation._batch_sample_segmentation import (
-                BatchSampleSegmentationWidget,
-            )
-
-            # Call the method directly as a normal function, passing a dummy self
-            dummy_self = MagicMock()
-            result = BatchSampleSegmentationWidget._get_model_files(
-                dummy_self, "dummy/path"
-            )
-            assert result == ("model1.pth", "model2.pth")
-
     def test_batch_segmentation_widget_layout_and_visibility(self):
-        """Test BatchSampleSegmentationWidget row layout and visibility toggles."""
+        """Test BatchSampleSegmentationWidget row layout and model toggles."""
         from napari_roxas_ai._segmentation._batch_sample_segmentation import (
             BatchSampleSegmentationWidget,
         )
 
         with patch(
-            "napari_roxas_ai._segmentation._batch_sample_segmentation.check_assets_and_download"
-        ), patch.object(
-            BatchSampleSegmentationWidget,
-            "_get_model_files",
+            "napari_roxas_ai._assets_files.AssetComboBox._files",
             return_value=("model1.pth", "model2.pth"),
         ):
             widget = BatchSampleSegmentationWidget(MagicMock())
@@ -656,24 +600,24 @@ class TestBatchSampleSegmentation:
 
             # Initial state
             assert widget._segment_cells_checkbox.value is True
-            assert not widget._cells_model_weights_file.native.isHidden()
+            assert widget._cells_model_weights_file.enabled
             assert widget._segment_rings_checkbox.value is True
-            assert not widget._rings_model_weights_file.native.isHidden()
+            assert widget._rings_model_weights_file.enabled
             assert widget._run_segmentation_button.enabled is True
 
-            # Toggle cells checkbox -> hide combo
+            # Untick cells -> its model is greyed out
             widget._segment_cells_checkbox.value = False
-            assert widget._cells_model_weights_file.native.isHidden()
+            assert not widget._cells_model_weights_file.enabled
             assert widget._run_segmentation_button.enabled is True
 
-            # Toggle rings checkbox -> hide combo & disable run button
+            # Untick rings too -> nothing to run
             widget._segment_rings_checkbox.value = False
-            assert widget._rings_model_weights_file.native.isHidden()
+            assert not widget._rings_model_weights_file.enabled
             assert widget._run_segmentation_button.enabled is False
 
-            # Toggle cells checkbox back -> show combo & enable run button
+            # Tick cells again -> its model can be chosen and run is enabled
             widget._segment_cells_checkbox.value = True
-            assert not widget._cells_model_weights_file.native.isHidden()
+            assert widget._cells_model_weights_file.enabled
             assert widget._run_segmentation_button.enabled is True
 
     def test_run_segmentation_picks_up_files_added_after_opening(
@@ -685,11 +629,8 @@ class TestBatchSampleSegmentation:
             BatchSampleSegmentationWidget,
         )
 
-        with patch.object(
-            _batch_sample_segmentation, "check_assets_and_download"
-        ), patch.object(
-            BatchSampleSegmentationWidget,
-            "_get_model_files",
+        with patch(
+            "napari_roxas_ai._assets_files.AssetComboBox._files",
             return_value=("model1.pth", "model2.pth"),
         ):
             widget = BatchSampleSegmentationWidget(MagicMock())
@@ -734,7 +675,6 @@ class TestBatchSampleSegmentation:
 
     def test_files_prepared_by_other_widgets_are_listed(self, tmp_path):
         """Images prepared while the widget is open appear in the manual selection."""
-        from napari_roxas_ai._segmentation import _batch_sample_segmentation
         from napari_roxas_ai._segmentation._batch_sample_segmentation import (
             BatchSampleSegmentationWidget,
         )
@@ -743,11 +683,8 @@ class TestBatchSampleSegmentation:
         )
 
         (tmp_path / "sample1.scan.jpg").touch()
-        with patch.object(
-            _batch_sample_segmentation, "check_assets_and_download"
-        ), patch.object(
-            BatchSampleSegmentationWidget,
-            "_get_model_files",
+        with patch(
+            "napari_roxas_ai._assets_files.AssetComboBox._files",
             return_value=("model1.pth", "model2.pth"),
         ):
             widget = BatchSampleSegmentationWidget(MagicMock())
@@ -780,11 +717,8 @@ class TestBatchSampleSegmentation:
         )
 
         (tmp_path / "sample1.scan.jpg").touch()
-        with patch.object(
-            _batch_sample_segmentation, "check_assets_and_download"
-        ), patch.object(
-            BatchSampleSegmentationWidget,
-            "_get_model_files",
+        with patch(
+            "napari_roxas_ai._assets_files.AssetComboBox._files",
             return_value=("model1.pth", "model2.pth"),
         ):
             widget = BatchSampleSegmentationWidget(MagicMock())
@@ -833,10 +767,7 @@ class TestBatchSampleSegmentation:
         rings2.touch()
 
         with patch(
-            "napari_roxas_ai._segmentation._batch_sample_segmentation.check_assets_and_download"
-        ), patch.object(
-            BatchSampleSegmentationWidget,
-            "_get_model_files",
+            "napari_roxas_ai._assets_files.AssetComboBox._files",
             return_value=("model1.pth", "model2.pth"),
         ):
             widget = BatchSampleSegmentationWidget(MagicMock())
@@ -946,8 +877,8 @@ class TestBatchSegmentationOperation:
                 str(sample_image_dir / f"sample_0{i}.scan.tif")
                 for i in (1, 2, 3)
             ],
-            Path("/m/linear_cells_model.pth") if cells else None,
-            Path("/m/linear_rings_model.pth") if rings else None,
+            Path("/m/TEST_FAKE_CELLS.pth") if cells else None,
+            Path("/m/TEST_FAKE_RINGS.pt") if rings else None,
             False,
             ".cells",
             ".rings",
@@ -972,7 +903,7 @@ class TestBatchSegmentationOperation:
         out = capsys.readouterr().out
         assert (
             "[Batch Segmentation] [1/3] sample_01.scan.tif: "
-            "Cells (linear_cells_model.pth), Rings (linear_rings_model.pth)"
+            "Cells (TEST_FAKE_CELLS.pth), Rings (TEST_FAKE_RINGS.pt)"
         ) in out
         assert (
             "[Batch Segmentation] [2/3] Error processing sample_02.scan.tif: "
@@ -1008,6 +939,61 @@ class TestBatchSegmentationOperation:
         assert outcome.status is JobStatus.CANCELLED
         # The first sample is complete, the next ones are not started
         assert written == ["sample_01.cells", "sample_01.rings"]
+
+
+@pytest.mark.parametrize(
+    "module, widget_class",
+    [
+        ("_single_sample_segmentation", "SingleSampleSegmentationWidget"),
+        ("_batch_sample_segmentation", "BatchSampleSegmentationWidget"),
+    ],
+)
+def test_run_is_enabled_once_the_models_are_listed(
+    module, widget_class, make_napari_viewer, tmp_path, monkeypatch
+):
+    import dataclasses
+
+    from napari_roxas_ai._assets_files import (
+        CELLS_MODELS,
+        DECAY_MODELS,
+        RINGS_MODELS,
+        assets_updated,
+    )
+
+    widget_module = importlib.import_module(
+        f"napari_roxas_ai._segmentation.{module}"
+    )
+    cells = dataclasses.replace(
+        CELLS_MODELS,
+        directory=tmp_path / "cells",
+        required=("TEST_FAKE_CELLS.pth",),
+    )
+    rings = dataclasses.replace(
+        RINGS_MODELS,
+        directory=tmp_path / "rings",
+        required=("TEST_FAKE_RINGS.pt",),
+    )
+    # Not used by default: no models, and none downloaded
+    decay = dataclasses.replace(
+        DECAY_MODELS,
+        directory=tmp_path / "decay",
+        required=("TEST_FAKE_DECAY.pt",),
+    )
+    monkeypatch.setattr(widget_module, "CELLS_MODELS", cells)
+    monkeypatch.setattr(widget_module, "RINGS_MODELS", rings)
+    monkeypatch.setattr(widget_module, "DECAY_MODELS", decay)
+    with patch.object(widget_module, "install_unsaved_changes_guard", create=True):
+        widget = getattr(widget_module, widget_class)(make_napari_viewer())
+    assert not widget._run_segmentation_button.enabled
+
+    # The models are downloaded
+    for asset in (cells, rings):
+        asset.directory.mkdir()
+        for name in asset.required:
+            (asset.directory / name).write_bytes(b"weights")
+    assets_updated.emit()
+
+    assert widget._run_segmentation_button.enabled
 
 
 if __name__ == "__main__":

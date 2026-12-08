@@ -26,9 +26,6 @@ from .._utils._torch_device import select_torch_device
 # Disable DecompressionBomb warnings for large images
 Image.MAX_IMAGE_PIXELS = None
 
-# The models of the "use decay analysis" option
-DECAY_MODELS_PATH = Path(__file__).parent / "_models" / "_decay"
-
 
 def segment_sample(
     image: np.ndarray,
