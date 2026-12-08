@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, List
 
 from magicgui.widgets import (
     CheckBox,
-    ComboBox,
     Container,
     Label,
     PushButton,
@@ -14,7 +13,14 @@ from napari.utils.notifications import show_info, show_warning
 from qtpy.QtCore import Qt
 from qtpy.QtWidgets import QFileDialog, QMessageBox
 
-from napari_roxas_ai._assets_files import check_assets_and_download
+from napari_roxas_ai._assets_files import (
+    CELLS_MODELS,
+    DEFAULT_CELLS_MODEL,
+    DEFAULT_RINGS_MODEL,
+    RINGS_MODELS,
+    AssetComboBox,
+    ensure_file,
+)
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 from napari_roxas_ai._settings import SettingsManager
@@ -31,10 +37,6 @@ from ._operations import segment_samples
 if TYPE_CHECKING:
     import napari
 
-MODULE_PATH = Path(__file__).parent.absolute()
-CELLS_MODELS_PATH = MODULE_PATH / "_models" / "_cells"
-RINGS_MODELS_PATH = MODULE_PATH / "_models" / "_rings"
-DEFAULT_RINGS_MODEL = "linear_rings_model.pth"
 
 # The file list is at least this many rows high and otherwise grows with
 # its content, one row per file, up to MAX_VISIBLE_IMAGE_ROWS
@@ -77,11 +79,6 @@ class BatchSampleSegmentationWidget(Container):
         prevent_duplicate_dock_if_already_present(
             self, viewer, "3B - Batch detect cells & rings"
         )
-
-        # Ensure model weights are present before listing them below.
-        # (Moved out of import time; only downloads if the dirs are missing.)
-        check_assets_and_download(str(CELLS_MODELS_PATH), "cells_models.zip")
-        check_assets_and_download(str(RINGS_MODELS_PATH), "rings_models.zip")
 
         # The project directory is the input directory
         self.input_directory_path = settings.get("project_directory")
@@ -166,13 +163,15 @@ class BatchSampleSegmentationWidget(Container):
             value=True, label="Cell Segmentation:"
         )
         self._segment_cells_checkbox.changed.connect(
-            self._update_cells_model_visibility
+            self._update_cells_model_enabled
         )
 
         # Cells model selection
-        self._cells_model_weights_file = ComboBox(
-            choices=self._get_model_files(where=CELLS_MODELS_PATH),
-            label="",
+        self._cells_model_weights_file = AssetComboBox(
+            CELLS_MODELS, default=DEFAULT_CELLS_MODEL, label=""
+        )
+        self._cells_model_weights_file.changed.connect(
+            self._update_run_button_state
         )
 
         self._cells_row = Container(
@@ -193,18 +192,17 @@ class BatchSampleSegmentationWidget(Container):
             value=True, label="Ring Segmentation:"
         )
         self._segment_rings_checkbox.changed.connect(
-            self._update_rings_model_visibility
+            self._update_rings_model_enabled
         )
 
         # Rings model selection
-        self._rings_model_weights_file = ComboBox(
-            choices=self._get_model_files(where=RINGS_MODELS_PATH),
-            label="",
+        # The rings folder holds a model per wood type (see DEFAULT_RINGS_MODEL)
+        self._rings_model_weights_file = AssetComboBox(
+            RINGS_MODELS, default=DEFAULT_RINGS_MODEL, label=""
         )
-        # The rings folder also holds the model for rerunning the editor's
-        # segmentation from a given year; keep the standard model preselected
-        if DEFAULT_RINGS_MODEL in self._rings_model_weights_file.choices:
-            self._rings_model_weights_file.value = DEFAULT_RINGS_MODEL
+        self._rings_model_weights_file.changed.connect(
+            self._update_run_button_state
+        )
 
         self._rings_row = Container(
             widgets=[
@@ -219,8 +217,8 @@ class BatchSampleSegmentationWidget(Container):
             if layout is not None:
                 layout.setContentsMargins(0, 0, 0, 0)
 
-        # Equalize checkbox widths so the model selection dropdowns align
-        # and take equal width, with sufficient padding to prevent truncation
+        # Equalize checkbox widths so the model selection dropdowns align,
+        # with sufficient padding to prevent truncation
         checkbox_width = max(
             self._segment_cells_checkbox.native.sizeHint().width(),
             self._segment_rings_checkbox.native.sizeHint().width(),
@@ -228,31 +226,12 @@ class BatchSampleSegmentationWidget(Container):
         self._segment_cells_checkbox.native.setFixedWidth(checkbox_width)
         self._segment_rings_checkbox.native.setFixedWidth(checkbox_width)
 
-        # Equalize model selection dropdown widths based on all available choices
-        # across cell and ring models
-        all_model_choices = list(self._cells_model_weights_file.choices) + list(
-            self._rings_model_weights_file.choices
-        )
-        font_metrics = self._cells_model_weights_file.native.fontMetrics()
-        max_text_width = max(
-            (
-                font_metrics.horizontalAdvance(str(choice))
-                for choice in all_model_choices
-            ),
-            default=0,
-        )
-        model_dropdown_width = max_text_width + 70
-        self._cells_model_weights_file.native.setFixedWidth(model_dropdown_width)
-        self._rings_model_weights_file.native.setFixedWidth(model_dropdown_width)
-
         if hasattr(self._cells_row.native, "layout") and self._cells_row.native.layout() is not None:
             cells_layout = self._cells_row.native.layout()
             cells_layout.setSpacing(LABEL_SPACING)
-            cells_layout.addStretch()
         if hasattr(self._rings_row.native, "layout") and self._rings_row.native.layout() is not None:
             rings_layout = self._rings_row.native.layout()
             rings_layout.setSpacing(LABEL_SPACING)
-            rings_layout.addStretch()
 
         # Shows the progress while it runs, can be cancelled between images
         self._run_segmentation_button = JobButton(
@@ -278,9 +257,9 @@ class BatchSampleSegmentationWidget(Container):
                 self._file_selection_container.native, Qt.AlignTop
             )
 
-        # Initialize visibility of model selection widgets, button state, and file list
-        self._update_cells_model_visibility()
-        self._update_rings_model_visibility()
+        # Initialize the model selection widgets, button state, and file list
+        self._update_cells_model_enabled()
+        self._update_rings_model_enabled()
         self._update_run_button_state()
         self._refresh_file_list()
 
@@ -484,33 +463,32 @@ class BatchSampleSegmentationWidget(Container):
         if directory:
             settings.set("project_directory", directory)
 
-    def _get_model_files(self, where: str) -> tuple:
-        """Get available model weight files from the weights directory."""
-        return tuple(
-            path.name
-            for path in Path(where).iterdir()
-            if not path.name.startswith(".")
-        )
-
-    def _update_cells_model_visibility(self) -> None:
-        """Update visibility of cells model selection based on checkbox."""
-        self._cells_model_weights_file.visible = (
+    def _update_cells_model_enabled(self) -> None:
+        """The cells model can only be chosen if its segmentation is checked."""
+        self._cells_model_weights_file.enabled = (
             self._segment_cells_checkbox.value
         )
         self._update_run_button_state()
 
-    def _update_rings_model_visibility(self) -> None:
-        """Update visibility of rings model selection based on checkbox."""
-        self._rings_model_weights_file.visible = (
+    def _update_rings_model_enabled(self) -> None:
+        """The rings model can only be chosen if its segmentation is checked."""
+        self._rings_model_weights_file.enabled = (
             self._segment_rings_checkbox.value
         )
         self._update_run_button_state()
 
-    def _update_run_button_state(self) -> None:
-        """Update enabled state of run button based on checkboxes."""
-        self._run_segmentation_button.enabled = (
-            self._segment_cells_checkbox.value
-            or self._segment_rings_checkbox.value
+    def _update_run_button_state(self, _value=None) -> None:
+        """Enabled when a segmentation is selected and has a model to run."""
+        selected = [
+            combo
+            for checkbox, combo in (
+                (self._segment_cells_checkbox, self._cells_model_weights_file),
+                (self._segment_rings_checkbox, self._rings_model_weights_file),
+            )
+            if checkbox.value
+        ]
+        self._run_segmentation_button.enabled = bool(selected) and all(
+            combo.choices for combo in selected
         )
 
     def _run_segmentation(self) -> JobHandle | None:
@@ -541,6 +519,8 @@ class BatchSampleSegmentationWidget(Container):
                     None, "Error", "Please select a cells model file"
                 )
                 return
+            if not ensure_file(CELLS_MODELS.directory / self.cells_model_file):
+                return
 
         # Validate rings model if rings segmentation is selected
         self.rings_model_file = None
@@ -550,6 +530,8 @@ class BatchSampleSegmentationWidget(Container):
                 QMessageBox.warning(
                     None, "Error", "Please select a rings model file"
                 )
+                return
+            if not ensure_file(RINGS_MODELS.directory / self.rings_model_file):
                 return
 
         # The project directory may have changed on disk since the list was
@@ -588,12 +570,12 @@ class BatchSampleSegmentationWidget(Container):
                 args=(
                     sorted(target_files),
                     (
-                        CELLS_MODELS_PATH / self.cells_model_file
+                        CELLS_MODELS.directory / self.cells_model_file
                         if self.cells_model_file
                         else None
                     ),
                     (
-                        RINGS_MODELS_PATH / self.rings_model_file
+                        RINGS_MODELS.directory / self.rings_model_file
                         if self.rings_model_file
                         else None
                     ),

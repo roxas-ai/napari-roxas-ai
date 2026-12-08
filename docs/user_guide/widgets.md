@@ -438,7 +438,7 @@ The **Rings Layer Editor Widget** enables precise curation of annual tree-ring b
     2. **Inspect Boundaries**: Starting from the top (bark side), inspect the detected ring boundaries.
     3. **Correct Boundary Error**: If you notice a series of systematically incorrectly defined ring boundaries (e.g., jumps, jags; frequently starting from the top ring), delete the first/top erroneous boundary and manually redraw it correctly using the shape editing tools; then click **Apply Ring Changes**.
     4. **Re-enter Editing & Set Year**: Click **Edit Ring Boundaries** again and set **Rerun From Year:** to the calendar year of the manually added or corrected ring boundary.
-    5. **Select Model & Re-run**: In the **Model:** dropdown, choose the ring model checkpoint (e.g., `LinearRingModel_v3_iterative.pt`) and click **Rerun Ring Segmentation**.
+    5. **Select Model & Re-run**: In the **Model:** dropdown, choose the ring model checkpoint (e.g., `linear_rings_conifers_v1.0.pt`) and click **Rerun Ring Segmentation**.
     6. **Iterative Re-detection**: All ring boundaries below the manually corrected ring boundary are automatically re-detected and reconstructed based on the corrected boundary geometry.
 - **Apply Ring Changes**: Validates topology, updates `.rings` labels, updates `.rings_table.csv`, and saves year metadata.
 - **Cancel Ring Changes**: Reverts to original ring boundaries and restores previous layer states.

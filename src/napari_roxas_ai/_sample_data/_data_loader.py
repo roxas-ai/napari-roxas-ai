@@ -2,16 +2,13 @@
 This module provides sample data to experiment with the plugin
 """
 
-from pathlib import Path
-
 from PIL import Image
 
+from napari_roxas_ai._assets_files import SAMPLE_DATA, wait_for_assets
 from napari_roxas_ai._reader import read_directory
 
 # Disable DecompressionBomb warnings for large images
 Image.MAX_IMAGE_PIXELS = None
-
-BASE_DIR = Path(__file__).parent.absolute()
 
 
 def _layer_order_key(layer_tuple):
@@ -33,7 +30,13 @@ def load_sample_data():
     This function reads the sample data files from the specified directory
     and returns a list of layer data tuples ordered from bottom to top:
     input image (scan) -> cells -> rings.
+
+    The sample data is downloaded first if missing; nothing is loaded if
+    the download is cancelled or fails.
     """
-    # Read the sample data files from the sample_data directory
-    layers = read_directory(str(BASE_DIR / "sample_data"))
+    # napari's sample data hook must return the layers: wait for them
+    if not wait_for_assets([SAMPLE_DATA]):
+        return []
+    layers = read_directory(str(SAMPLE_DATA.directory))
     return sorted(layers, key=_layer_order_key)
+
