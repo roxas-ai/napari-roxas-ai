@@ -238,17 +238,12 @@ def test_double_click_while_loading_does_not_load_again(widget):
 
     mock_start.assert_called_once()
 
-SAMPLE_DATA = (
-    Path(_samples_loading_widget.__file__).parents[1]
-    / "_sample_data"
-    / "sample_data"
-)
 
 
 def test_loading_adds_the_sample_layers(
-    make_napari_viewer, settings, sync_runner
+    make_napari_viewer, settings, sync_runner, sample_data_dir
 ):
-    settings.set("project_directory", str(SAMPLE_DATA))
+    settings.set("project_directory", str(sample_data_dir))
     widget = SamplesLoadingWidget(make_napari_viewer())
     widget._sample_select_widget.value = (
         widget._sample_select_widget.choices[0]

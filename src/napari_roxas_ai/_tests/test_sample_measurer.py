@@ -1,7 +1,6 @@
 import numpy as np
 import pandas as pd
 import pytest
-from pathlib import Path
 from napari_roxas_ai._reader import read_cells_file, read_rings_file
 from napari_roxas_ai._measurements._sample_measurer import SampleAnalyzer
 from napari_roxas_ai._settings import SettingsManager
@@ -25,8 +24,8 @@ def default_config():
     }
 
 
-def test_sample_analyzer_conifer_end_to_end(default_config):
-    sample_dir = Path(__file__).resolve().parent.parent / "_sample_data" / "sample_data" / "conifer_sample"
+def test_sample_analyzer_conifer_end_to_end(default_config, sample_data_dir):
+    sample_dir = sample_data_dir / "conifer_sample"
     cells_path = sample_dir / "conifer_sample.cells.png"
     rings_path = sample_dir / "conifer_sample.rings.tif"
 
