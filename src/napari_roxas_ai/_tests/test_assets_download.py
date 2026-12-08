@@ -384,19 +384,19 @@ def test_another_download_url_installs_its_archive_also_an_older_one(
 ):
     versioned = dataclasses.replace(asset, required=("model.pth",))
     monkeypatch.setattr(_manager, "ALL_ASSETS", (versioned,))
-    fake_github.publish("v0.1.0", asset.archive, {"model.v1.pth": b"old"})
-    fake_github.publish(installed_tag, asset.archive, {"model.v3.pth": b"new"})
+    fake_github.publish("v0.1.0", asset.archive, {"model_v1.pth": b"old"})
+    fake_github.publish(installed_tag, asset.archive, {"model_v3.pth": b"new"})
     update_assets()
     assert versioned.missing() == []
-    assert (versioned.directory / "model.v3.pth").exists()
+    assert (versioned.directory / "model_v3.pth").exists()
 
     settings.set(
         "assets.download_url", f"{GITHUB}/download/v0.1.0/{{archive}}.zip"
     )
     update_assets()
 
-    assert (versioned.directory / "model.v1.pth").exists()
-    assert not (versioned.directory / "model.v3.pth").exists()
+    assert (versioned.directory / "model_v1.pth").exists()
+    assert not (versioned.directory / "model_v3.pth").exists()
 
 
 @pytest.fixture
@@ -495,17 +495,21 @@ def test_download_url_from_the_settings_is_used(
 def test_versioned_names_match_their_name():
     spec = "model.pth"
     assert matches(spec, "model.pth")
-    assert matches(spec, "model.v2.pth")
-    assert not matches(spec, "model_iterative.v1.pth")
-    assert not matches(spec, "model.v2.pt")
+    assert matches(spec, "model_v2.pth")
+    assert matches(spec, "model_v1.0.pth")
+    assert not matches(spec, "model_iterative_v1.pth")
+    assert not matches(spec, "model_iterative.pth")
+    assert not matches(spec, "model_vX.pth")
+    assert not matches(spec, "model.v1.pth")
+    assert not matches(spec, "model_v2.pt")
     assert matches("data/scan.jpg", "data/scan.jpg")
     assert not matches("data/scan.jpg", "scan.jpg")
 
 
 def test_the_highest_version_is_selected():
-    names = ["other.v99.pth", "model.v2.1.pth", "model.v10.0.pth", "model.pth"]
-    assert latest_match("model.pth", names) == "model.v10.0.pth"
-    assert latest_match("model.pth", ["model.pth", "model.v0.1.pth"]) == (
-        "model.v0.1.pth"
+    names = ["other_v99.pth", "model_v2.1.pth", "model_v10.0.pth", "model.pth"]
+    assert latest_match("model.pth", names) == "model_v10.0.pth"
+    assert latest_match("model.pth", ["model.pth", "model_v0.1.pth"]) == (
+        "model_v0.1.pth"
     )
     assert latest_match("model.pt", names) is None

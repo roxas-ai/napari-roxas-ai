@@ -170,7 +170,7 @@ class TestSingleSampleSegmentation:
 
         with patch(
             "napari_roxas_ai._assets_files.AssetComboBox._files",
-            return_value=("TEST_FAKE_OTHER.pt", "TEST_FAKE_DEFAULT.v2.0.pt"),
+            return_value=("TEST_FAKE_OTHER.pt", "TEST_FAKE_DEFAULT_v2.0.pt"),
         ), patch(
             "napari_roxas_ai._segmentation._single_sample_segmentation.DEFAULT_RINGS_MODEL",
             "TEST_FAKE_DEFAULT.pt",
@@ -186,7 +186,7 @@ class TestSingleSampleSegmentation:
 
         assert (
             widget._rings_model_weights_file.value
-            == "TEST_FAKE_DEFAULT.v2.0.pt"
+            == "TEST_FAKE_DEFAULT_v2.0.pt"
         )
 
     def test_extract_base_name(self, mock_settings):

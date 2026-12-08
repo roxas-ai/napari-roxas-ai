@@ -19,7 +19,7 @@ def models_path(tmp_path, monkeypatch):
     """Provide a local rings models folder and prevent any asset download."""
     path = tmp_path / "_rings"
     path.mkdir()
-    for name in ("TEST_FAKE_OTHER.pt", "TEST_FAKE_DEFAULT.v2.0.pt"):
+    for name in ("TEST_FAKE_OTHER.pt", "TEST_FAKE_DEFAULT_v2.0.pt"):
         (path / name).write_bytes(b"weights")
     (path / "manifest.json").write_text("{}")
     monkeypatch.setattr(
@@ -68,12 +68,12 @@ def test_model_choices_filtered_and_default_selected(
     # The manifest must not be offered as a model
     assert set(widget._rings_model_weights_file.choices) == {
         "TEST_FAKE_OTHER.pt",
-        "TEST_FAKE_DEFAULT.v2.0.pt",
+        "TEST_FAKE_DEFAULT_v2.0.pt",
     }
     # A version of the default, not the first one listed
     assert (
         widget._rings_model_weights_file.value
-        == "TEST_FAKE_DEFAULT.v2.0.pt"
+        == "TEST_FAKE_DEFAULT_v2.0.pt"
     )
 
 

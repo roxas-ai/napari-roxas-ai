@@ -2,7 +2,7 @@
 The downloaded assets: one entry per archive (see DOWNLOAD_URL_SETTING).
 
 Files that are updated independently of the plugin (the models) carry their
-version in their name, e.g. ``linear_rings_conifers.v1.0.pt``. The code
+version in their name, e.g. ``linear_rings_conifers_v1.0.pt``. The code
 names them without it (``linear_rings_conifers.pt``, see ``latest_match``).
 A new version must run with the same code; one that does not gets another
 name.
@@ -28,15 +28,19 @@ ASSET_ID_FILE = ".asset_id"
 def matches(spec: str, path: str) -> bool:
     """
     Whether the file ``path`` is ``spec`` or a version of it: ``name.ext``
-    matches ``name.ext`` and ``name.<anything>.ext``. Both are relative
-    paths with "/" separators.
+    matches ``name.ext`` and ``name_v<version>.ext``, the version being
+    digits and dots (``name_v1.0.ext``). Other names are other files, e.g.
+    ``name_larch.ext``. Both are relative paths with "/" separators.
     """
     spec_dir, _, spec_name = spec.rpartition("/")
     path_dir, _, path_name = path.rpartition("/")
     stem, ext = os.path.splitext(spec_name)
     return path_dir == spec_dir and (
         path_name == spec_name
-        or (path_name.startswith(f"{stem}.") and path_name.endswith(ext))
+        or re.fullmatch(
+            rf"{re.escape(stem)}_v\d[\d.]*{re.escape(ext)}", path_name
+        )
+        is not None
     )
 
 

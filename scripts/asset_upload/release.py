@@ -6,7 +6,7 @@ Layout:
   tag    <asset>-<ver>  -> snapshot of that branch at release <ver>
 
 Each archive holds a single root folder named like it, which the plugin
-installs (e.g. rings_models.zip -> rings_models/linear_rings_conifers.v1.0.pt).
+installs (e.g. rings_models.zip -> rings_models/linear_rings_conifers_v1.0.pt).
 
 Client URLs:
   latest:   https://huggingface.co/<repo>/resolve/<asset>/<app>/<file>

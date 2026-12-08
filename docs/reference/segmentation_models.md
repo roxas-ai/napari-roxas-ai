@@ -8,8 +8,8 @@ Technical reference on the deep-learning neural network architectures, boundary 
 
 Traditional quantitative wood anatomy (QWA) workflows often rely on manual thresholding and morphological filtering, which can be sensitive to staining variations, compression wood, cutting artifacts, or resin deposits. **ROXAS AI** replaces these manual thresholds with specialized deep-learning models trained specifically on conifer wood micro-sections and surface scans:
 
-1. **Cell Lumina Semantic Segmentation (`linear_cells_conifers.v0.1.pth`)**: Delineates tracheid cell lumina across whole-slide cross-sections.
-2. **Tree-Ring Boundary Regression (`linear_rings_conifers.v1.0.pt` / `linear_rings_angiosperms.v1.0.pt`)**: Detects annual growth boundaries using an iterative regression formulation along the radial axis, with one model for conifers (the default) and one for angiosperms.
+1. **Cell Lumina Semantic Segmentation (`linear_cells_conifers_v0.1.pth`)**: Delineates tracheid cell lumina across whole-slide cross-sections.
+2. **Tree-Ring Boundary Regression (`linear_rings_conifers_v1.0.pt` / `linear_rings_angiosperms_v1.0.pt`)**: Detects annual growth boundaries using an iterative regression formulation along the radial axis, with one model for conifers (the default) and one for angiosperms.
 
 All models run locally on your system using PyTorch and PyTorch Lightning. Inference seamlessly leverages hardware acceleration (NVIDIA CUDA or Apple Silicon Metal Performance Shaders / MPS) when available, falling back to multi-core CPU execution.
 
@@ -127,15 +127,15 @@ ROXAS AI automatically handles model checkpoint discovery, remote downloads, int
 
 | Model Identifier | File Name | Format | Primary Task |
 | :--- | :--- | :--- | :--- |
-| **Cell Segmentation** | `linear_cells_conifers.v0.1.pth` | PyTorch State Dict | Tracheid lumen semantic segmentation |
-| **Ring Segmentation (conifers)** | `linear_rings_conifers.v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression, also for the rings editor's re-run (default) |
-| **Ring Segmentation (angiosperms)** | `linear_rings_angiosperms.v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression, also for the rings editor's re-run |
+| **Cell Segmentation** | `linear_cells_conifers_v0.1.pth` | PyTorch State Dict | Tracheid lumen semantic segmentation |
+| **Ring Segmentation (conifers)** | `linear_rings_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression, also for the rings editor's re-run (default) |
+| **Ring Segmentation (angiosperms)** | `linear_rings_angiosperms_v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression, also for the rings editor's re-run |
 
 ### Background Download & Local Checkpoints
 
 - **Automatic Asset Detection**: When a model dropdown is first shown (segmentation widgets, rings editor), ROXAS AI checks that the local directories (`_models/_cells` and `_models/_rings`) contain every required model. The list of files per archive is kept in one place, `_assets_files/_registry.py`.
 - **Download Location**: If checkpoints are missing or incomplete, the asset manager (`request_assets`) downloads `cells_models.zip` and `rings_models.zip` from the download URL in the settings (**Assets**), by default the Hugging Face repository `roxas-ai/napari-roxas-ai` (one branch per archive, one folder per plugin version). It can point to another server; `{version}` and `{archive}` in it are replaced by the plugin version and the archive name. A modal "Downloading assets" dialog shows the progress and can cancel the download. If the download fails or is cancelled, the model dropdowns stay empty and point to **File > IO Utilities > Download / Update ROXAS AI Assets**, which downloads every missing asset and updates those whose archive changed on the server (e.g. new models, or another download URL); open widgets list the models once it is done. The installed files always match the downloaded archive: files it no longer contains are removed, files added by the user are kept.
-- **Model Versions**: Model files carry their version in their name, `<name>.v<version><ext>` (e.g. `linear_rings_conifers.v1.0.pt`); the plugin asks for `<name><ext>` and selects the matching file with the highest version. New versions (e.g. retrained weights) are delivered by updating the archive and must run with the same code; a model that needs other code gets another name.
+- **Model Versions**: Model files carry their version in their name, `<name>_v<version><ext>` (e.g. `linear_rings_conifers_v1.0.pt`); the plugin asks for `<name><ext>` and selects the matching file with the highest version. New versions (e.g. retrained weights) are delivered by updating the archive and must run with the same code; a model that needs other code gets another name.
 - **Atomic Extraction & Tracking**: Archives are downloaded into temporary directories and only installed once complete. A `.asset_id` file records the installed archive (its ETag) and its files, so an unchanged archive is not downloaded again.
 - **Offline Reliability**: Once downloaded, model checkpoints reside locally and do not require active internet access.
 

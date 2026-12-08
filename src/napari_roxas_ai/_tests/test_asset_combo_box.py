@@ -69,26 +69,26 @@ def test_keeps_the_selection_after_a_download(models):
 
 
 def test_a_replaced_version_selects_the_new_version_of_that_file(models):
-    _install(models, "rerun.v1.pt", "standard.v1.pth")
+    _install(models, "rerun_v1.pt", "standard_v1.pth")
     combo = AssetComboBox(models, default="standard.pth")
-    combo.value = "rerun.v1.pt"
+    combo.value = "rerun_v1.pt"
 
-    (models.directory / "rerun.v1.pt").unlink()
-    _install(models, "rerun.v2.pt")
+    (models.directory / "rerun_v1.pt").unlink()
+    _install(models, "rerun_v2.pt")
     assets_updated.emit()
 
-    assert combo.value == "rerun.v2.pt"
+    assert combo.value == "rerun_v2.pt"
 
 
 def test_a_removed_file_selects_the_default(models):
-    _install(models, "other.pt", "standard.v1.pth")
+    _install(models, "other.pt", "standard_v1.pth")
     combo = AssetComboBox(models, default="standard.pth")
     combo.value = "other.pt"
 
     (models.directory / "other.pt").unlink()
     assets_updated.emit()
 
-    assert combo.value == "standard.v1.pth"
+    assert combo.value == "standard_v1.pth"
 
 
 def test_downloads_the_asset_when_first_shown(models, qtbot):
