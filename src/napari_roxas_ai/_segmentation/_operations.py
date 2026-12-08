@@ -163,6 +163,12 @@ def segment_samples(
                         "cells_segmentation_model": Path(
                             cells_model_path
                         ).name,
+                        # None without the decay analysis
+                        "cells_decay_model": (
+                            Path(decay_model_path).name
+                            if decay_model is not None
+                            else None
+                        ),
                         "cells_segmentation_datetime": (
                             datetime.now().isoformat()
                         ),

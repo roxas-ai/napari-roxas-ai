@@ -57,6 +57,7 @@ def apply_segmentation_results_to_viewer(
     sample_stem_path: Optional[str] = None,
     cells_model_file: Optional[str] = None,
     rings_model_file: Optional[str] = None,
+    decay_model_file: Optional[str] = None,
 ) -> None:
     """Apply segmentation outputs to the napari viewer.
 
@@ -73,6 +74,8 @@ def apply_segmentation_results_to_viewer(
 
         cells_metadata = {
             "cells_segmentation_model": cells_model_file,
+            # None without the decay analysis, replacing that of an earlier run
+            "cells_decay_model": decay_model_file,
             "cells_segmentation_datetime": datetime.now().isoformat(),
         }
 
@@ -533,6 +536,7 @@ class SingleSampleSegmentationWidget(Container):
             sample_stem_path=stem,
             cells_model_file=self.cells_model_file,
             rings_model_file=self.rings_model_file,
+            decay_model_file=self.decay_model_file,
         )
 
         # Write the annotated image for an immediate check of the segmentation,

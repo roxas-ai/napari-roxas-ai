@@ -413,6 +413,7 @@ def load_cells_from_roxas_scl(
                 "metadata": {
                     **metadata,
                     "cells_segmentation_model": "ROXAS SCL",
+                    "cells_decay_model": None,
                     "cells_segmentation_datetime": datetime.now().isoformat(),
                 },
             }

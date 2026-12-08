@@ -457,6 +457,7 @@ The metadata file ensures traceability and reproducibility of your analysis. It 
 - **`sw_version`**: The exact version of ROXAS AI used for the analysis.
 - **`meas_by`**: The username or system identifier that ran the measurement analysis.
 - **`cells_segmentation_model`** & **`rings_segmentation_model`**: The specific AI model filenames (`.pth` / `.pt`) used for detection.
+- **`cells_decay_model`**: The decay model filename if **Use decay analysis** left out the cells touching decayed wood, `null` otherwise.
 - **`meas_created_at`**: A timestamp of when the final measurement table was generated.
 
 ### 4. Analysis Parameters & Quality Control

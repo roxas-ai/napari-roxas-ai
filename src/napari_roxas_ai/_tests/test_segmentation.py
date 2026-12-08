@@ -481,6 +481,8 @@ class TestSingleSegmentationWidget:
         widget._run_segmentation_button.press()
 
         assert viewer.layers["sample_01.cells"].metadata["_is_dirty"] is True
+        # Without the decay analysis
+        assert viewer.layers["sample_01.cells"].metadata["cells_decay_model"] is None
         # The two found ring boundaries
         rings = viewer.layers["sample_01.rings"]
         assert len(rings.features) == 2
@@ -509,6 +511,7 @@ class TestSingleSegmentationWidget:
 
         assert [p.name for p in loaded] == ["TEST_FAKE_DECAY.pt"]
         assert viewer.layers["sample_01.cells"].data.sum() == 0
+        assert viewer.layers["sample_01.cells"].metadata["cells_decay_model"] == "TEST_FAKE_DECAY.pt"
 
     def test_unchecking_the_cells_disables_the_decay_analysis(
         self, single_widget
