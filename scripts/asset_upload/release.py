@@ -19,6 +19,12 @@ Setup (a separate environment; not a dependency of the plugin):
 Usage:
   python scripts/asset_upload/release.py --asset detector release v7 --files ./detector.zip --apps 1.2 1.4
   python scripts/asset_upload/release.py --asset detector retire 1.3
+  python scripts/asset_upload/release.py --asset detector extend 1.4 1.5
+
+extend: a new app version keeps the files of an older one (copied on the
+server, nothing is uploaded). The tags of the branch's latest commit (its
+latest release) move to the new commit: the specific URLs then also work
+for the new app version, and the files they had stay the same.
 
 Nothing is pushed before the planned changes are printed and confirmed.
 """
@@ -26,7 +32,12 @@ import argparse
 import os
 import sys
 
-from huggingface_hub import HfApi, CommitOperationAdd, CommitOperationDelete
+from huggingface_hub import (
+    CommitOperationAdd,
+    CommitOperationCopy,
+    CommitOperationDelete,
+    HfApi,
+)
 
 REPO = "roxas-ai/napari-roxas-ai"
 
@@ -40,6 +51,8 @@ def confirm(summary, ops):
         if isinstance(op, CommitOperationAdd):
             size = os.path.getsize(op.path_or_fileobj) / 1024 / 1024
             print(f"  add     {op.path_in_repo} ({size:.1f} MB)")
+        elif isinstance(op, CommitOperationCopy):
+            print(f"  copy    {op.src_path_in_repo} -> {op.path_in_repo}")
         else:
             print(f"  delete  {op.path_in_repo}")
     return input("Push this? [y/N] ").strip().lower() == "y"
@@ -92,6 +105,39 @@ def retire(asset, apps):
     print(f"{asset}: retired {', '.join(apps)} (existing tags unchanged)")
 
 
+def extend(asset, source, apps):
+    refs = api.list_repo_refs(REPO)
+    head = next((b.target_commit for b in refs.branches if b.name == asset), None)
+    if head is None:
+        sys.exit(f"No branch {asset}")
+    tags = sorted(t.name for t in refs.tags if t.target_commit == head)
+    files = api.list_repo_files(REPO, revision=asset)
+    copied = [f for f in files if f.startswith(f"{source}/")]
+    if not copied:
+        sys.exit(f"Not on branch {asset}: {source}")
+    names = {f[len(source) + 1:] for f in copied}
+    ops = []
+    for app in apps:
+        # The app gets exactly the source's files
+        for path in files:
+            if path.startswith(f"{app}/") and path[len(app) + 1:] not in names:
+                ops.append(CommitOperationDelete(path))
+        for path in copied:
+            ops.append(CommitOperationCopy(path, f"{app}/{path[len(source) + 1:]}"))
+    retag = (f", then move tag {', '.join(tags)}" if tags
+             else ", no tag on its latest commit to move")
+    if not confirm(f"Extend {source} to {', '.join(apps)}"
+                   f" (branch {asset}{retag})", ops):
+        return
+    c = api.create_commit(REPO, revision=asset, operations=ops,
+                          commit_message=f"{asset}: {source} files for {', '.join(apps)}")
+    for tag in tags:
+        api.delete_tag(REPO, tag=tag)
+        api.create_tag(REPO, tag=tag, revision=c.oid)
+    print(f"{asset}: {', '.join(apps)} now get the files of {source}"
+          f" (commit {c.oid[:8]}{', tag ' + ', '.join(tags) if tags else ''})")
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--asset", required=True, help="asset name = branch name, e.g. detector")
@@ -102,9 +148,14 @@ if __name__ == "__main__":
     r.add_argument("--apps", nargs="+", required=True)
     t = sub.add_parser("retire")
     t.add_argument("apps", nargs="+")
+    e = sub.add_parser("extend")
+    e.add_argument("source", help="app version whose files are copied")
+    e.add_argument("apps", nargs="+")
     a = p.parse_args()
 
     if a.cmd == "release":
         release(a.asset, a.version, a.files, a.apps)
+    elif a.cmd == "extend":
+        extend(a.asset, a.source, a.apps)
     else:
         retire(a.asset, a.apps)
