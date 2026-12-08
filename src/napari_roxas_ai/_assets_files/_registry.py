@@ -143,8 +143,9 @@ class Asset:
 SEGMENTATION_MODELS_PATH = PACKAGE_PATH / "_segmentation" / "_models"
 
 # Selected by default in the segmentation widgets and the rings editor
-DEFAULT_CELLS_MODEL = "linear_cells_conifers.pth"
+DEFAULT_CELLS_MODEL = "linear_cells_conifers.pt"
 DEFAULT_RINGS_MODEL = "linear_rings_conifers.pt"
+DEFAULT_DECAY_MODEL = "linear_decay_conifers.pt"
 
 CELLS_MODELS = Asset(
     label="Cell models",
@@ -164,6 +165,14 @@ RINGS_MODELS = Asset(
     ),
 )
 
+# The "use decay analysis" option of the cells segmentation
+DECAY_MODELS = Asset(
+    label="Decay models",
+    archive="decay_models",
+    directory=SEGMENTATION_MODELS_PATH / "_decay",
+    required=(DEFAULT_DECAY_MODEL,),
+)
+
 SAMPLE_DATA = Asset(
     label="Sample data",
     archive="sample_data",
@@ -181,4 +190,4 @@ SAMPLE_DATA = Asset(
     ),
 )
 
-ALL_ASSETS = (CELLS_MODELS, RINGS_MODELS, SAMPLE_DATA)
+ALL_ASSETS = (CELLS_MODELS, RINGS_MODELS, DECAY_MODELS, SAMPLE_DATA)
