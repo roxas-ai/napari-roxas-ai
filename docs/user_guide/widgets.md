@@ -343,7 +343,7 @@ The **Cells Layer Editor Widget** provides interactive manual editing tools to c
     - **Edit As Vector**: Converts cell outlines into editable polygon shapes for precise vertex editing, shape adjustment, and deletion (individual shapes can be selected directly using napari's shape selection tool or via freehand lasso loops).
 - **Lasso Selection & Union (OR) Behavior**: In Vector editing mode, drawing lasso loops encloses cells. Multiple overlapping lasso polygons combine (union / OR logic) rather than toggling/canceling, allowing seamless regional selection.
 - **Undo Mechanism**: Supports a 50-step history stack (<kbd>Ctrl</kbd>+<kbd>Z</kbd> or **Undo Last Change** button) that snapshots polygon coordinates and shape types in Vector mode, and triggers napari's label brush history in Raster mode.
-- When applied, rasterizes vectors back to label masks, marks the `.cells` layer as modified (triggering unsaved change tracking), resets layer feature tables for fresh re-measurement, restores ring layer visibility, and preserves layer metadata.
+- When applied, rasterizes vectors back to label masks, automatically fills any enclosed internal holes in cell masks to ensure solid lumen measurements, marks the `.cells` layer as modified (triggering unsaved change tracking), resets layer feature tables for fresh re-measurement, restores ring layer visibility, and preserves layer metadata.
 - **Customizable Tolerances & Colors**: Polygon smoothing tolerances, line widths, and display colors can be customized in [ZZ - Settings](#zz-settings) (see [Technical Reference: Visualization Settings](../reference/technical_reference.md#3-visualization-vectorization-rasterization)).
 
 ### Files and Layers Saved
@@ -461,6 +461,9 @@ For a complete summary of all shortcuts across the application, see the [Shortcu
 
 The **Visual Cross-Dating** widget plots the tree-ring width (TRW) series of the detected rings against reference chronologies, so you can check and correct the calendar dating of a sample.
 
+!!! info "Prerequisites"
+    To open the visual cross-dating window, ring boundaries must already be detected (with measurable ring widths), and at least one valid cross-dating file containing reference series must exist in the sample folder or one of its parent folders.
+
 === "A: Standard View"
     ![Screenshot: Visual Cross-Dating Widget](../assets/user_guide/07_cross_dating_plotter_startup.png)
 
@@ -481,6 +484,7 @@ The **Visual Cross-Dating** widget plots the tree-ring width (TRW) series of the
 The plot works like a video editor's timeline:
 
 - **Detail View** (large, top): shows the selected years. It opens on the sample with **±10 years** on either side. The first and last year of the sample are marked in red.
+    - **Scroll to Zoom**: scroll the mouse wheel inside the detail view to zoom in or out on the timeline around the mouse pointer.
 - **Timeline** (bottom): shows every year of the reference and the sample. The highlighted window marks the years shown in the detail view, and a red bar marks the years of the sample.
     - Drag the window's **edges** to show more or fewer years.
     - Drag **inside** the window to move it.
@@ -489,9 +493,9 @@ The plot works like a video editor's timeline:
 - **Width Strip** (left): shows the spread of all ring widths. The highlighted window marks the widths shown in the detail view, and a red bar marks the widths of the sample. The widths follow the visible data until you drag the window; **double-click** the strip to fit them to the data again.
 
 #### Shifting the Sample
-- **Drag anywhere in the detail view**: the red series follows the mouse year by year. It stays within the years shown; widen the timeline window to shift it further.
+- **Drag anywhere in the detail view**: the red series follows the mouse year by year. It stays within the years shown; widen the timeline window or scroll out to shift it further.
 - **Left/Right Arrow Keys**: shift the series by one year, wherever the focus is in the cross-dating window. The view follows the series when it reaches an edge.
-- **Last Complete Ring Year** (top right): shows the year of the sample's last (outermost) ring at its current position. Type a year and press **Enter** (or click elsewhere) to move the sample's last ring there; its up/down arrows shift the sample by one year.
+- **Last Complete Ring Year** (top right): shows the year of the sample's last (outermost) ring at its current position. Type a year and press **Enter** (or click elsewhere) to move the sample's last ring there; its up/down arrows shift the sample by one year. Jumping between distant dates automatically adjusts the view window so that both the sample series and the reference margins remain visible.
 
 #### Best Statistical Matches
 - The three positions of the sample with the highest Pearson correlation ($r$) of the raw ring widths are found automatically whenever the sample or the reference changes, and listed above the plot with their year span and scores (e.g., `#1   1900–1980   r=0.642  ·  glk=72`).
@@ -542,11 +546,11 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
 
 ### Key Controls & Options
 - **File Dropdown**: Selects among the cross-dating files found for the sample.
-- **Series Dropdown**: Selects the reference series of the file. Series whose names match the sample name are listed first, and the series recorded for the sample is preselected.
+- **Series Dropdown**: Selects the reference series of the file. Series with names that best match the sample name are automatically detected and prioritized at the top of the list using fuzzy name matching (for example, sample image `TORN.PISY_105_4_1` will automatically match with reference series `TORN105` in `crossdating.txt`). If a reference series was already saved for the sample in its metadata, it is preselected; otherwise, the top matching series is selected by default.
 - **Compare With (Reference series / Mean of all series)**: Whether the best statistical matches are found with the selected series or with the mean of all series in the file.
 - **Best Statistical Matches**: The three best positions of the sample; click one to shift the sample there.
 - **Last Complete Ring Year**: The year of the sample's last ring; enter a year to move the sample there.
-- **Detail View / Arrow Keys**: Drag in the plot or press the left/right arrow keys to shift the sample.
+- **Detail View / Arrow Keys / Scroll Wheel**: Drag in the plot or press the left/right arrow keys to shift the sample by year; scroll the mouse wheel to zoom in or out on the timeline.
 - **Timeline Window**: Selects the years shown: drag its edges to resize it, drag inside it to move it, click beside it to center it there, double-click the timeline to center it on the sample.
 - **Width Strip Window**: Selects the ring widths (µm) shown; double-click the strip to fit them to the data again.
 - **Apply Year Button**: Confirms the new dating: updates the ring years, shifts the `.rings` layer labels, records the new outermost year in the sample metadata (`rings_outmost_complete_year`), updates `.rings_table.csv`, regenerates `<sample>_annotated.jpg`, and exports `<sample>_ReferenceSeries.jpg`.
@@ -567,6 +571,7 @@ The **Samples Saving Widget** writes modified cell masks, ring boundaries, and u
 - Gathers data, layer parameters, and metadata from active napari layers.
 - Formats and writes `.cells.png` (8-bit or 16-bit label rasters) and `.rings.tif` to disk.
 - **Unsaved Changes Tracking**: Layers loaded from disk start out unmodified. Manual edits (vector/raster cell modifications, adding/moving/deleting rings, changing outermost ring year, applying cross-dating offsets) and freshly run AI segmentations mark the corresponding layers as modified (`layer.metadata["is_modified"] = True`).
+- **Layer Deletion Guard**: If you delete a modified `.cells` or `.rings` layer directly from napari's layer list (via the trash button or by pressing <kbd>Delete</kbd>/<kbd>Backspace</kbd>), a prompt asks whether to **Save Changes**, **Discard Changes**, or **Cancel** the removal. If an active editing session (`Cells Modification` or `Rings Modification`) is removed, you are prompted to discard or cancel to safely exit the session.
 - **Targeted Saving**: **Save All Layers** checks which layers have unsaved edits and saves only those modified layers to disk, skipping unmodified files.
 - **Explicit Save Status Notifications**: Reports exactly what was written:
     - `"Saved cells layer."` (when only `.cells` was modified)
@@ -716,6 +721,8 @@ The **Settings Widget** is a visual preferences manager that allows adjusting gl
     - Default CWT integration widths, smoothing kernel sizes, IQR outlier rejection multipliers, opposite-wall percentile exception (`opposite_cwt_percentile_exception`, default `0.60`), and cluster thresholds.
 6. **Metadata Schema**:
     - Default metadata prompts and fields presented during sample preparation.
+7. **Remote Assets & Download Sources**:
+    - `download_url`: Remote repository URL template for retrieving model weights and sample data archives (`cells_models.zip`, `rings_models.zip`, `sample_data.zip`). Defaults to official Hugging Face releases with dynamic `{archive}` and `{version}` substitution.
 
 ### Key Controls
 - **Search Bar**: Live filter box matching any part of setting names or paths across categories.
@@ -724,6 +731,10 @@ The **Settings Widget** is a visual preferences manager that allows adjusting gl
 - **Reload from file**: Discards unapplied UI changes and reloads current settings from `settings.json`.
 - **Open settings.json**: Opens the raw configuration file in the system default text editor.
 - **Reset to defaults**: Resets all settings to the factory default configuration (with confirmation prompt).
+
+### Downloading & Updating Model Assets
+
+ROXAS AI automatically downloads missing model checkpoints and sample data upon first access. To manually check, download, or update assets at any time (e.g., preparing for offline use or updating weights after changing the download URL), select **File > IO Utilities > Download / Update ROXAS AI Assets** from the napari menu.
 
 ### Troubleshooting: Settings Not Updating After an App Upgrade
 

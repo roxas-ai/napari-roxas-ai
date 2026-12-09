@@ -193,9 +193,9 @@ Open **Plugins > ROXAS AI > 7 - Visual crossdating** to verify ring counts and c
 1. **Automatic File Discovery & Upward Traversal**:
     - The plotter searches strictly upwards from the sample folder through parent project directories to auto-discover all available `.crossdating.txt` files.
 2. **Reference Series Selection**:
-    - Select the reference series in the **Series** dropdown. Series whose names match the sample name are listed first.
+    - Select the reference series in the **Series** dropdown. Series with names matching the sample name (even with slight differences in formatting or suffixes, e.g. sample `TORN.PISY_105_4_1` matching reference series `TORN105`) are prioritized and listed first.
 3. **Inspect the Standard View ($\pm 10$ Years)**:
-    - The plot opens on the sample (red) with $\pm 10$ years on each side. The timeline below the plot shows all years; drag the edges of its window to show more or fewer years, or drag inside it to move it.
+    - The plot opens on the sample (red) with $\pm 10$ years on each side. The timeline below the plot shows all years; drag the edges of its window to show more or fewer years, drag inside it to move it, or scroll the mouse wheel in the main plot to zoom in and out.
 4. **Shift the Sample**:
     - Drag anywhere in the plot, or press the left/right arrow keys, to shift the sample year by year. The legend updates $r$ and GLK as you go.
     - To jump to a known date, type the year of the sample's last ring into **Last Complete Ring Year** (above the plot) and press **Enter**.

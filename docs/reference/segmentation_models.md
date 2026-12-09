@@ -91,12 +91,28 @@ In the **Edit Rings** widget (`6 - Edit rings`), users can re-run the deep-learn
 
 ROXAS AI automatically handles model checkpoint discovery, remote downloads, integrity checks, and local caching.
 
-| Model Identifier | File Name | Format | Primary Task |
-| :--- | :--- | :--- | :--- |
-| **Cell Segmentation** | `linear_cells_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Tracheid lumen semantic segmentation |
-| **Ring Segmentation (conifers)** | `linear_rings_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression, also for the rings editor's re-run (default) |
-| **Ring Segmentation (angiosperms)** | `linear_rings_angiosperms_v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression, also for the rings editor's re-run |
-| **Decay Detection** | `linear_decay_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Decayed areas, whose cells are left out (**Use decay analysis**) |
+### Active Models (v0.2.2+)
+
+| Target | Model File Name | Format | Description / Primary Task | Reference |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cell Segmentation** | `linear_cells_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Tracheid lumen semantic segmentation | Katzenmaier et al. (2023) |
+| ↳ *Decay Detection* | `linear_decay_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Suppresses cells in decayed tissue (**Use decay analysis**) | — |
+| **Ring Segmentation (Conifers)** | `linear_rings_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression (default) | Katzenmaier et al. (in prep.) |
+| **Ring Segmentation (Angiosperms)** | `linear_rings_angiosperms_v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression specialized for angiosperms | Katzenmaier et al. (in prep.) |
+
+### Model Version History
+
+The table below summarizes the evolution of all deep-learning models across plugin releases:
+
+| Target | Model File Name | First Version | Latest Version | Notes / Lineage | Reference |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| **Cell Segmentation** | `linear_cells_model.pth` | v0.1.0 | v0.2.1 | Original raw PyTorch weights | Katzenmaier et al. (2023) |
+| | `linear_cells_conifers_v1.0.pt` | v0.2.2 | Current | Migrated to self-contained `torch.package` bundle | Katzenmaier et al. (2023) |
+| ↳ *Decay Detection* | `linear_decay_conifers_v1.0.pt` | v0.2.2 | Current | Suppresses cells in decayed tissue | — |
+| **Ring Segmentation** | `linear_rings_model.pth` | v0.1.0 | v0.2.1 | Linear conifer rings; derived from circular angiosperm model | Katzenmaier et al. (2025) |
+| | `LinearRingModel_v3_iterative.pt` | v0.2.0 | v0.2.1 | Linear conifer rings; adjusted to detect rings starting from manually edited ring | Katzenmaier et al. (2025) |
+| | `linear_rings_conifers_v1.0.pt` | v0.2.2 | Current | Linear conifer rings (orig.: `LinearRingModel_Mask2Former_SwinT.pt`) | Katzenmaier et al. (in prep.) |
+| | `linear_rings_angiosperms_v1.0.pt` | v0.2.2 | Current | Linear angiosperm rings (orig.: `LinearRingModel_Mask2Former_SwinT_Angiosperm.pt`) | Katzenmaier et al. (in prep.) |
 
 ### Background Download & Local Checkpoints
 
@@ -129,3 +145,7 @@ If you use ROXAS AI in academic publications, please cite the following foundati
   Katzenmaier, M., Garnot, V. S. F., Wegner, J. D., & von Arx, G. (2025). Towards ROXAS AI: automatic multi-species ring boundaries segmentation as regression in anatomical images. *Frontiers in Plant Science*, 16, 1516635.  
   [https://doi.org/10.3389/fpls.2025.1516635](https://doi.org/10.3389/fpls.2025.1516635)  
   *Presents the iterative boundary regression formulation for tree-ring boundary detection in wood anatomical images.*
+
+- **Katzenmaier et al. (in prep.) — Linear Ring Boundary Instance Segmentation**:  
+  Katzenmaier, M., Garnot, V. S. F., Wegner, J. D., & von Arx, G. Deep learning instance segmentation delineates tree rings in quantitative wood anatomy images with expert-level accuracy. *(In preparation)*.  
+  *Presents the Mask2Former-based instance segmentation models for linear conifer and angiosperm tree rings.*
