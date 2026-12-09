@@ -122,11 +122,11 @@ class ToolBar(Container):
 
         viewer.events.theme.connect(self._apply_theme)
         self._apply_theme()
-        # Shortcuts changed in napari's preferences
-        shortcuts = get_settings().shortcuts.events.shortcuts
-        shortcuts.connect(self._update_tooltips)
-        self.native.destroyed.connect(
-            lambda: shortcuts.disconnect(self._update_tooltips)
+        # Shortcuts changed in napari's preferences (held weakly by napari;
+        # no Qt ``destroyed`` callback: run while the toolbar is garbage
+        # collected, it crashes Python)
+        get_settings().shortcuts.events.shortcuts.connect(
+            self._update_tooltips
         )
 
     def _make_button(self, spec: ToolSpec) -> QToolButton:
@@ -151,8 +151,14 @@ class ToolBar(Container):
         return self._checked
 
     def _update_tooltips(self, _event=None) -> None:
-        for name, button in self._buttons.items():
-            button.setToolTip(self._specs[name].full_tooltip())
+        try:
+            for name, button in self._buttons.items():
+                button.setToolTip(self._specs[name].full_tooltip())
+        except RuntimeError:
+            # The Qt widgets were deleted (widget closed)
+            get_settings().shortcuts.events.shortcuts.disconnect(
+                self._update_tooltips
+            )
 
     @property
     def tools(self) -> frozenset[str]:
