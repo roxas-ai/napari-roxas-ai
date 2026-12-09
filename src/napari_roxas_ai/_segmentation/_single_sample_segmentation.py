@@ -15,7 +15,9 @@ from qtpy.QtWidgets import QMessageBox
 
 from napari_roxas_ai._assets_files import (
     CELLS_MODELS,
+    DECAY_MODELS,
     DEFAULT_CELLS_MODEL,
+    DEFAULT_DECAY_MODEL,
     DEFAULT_RINGS_MODEL,
     RINGS_MODELS,
     AssetComboBox,
@@ -55,6 +57,7 @@ def apply_segmentation_results_to_viewer(
     sample_stem_path: Optional[str] = None,
     cells_model_file: Optional[str] = None,
     rings_model_file: Optional[str] = None,
+    decay_model_file: Optional[str] = None,
 ) -> None:
     """Apply segmentation outputs to the napari viewer.
 
@@ -71,6 +74,8 @@ def apply_segmentation_results_to_viewer(
 
         cells_metadata = {
             "cells_segmentation_model": cells_model_file,
+            # None without the decay analysis, replacing that of an earlier run
+            "cells_decay_model": decay_model_file,
             "cells_segmentation_datetime": datetime.now().isoformat(),
         }
 
@@ -233,6 +238,38 @@ class SingleSampleSegmentationWidget(Container):
             if layout is not None:
                 layout.setContentsMargins(0, 0, 0, 0)
 
+        # Suboption of the cells segmentation: drop the cells touching decay
+        self._use_decay_checkbox = CheckBox(
+            value=False, text="Use decay analysis"
+        )
+        # Indented under the cells row, as its suboption
+        self._use_decay_checkbox.native.setStyleSheet("margin-left: 20px;")
+        self._use_decay_checkbox.changed.connect(
+            self._update_decay_model_enabled
+        )
+
+        # Decay model selection
+        self._decay_model_weights_file = AssetComboBox(
+            DECAY_MODELS, default=DEFAULT_DECAY_MODEL, label=""
+        )
+        self._decay_model_weights_file.changed.connect(
+            self._update_run_button_state
+        )
+
+        self._decay_row = Container(
+            widgets=[
+                self._use_decay_checkbox,
+                self._decay_model_weights_file,
+            ],
+            layout="horizontal",
+            labels=True,
+        )
+        self._decay_row.margins = (0, 0, 0, 0)
+        if hasattr(self._decay_row.native, "layout"):
+            layout = self._decay_row.native.layout()
+            if layout is not None:
+                layout.setContentsMargins(0, 0, 0, 0)
+
         # Rings segmentation checkbox and model selection
         self._segment_rings_checkbox = CheckBox(
             value=True, label="Ring Segmentation:"
@@ -269,9 +306,11 @@ class SingleSampleSegmentationWidget(Container):
         checkbox_width = max(
             self._segment_cells_checkbox.native.sizeHint().width(),
             self._segment_rings_checkbox.native.sizeHint().width(),
+            self._use_decay_checkbox.native.sizeHint().width(),
         ) + 25
         self._segment_cells_checkbox.native.setFixedWidth(checkbox_width)
         self._segment_rings_checkbox.native.setFixedWidth(checkbox_width)
+        self._use_decay_checkbox.native.setFixedWidth(checkbox_width)
 
         if hasattr(self._cells_row.native, "layout") and self._cells_row.native.layout() is not None:
             cells_layout = self._cells_row.native.layout()
@@ -279,6 +318,9 @@ class SingleSampleSegmentationWidget(Container):
         if hasattr(self._rings_row.native, "layout") and self._rings_row.native.layout() is not None:
             rings_layout = self._rings_row.native.layout()
             rings_layout.setSpacing(LABEL_SPACING)
+        if hasattr(self._decay_row.native, "layout") and self._decay_row.native.layout() is not None:
+            decay_layout = self._decay_row.native.layout()
+            decay_layout.setSpacing(LABEL_SPACING)
 
         # Create a button to launch the analysis, showing its progress
         self._run_segmentation_button = JobButton(
@@ -289,6 +331,7 @@ class SingleSampleSegmentationWidget(Container):
         self.extend(
             [
                 self._cells_row,
+                self._decay_row,
                 self._rings_row,
                 self._run_segmentation_button,
             ]
@@ -297,6 +340,7 @@ class SingleSampleSegmentationWidget(Container):
         # Initialize the model selection widgets and button state
         self._update_cells_model_enabled()
         self._update_rings_model_enabled()
+        self._update_decay_model_enabled()
         self._update_run_button_state()
 
     def _get_valid_layers(self, widget=None) -> list:
@@ -319,6 +363,14 @@ class SingleSampleSegmentationWidget(Container):
         self._cells_model_weights_file.enabled = (
             self._segment_cells_checkbox.value
         )
+        self._decay_row.enabled = self._segment_cells_checkbox.value
+        self._update_run_button_state()
+
+    def _update_decay_model_enabled(self) -> None:
+        """The decay model can only be chosen if the decay analysis is checked."""
+        self._decay_model_weights_file.enabled = (
+            self._use_decay_checkbox.value
+        )
         self._update_run_button_state()
 
     def _update_rings_model_enabled(self) -> None:
@@ -338,6 +390,8 @@ class SingleSampleSegmentationWidget(Container):
             )
             if checkbox.value
         ]
+        if self._segment_cells_checkbox.value and self._use_decay_checkbox.value:
+            selected.append(self._decay_model_weights_file)
         self._run_segmentation_button.enabled = bool(selected) and all(
             combo.choices for combo in selected
         )
@@ -391,6 +445,18 @@ class SingleSampleSegmentationWidget(Container):
             if not ensure_file(CELLS_MODELS.directory / self.cells_model_file):
                 return
 
+        # The decay model, if the decay analysis is selected with the cells
+        self.decay_model_file = None
+        if self.cells_model_file and self._use_decay_checkbox.value:
+            self.decay_model_file = self._decay_model_weights_file.value
+            if not self.decay_model_file:
+                QMessageBox.warning(
+                    None, "Error", "Please select a decay model file"
+                )
+                return
+            if not ensure_file(DECAY_MODELS.directory / self.decay_model_file):
+                return
+
         # Validate rings model if rings segmentation is selected
         self.rings_model_file = None
         if self._segment_rings_checkbox.value:
@@ -436,6 +502,11 @@ class SingleSampleSegmentationWidget(Container):
                     self.settings.get("processing.try_to_use_gpu"),
                     f"{base_name}{cells_extension}",
                     f"{base_name}{rings_extension}",
+                    (
+                        DECAY_MODELS.directory / self.decay_model_file
+                        if self.decay_model_file
+                        else None
+                    ),
                 ),
                 tags={JobTag.SEGMENTATION},
             ),
@@ -465,6 +536,7 @@ class SingleSampleSegmentationWidget(Container):
             sample_stem_path=stem,
             cells_model_file=self.cells_model_file,
             rings_model_file=self.rings_model_file,
+            decay_model_file=self.decay_model_file,
         )
 
         # Write the annotated image for an immediate check of the segmentation,

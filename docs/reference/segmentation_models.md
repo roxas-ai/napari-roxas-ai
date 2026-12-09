@@ -8,63 +8,29 @@ Technical reference on the deep-learning neural network architectures, boundary 
 
 Traditional quantitative wood anatomy (QWA) workflows often rely on manual thresholding and morphological filtering, which can be sensitive to staining variations, compression wood, cutting artifacts, or resin deposits. **ROXAS AI** replaces these manual thresholds with specialized deep-learning models trained specifically on conifer wood micro-sections and surface scans:
 
-1. **Cell Lumina Semantic Segmentation (`linear_cells_conifers_v0.1.pth`)**: Delineates tracheid cell lumina across whole-slide cross-sections.
+1. **Cell Lumina Semantic Segmentation (`linear_cells_conifers_v1.0.pt`)**: Delineates tracheid cell lumina across whole-slide cross-sections.
 2. **Tree-Ring Boundary Regression (`linear_rings_conifers_v1.0.pt` / `linear_rings_angiosperms_v1.0.pt`)**: Detects annual growth boundaries using an iterative regression formulation along the radial axis, with one model for conifers (the default) and one for angiosperms.
+3. **Decay Detection (`linear_decay_conifers_v1.0.pt`)**: Optional (**Use decay analysis**): detects decayed wood, and the cells touching it are left out of the cell segmentation.
 
 All models run locally on your system using PyTorch and PyTorch Lightning. Inference seamlessly leverages hardware acceleration (NVIDIA CUDA or Apple Silicon Metal Performance Shaders / MPS) when available, falling back to multi-core CPU execution.
 
 ---
 
-## Cell Segmentation Model
+## Cell & Decay Models
 
-The cell segmentation model automates the detection and lumen delineation of individual tracheids in high-resolution conifer cross-sections.
+The cell model and the decay model are self-contained `torch.package` bundles: the network, its pre-processing and its tiling are part of the bundle, not of the plugin. A new model only needs to follow this interface:
 
-```
-+-----------------------------------------------------------------------------+
-|                           CELL INFERENCE PIPELINE                           |
-|                                                                             |
-|  [ Full Scan Image ]                                                        |
-|         │                                                                   |
-|         ▼                                                                   |
-|  [ Reflection Padding (112 px) ]                                            |
-|         │                                                                   |
-|         ▼                                                                   |
-|  [ Tiled Patches: 1024x1024 px, Stride: 800 px ]                            |
-|         │                                                                   |
-|         ▼                                                                   |
-|  [ ResNet-50 Encoder + U-Net Decoder (smp.Unet) ]                           |
-|         │                                                                   |
-|         ▼                                                                   |
-|  [ Argmax / Binary Class Probability Map ]                                  |
-|         │                                                                   |
-|         ▼                                                                   |
-|  [ Center Patch Stitching (800x800 px unpadded region) ]                    |
-|         │                                                                   |
-|         ▼                                                                   |
-|  [ Connected-Component Labeling + Border Component Removal ]                |
-|         │                                                                   |
-|         ▼                                                                   |
-|  [ Final Binary Mask / Cell Labels Layer (.cells) ]                         |
-+-----------------------------------------------------------------------------+
-```
+- **Bundle**: a `.pt` file created with `torch.package`, holding the pickled model as `<package>/model.pkl`.
+- **`available_device`**: the plugin sets it to the device to run on (see *Hardware Acceleration* below). The model moves itself there.
+- **`infer_steps(image)`**: a generator taking the RGB scan (`H × W × 3` NumPy array). It yields `(done, total)` after each processed part, which the plugin shows as progress, and returns an `H × W` array:
+  - cell model: the cells (any nonzero value is a cell lumen);
+  - decay model: the decayed areas (any nonzero value is decay).
 
-### Architecture & Parameters
+The plugin then post-processes the result:
 
-- **Architecture**: **U-Net** semantic segmentation network built with a **ResNet-50** encoder backbone (initialized via `segmentation_models_pytorch`).
-- **Input Channels & Normalization**: Standard 3-channel RGB image patches normalized via ResNet-50 pre-processing statistics.
-- **Output Classes**: Binary classification (Background vs. Cell Lumen).
-- **Inference Mode**: Evaluated in `eval()` mode with automatic mixed precision (`torch.autocast`) when GPU acceleration is active.
-
-### Tiled Patch Inference & Reflection Padding
-
-High-resolution anatomical scans frequently exceed tens of thousands of pixels in height and width. To handle massive images with bounded GPU memory usage while preventing edge artifacts:
-
-1. **Patch Dimensions**: Patches of dimension $1024 \times 1024\text{ px}$ are extracted with a sliding stride of $800\text{ px}$.
-2. **Reflection Padding**: The full image is padded in `reflect` mode with a margin of:
-   $$\text{pad\_size} = \frac{\text{patch\_size} - \text{stride}}{2} = \frac{1024 - 800}{2} = 112\text{ px}$$
-3. **Margin Discarding & Seamless Stitching**: Predictions generated on the $1024 \times 1024\text{ px}$ patch are sliced to retain only the central $800 \times 800\text{ px}$ region, completely discarding boundary distortion zones before stitching into the final canvas.
-4. **Border Component Post-Processing**: Cells touching the outer edges of the entire image canvas are filtered out (`remove_border_touching_components`) to prevent partial, truncated cell measurements.
-5. **Instance Labeling**: Binary predictions are labeled into discrete cell instances using connected components (`skimage.measure.label`).
+1. **Border Components**: cells touching the edge of the image are removed (`remove_border_touching_components`), so that no partial, truncated cell is measured.
+2. **Decay** (with **Use decay analysis**): cells overlapping a decayed area by at least one pixel are removed (`remove_components_intersecting`).
+3. The result is the `<sample>.cells` layer, a binary (0/1) mask.
 
 ---
 
@@ -127,14 +93,15 @@ ROXAS AI automatically handles model checkpoint discovery, remote downloads, int
 
 | Model Identifier | File Name | Format | Primary Task |
 | :--- | :--- | :--- | :--- |
-| **Cell Segmentation** | `linear_cells_conifers_v0.1.pth` | PyTorch State Dict | Tracheid lumen semantic segmentation |
+| **Cell Segmentation** | `linear_cells_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Tracheid lumen semantic segmentation |
 | **Ring Segmentation (conifers)** | `linear_rings_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression, also for the rings editor's re-run (default) |
 | **Ring Segmentation (angiosperms)** | `linear_rings_angiosperms_v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression, also for the rings editor's re-run |
+| **Decay Detection** | `linear_decay_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Decayed areas, whose cells are left out (**Use decay analysis**) |
 
 ### Background Download & Local Checkpoints
 
-- **Automatic Asset Detection**: When a model dropdown is first shown (segmentation widgets, rings editor), ROXAS AI checks that the local directories (`_models/_cells` and `_models/_rings`) contain every required model. The list of files per archive is kept in one place, `_assets_files/_registry.py`.
-- **Download Location**: If checkpoints are missing or incomplete, the asset manager (`request_assets`) downloads `cells_models.zip` and `rings_models.zip` from the download URL in the settings (**Assets**), by default the Hugging Face repository `roxas-ai/napari-roxas-ai` (one branch per archive, one folder per plugin version). It can point to another server; `{version}` and `{archive}` in it are replaced by the plugin version and the archive name. A modal "Downloading assets" dialog shows the progress and can cancel the download. If the download fails or is cancelled, the model dropdowns stay empty and point to **File > IO Utilities > Download / Update ROXAS AI Assets**, which downloads every missing asset and updates those whose archive changed on the server (e.g. new models, or another download URL); open widgets list the models once it is done. The installed files always match the downloaded archive: files it no longer contains are removed, files added by the user are kept.
+- **Automatic Asset Detection**: When a model dropdown is first shown (segmentation widgets, rings editor), ROXAS AI checks that the local directories (`_models/_cells`, `_models/_rings` and `_models/_decay`) contain every required model. The list of files per archive is kept in one place, `_assets_files/_registry.py`.
+- **Download Location**: If checkpoints are missing or incomplete, the asset manager (`request_assets`) downloads `cells_models.zip`, `rings_models.zip` and `decay_models.zip` from the download URL in the settings (**Assets**), by default the Hugging Face repository `roxas-ai/napari-roxas-ai` (one branch per archive, one folder per plugin version). It can point to another server; `{version}` and `{archive}` in it are replaced by the plugin version and the archive name. A modal "Downloading assets" dialog shows the progress and can cancel the download. If the download fails or is cancelled, the model dropdowns stay empty and point to **File > IO Utilities > Download / Update ROXAS AI Assets**, which downloads every missing asset and updates those whose archive changed on the server (e.g. new models, or another download URL); open widgets list the models once it is done. The installed files always match the downloaded archive: files it no longer contains are removed, files added by the user are kept.
 - **Model Versions**: Model files carry their version in their name, `<name>_v<version><ext>` (e.g. `linear_rings_conifers_v1.0.pt`); the plugin asks for `<name><ext>` and selects the matching file with the highest version. New versions (e.g. retrained weights) are delivered by updating the archive and must run with the same code; a model that needs other code gets another name.
 - **Atomic Extraction & Tracking**: Archives are downloaded into temporary directories and only installed once complete. A `.asset_id` file records the installed archive (its ETag) and its files, so an unchanged archive is not downloaded again.
 - **Offline Reliability**: Once downloaded, model checkpoints reside locally and do not require active internet access.

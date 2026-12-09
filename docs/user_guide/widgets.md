@@ -266,7 +266,7 @@ The **Single Sample Segmentation Widget** performs automated deep-learning infer
 
 ### How It Works
 - Runs neural network models (PyTorch / PyTorch Lightning / SMP architectures) locally on either GPU or CPU. For full architectural details and literature citations, see [Deep-Learning Segmentation Models](../reference/segmentation_models.md).
-- **Cells Detection**: Predicts individual cell lumen instances using a U-Net architecture with a ResNet-50 backbone (Katzenmaier et al. 2023) and outputs a labeled mask layer (`<sample>.cells`).
+- **Cells Detection**: Runs the chosen cell model (a self-contained `torch.package` bundle) and outputs a mask layer (`<sample>.cells`). With **Use decay analysis**, the decay model runs first and the cells touching decayed wood are left out.
 - **Rings Detection**: Detects continuous tree-ring boundaries using an iterative regression formulation based on Katzenmaier et al. (2025), sorts boundaries from bark to pith, enforces boundary continuity across the sample width, and constructs labeled annual ring bands (`<sample>.rings`).
 - Post-processes masks to eliminate edge artefacts (e.g., boundary-touching partial cells).
 
@@ -277,8 +277,9 @@ The **Single Sample Segmentation Widget** performs automated deep-learning infer
 - *Note on Label Files on Disk*: The raw segmentation label rasters (`.cells.png` and `.rings.tif`) are held in memory as viewer layers ready for manual inspection/editing; they are persisted to disk when clicking **Save All Layers** (or via [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)).
 
 ### Key Controls & Options
-- **Cell Segmentation Checkbox & Model Dropdown**: Checkbox to enable cell lumen detection, alongside a dropdown list to choose the trained cell model checkpoint (`.pth`). Unchecking disables cell detection and hides the model selection dropdown.
-- **Ring Segmentation Checkbox & Model Dropdown**: Checkbox to enable tree-ring boundary detection, alongside a dropdown list to choose the trained ring model checkpoint (`.pth`). Unchecking disables ring detection and hides the model selection dropdown.
+- **Cell Segmentation Checkbox & Model Dropdown**: Checkbox to enable cell lumen detection, alongside a dropdown list to choose the trained cell model (`.pt`). Unchecking disables cell detection, the model dropdown and the decay analysis.
+- **Use Decay Analysis Checkbox & Model Dropdown**: Under the cells row: detects decayed wood with the chosen decay model (`.pt`) and leaves out the cells touching it. The decay model dropdown is enabled only while it is checked.
+- **Ring Segmentation Checkbox & Model Dropdown**: Checkbox to enable tree-ring boundary detection, alongside a dropdown list to choose the trained ring model (`.pt`). Unchecking disables ring detection and the model dropdown.
 - **Run Segmentation Button**: Initiates the segmentation inference process in a non-blocking background worker thread. The button is automatically disabled if both segmentation options are unchecked.
 
 ---
