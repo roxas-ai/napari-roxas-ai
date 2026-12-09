@@ -572,6 +572,12 @@ Defines the structure, validation rules, and widget types for the input forms in
 - **`spatial_resolution`**: Numeric input for spatial resolution in $\text{px}/\mu\text{m}$. (*Default:* `2.267574`)
 - **`rings_outmost_complete_year`**: Integer input for the calendar year of the outermost complete ring. (*Default:* `9999` / "Not set")
 
+### 8. Remote Assets & Download Sources (`assets`)
+
+Configures remote repository locations for automated asset downloads:
+
+- **`download_url`**: Remote URL template used by the asset manager (`request_assets`) to retrieve model checkpoints and sample datasets. (*Default:* `"https://huggingface.co/roxas-ai/napari-roxas-ai/resolve/main/{archive}/{version}.zip"`). The `{archive}` and `{version}` placeholders are dynamically replaced with the asset archive name (`cells_models`, `rings_models`, or `sample_data`) and the current plugin version.
+
 ---
 
 ## References

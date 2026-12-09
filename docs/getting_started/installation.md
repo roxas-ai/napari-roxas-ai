@@ -208,8 +208,8 @@ napari-roxas
     - **`conifer_sample.rings`** (`Labels` layer): Labeled annual tree-ring boundaries and ring bands.
     - **`Rings Years`** (`Points` layer): Calendar year text labels dynamically positioned along each ring boundary.
 
-!!! info "Automatic Background Model & Asset Downloads"
-    Pre-trained deep learning neural network weights (`.pth` files) and sample image assets are automatically downloaded from remote repositories in the background upon first access and cached locally in your user data directory for all subsequent sessions. Download progress is logged in the terminal.
+!!! info "Automatic Model & Asset Downloads"
+    Pre-trained deep learning neural network weights (`.pt` packages) and sample image assets are automatically downloaded from remote repositories (by default Hugging Face) upon first access and cached locally in your user data directory for all subsequent sessions. An interactive progress dialog displays download status and allows cancellation if needed.
 
 ### 3. Verify Hardware Acceleration in Settings
 
