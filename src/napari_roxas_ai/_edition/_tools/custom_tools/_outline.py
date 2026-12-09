@@ -82,17 +82,21 @@ class SelectionOutline:
     def _draw(self) -> None:
         if self._layer not in self._viewer.layers:
             return
-        self._layer.data = []
-        points = self._points
-        if points is None or len(points) < 2:
-            return
-        style = {"edge_width": self.width, "edge_color": self._color()}
-        if self._closed and len(points) >= 3:
-            self._layer.add_polygons(
-                [points], face_color="transparent", **style
-            )
-        else:
-            self._layer.add_paths([points], **style)
+        # Without data events: the viewer would update its extent and dims
+        # on every redraw (slow, the more so once the outline leaves the
+        # other layers' extent). The outline is drawn on its refresh.
+        with self._layer.events.data.blocker():
+            self._layer.data = []
+            points = self._points
+            if points is None or len(points) < 2:
+                return
+            style = {"edge_width": self.width, "edge_color": self._color()}
+            if self._closed and len(points) >= 3:
+                self._layer.add_polygons(
+                    [points], face_color="transparent", **style
+                )
+            else:
+                self._layer.add_paths([points], **style)
 
     def _update_style(self, _event=None) -> None:
         if self._points is not None:

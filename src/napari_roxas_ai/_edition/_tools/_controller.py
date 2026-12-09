@@ -21,7 +21,7 @@ UNDO_ACTION = ToolSpec(
     str(Path(__file__).parent / "icons" / "undo.svg"),
     "Undo last change",
     checkable=False,
-    shortcut="Control-Z",  # bound by the editor
+    shortcut="Control-Z",  # bound by the panel for an edit session
 )
 
 
@@ -34,9 +34,23 @@ class CustomTool:
     it checked) and adds mouse callbacks. ``deactivate`` undoes it, when
     another tool is picked, the mode is changed elsewhere (e.g. napari's
     layer controls) or the layer is detached.
+
+    ``start`` and ``stop`` are called when an edit session starts and ends
+    on a layer (attached, detached), e.g. to add the layers the tool needs
+    for the session (adding a layer is slow, picking a tool must not be).
     """
 
     spec: ToolSpec
+    # Its options, shown under the toolbar while it is checked
+    options: Sequence = ()
+    # Draws on the edited layer's SelectionOutline (added by the panel)
+    uses_outline: bool = False
+
+    def start(self, tools: "LayerTools", layer) -> None:
+        """An edit session starts on ``layer``."""
+
+    def stop(self, tools: "LayerTools", layer) -> None:
+        """The edit session on ``layer`` ends."""
 
     def activate(self, tools: "LayerTools", layer) -> None:
         raise NotImplementedError
@@ -78,7 +92,7 @@ class LayerTools:
         toolbar.tool_changed.connect(
             self.select_tool
         )  # button selection -> napari sync
-        toolbar.action_triggered.connect(self._on_action)
+        toolbar.action_triggered.connect(self.run_action)
 
     # -- Attaching --
 
@@ -97,6 +111,8 @@ class LayerTools:
     def attach(self, layer) -> None:
         self.detach()
         self._layer = layer
+        for tool in self._custom.values():
+            tool.start(self, layer)
         mode = str(layer.mode)
         self._mode = mode if self._offers(mode) else "pan_zoom"
         layer.events.mode.connect(
@@ -123,6 +139,8 @@ class LayerTools:
         if layer is None:
             return
         self._deactivate_custom(layer)
+        for tool in self._custom.values():
+            tool.stop(self, layer)
         for key in self._shortcuts().values():
             layer.bind_key(key, None)
         layer.events.mode.disconnect(self._on_layer_mode)
@@ -249,7 +267,9 @@ class LayerTools:
 
     # -- Actions --
 
-    def _on_action(self, name: str) -> None:
+    def run_action(self, name: str) -> None:
+        """Run the action ``name`` on the attached layer (e.g. its button
+        or a tool's key)."""
         handler = self._actions.get(name)
         if self._layer is not None and handler is not None:
             handler(self._layer)

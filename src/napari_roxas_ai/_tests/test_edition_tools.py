@@ -1,7 +1,17 @@
 import numpy as np
 import pytest
 
-from napari_roxas_ai._edition._tools import PIXEL, UNDO, VECTOR, EditToolsPanel
+from napari_roxas_ai._edition._cells_layer_editor import CELLS_VECTOR_LAYOUT
+from napari_roxas_ai._edition._tools import (
+    PIXEL,
+    UNDO,
+    VECTOR,
+    EditToolsPanel,
+    LassoSelectTool,
+    LineSelectTool,
+    labels_page,
+    shapes_page,
+)
 
 SQUARE = np.array([[0, 0], [0, 10], [10, 10], [10, 0]], dtype=float)
 
@@ -10,9 +20,18 @@ SQUARE = np.array([[0, 0], [0, 10], [10, 10], [10, 0]], dtype=float)
 def session(make_napari_viewer):
     """A panel with a raster (Labels) edit session."""
     viewer = make_napari_viewer()
-    panel = EditToolsPanel(viewer)
+    panel = EditToolsPanel(
+        viewer,
+        {
+            PIXEL: labels_page(),
+            VECTOR: shapes_page(
+                CELLS_VECTOR_LAYOUT,
+                [LassoSelectTool(viewer), LineSelectTool(viewer)],
+            ),
+        },
+    )
     labels = viewer.add_labels(np.zeros((10, 10), dtype=int))
-    panel.edit_pixels(labels)
+    panel.edit(PIXEL, labels)
     return panel, labels
 
 
@@ -31,7 +50,7 @@ def test_tool_buttons_set_the_napari_mode(session):
     assert labels.mode == "paint"
 
     shapes = panel._viewer.add_shapes([SQUARE], shape_type="polygon")
-    panel.edit_vectors(shapes)
+    panel.edit(VECTOR, shapes)
     _button(panel, VECTOR, "add_polygon").click()
     assert shapes.mode == "add_polygon"
 

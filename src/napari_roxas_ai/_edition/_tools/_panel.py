@@ -1,75 +1,89 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping
 
 from magicgui.widgets import Container
 
-from ._controller import UNDO, CustomTool, LayerTools
-from .napari_tools import (
-    labels_rows,
-    shapes_action_states,
-    shapes_actions,
-    shapes_rows,
-)
+from ._controller import UNDO, UNDO_ACTION, LayerTools
+from ._page import ToolPage
 from ._toolbar import ToolBar
-from .options import OptionsBox, default_options
+from .custom_tools._outline import SelectionOutline
+from .options import OptionsBox
 
+# The usual page names: a raster (Labels) and a vector (Shapes) session
 PIXEL, VECTOR = "pixel", "vector"
-PAGES = (PIXEL, VECTOR)
 
 
 class EditToolsPanel(Container):
     """
-    The tools of an editor's edit session
+    The tools of an editor's edit sessions: one page per kind of session
+    (``pages``, e.g. ``{PIXEL: labels_page(), VECTOR: shapes_page(...)}``),
+    each a toolbar with the options of its checked tool under it.
 
-    - ``pixel``: a raster (Labels) edit session: napari's Labels tools
-    - ``vector``: a vector (Shapes) edit session: napari's Shapes tools
-
-    Each page has an options box under its tools (``options.default_options``),
-    showing the options of the checked tool. The toolbars take custom tools
-    (``set_custom_tools``), which may bring their own options (a ``options`` list
-    on the tool).
+    An edit session (``edit``, ``end_editing``) shows the panel with the
+    page of the session, attaches its tools to the edited layer (starting
+    their session) and adds what they need: the ``SelectionOutline`` their
+    strokes are drawn on, and the editor's undo (``set_undo``) on Ctrl+Z,
+    also the Undo button of every page.
     """
 
-    def __init__(self, viewer, **kwargs):
+    def __init__(self, viewer, pages: Mapping[str, ToolPage], **kwargs):
         kwargs.setdefault("labels", False)
         super().__init__(**kwargs)
         self.margins = (0, 0, 0, 0)
         self._viewer = viewer
         self._editing: str | None = None
         self._edit_layer = None
-        self._custom: dict[str, Sequence[CustomTool]] = {PIXEL: (), VECTOR: ()}
-        # The editor's undo, a button of both toolbars
+        self._outline: SelectionOutline | None = None
+        # The editor's undo, a button of every page
         self._undo_handler: Callable[[], None] | None = None
         self._undo_enabled = False
 
+        self._page_specs = dict(pages)
         self._tools: dict[str, LayerTools] = {}
         self._options: dict[str, OptionsBox] = {}
-        self._pages: dict[str, Container] = {
-            kind: Container(labels=False) for kind in PAGES
-        }
-        for kind in PAGES:
-            self._build_tools(kind)
+        self._pages: dict[str, Container] = {}
+        for kind, page in pages.items():
+            self._build(kind, page)
         # One page shown at a time (a hidden page takes no space)
         self.extend(list(self._pages.values()))
-        self._show_page(PIXEL)
+        if self._pages:
+            self._show_page(next(iter(self._pages)))
 
     # -- Editor API --
 
-    def edit_pixels(self, layer) -> None:
-        """A raster edit session on the Labels ``layer`` started."""
-        self._start(PIXEL, layer)
-
-    def edit_vectors(self, layer) -> None:
-        """A vector edit session on the Shapes ``layer`` started."""
-        self._start(VECTOR, layer)
+    def edit(self, kind: str, layer) -> None:
+        """Start an edit session of the page ``kind`` on ``layer``."""
+        self.end_editing()
+        self._editing, self._edit_layer = kind, layer
+        page = self._page_specs[kind]
+        if any(tool.uses_outline for tool in page.custom_tools):
+            self._outline = SelectionOutline.add(self._viewer, layer)
+        self._tools[kind].attach(layer)
+        self._options[kind].attach(layer)
+        self._options[kind].set_tool(self._tools[kind].toolbar.checked)
+        layer.bind_key(UNDO_ACTION.shortcut, self._on_undo, overwrite=True)
+        self._show_page(kind)
+        self.visible = True
 
     def end_editing(self) -> None:
-        for kind in PAGES:
+        """End the edit session (before its layer is removed)."""
+        layer = self._edit_layer
+        for kind in self._pages:
             self._tools[kind].detach()
             self._options[kind].detach()
+        if layer is not None:
+            layer.bind_key(UNDO_ACTION.shortcut, None)
+        if self._outline is not None:
+            self._outline.remove()
+            self._outline = None
         self._editing = self._edit_layer = None
+        self.visible = False
+
+    def tools(self, kind: str) -> LayerTools:
+        """The tools of the page ``kind``."""
+        return self._tools[kind]
 
     def set_undo(self, handler: Callable[[], None]) -> None:
-        """The editor's undo, run by the Undo button of both toolbars."""
+        """The editor's undo, run by the Undo button of every page."""
         self._undo_handler = handler
 
     def set_undo_enabled(self, enabled: bool) -> None:
@@ -78,73 +92,42 @@ class EditToolsPanel(Container):
         for tools in self._tools.values():
             tools.update_actions()
 
-    def set_custom_tools(self, kind: str, tools: Sequence[CustomTool]) -> None:
-        """Our own tools for the ``pixel`` or ``vector`` toolbar."""
-        self._custom[kind] = tuple(tools)
-        self._build_tools(kind)
-
     # -- Internals --
 
     def _on_undo(self, _layer) -> None:
         if self._undo_handler is not None:
             self._undo_handler()
 
-    def _start(self, kind: str, layer) -> None:
-        self.end_editing()
-        self._editing, self._edit_layer = kind, layer
-        self._attach(kind)
-        self._show_page(kind)
-
     def _show_page(self, kind: str) -> None:
         for page_kind, page in self._pages.items():
             page.visible = page_kind == kind
 
-    def _attach(self, kind: str) -> None:
-        self._tools[kind].attach(self._edit_layer)
-        self._options[kind].attach(self._edit_layer)
-        self._options[kind].set_tool(self._tools[kind].toolbar.checked)
+    def _build(self, kind: str, page: ToolPage) -> None:
+        def action_states(layer):
+            states = page.action_states(layer) if page.action_states else {}
+            return {**states, UNDO: self._undo_enabled}
 
-    def _build_tools(self, kind: str) -> None:
-        old = self._tools.get(kind)
-        if old is not None:
-            old.detach()
-            self._options[kind].detach()
-        page = self._pages[kind]
-        page.clear()
-        custom = self._custom[kind]
-        actions = {UNDO: self._on_undo}
-        if kind == PIXEL:
-            toolbar = ToolBar(self._viewer, labels_rows(custom))
-
-            def action_states(_layer):
-                return {UNDO: self._undo_enabled}
-
-        else:
-            toolbar = ToolBar(self._viewer, shapes_rows(custom))
-            actions.update(shapes_actions())
-
-            def action_states(layer):
-                return {
-                    UNDO: self._undo_enabled,
-                    **shapes_action_states(layer),
-                }
-
+        toolbar = ToolBar(self._viewer, page.rows)
         tools = LayerTools(
             self._viewer,
             toolbar,
-            custom_tools=custom,
-            actions=actions,
+            custom_tools=page.custom_tools,
+            actions={**page.actions, UNDO: self._on_undo},
             action_states=action_states,
         )
         options = OptionsBox(
             [
-                *default_options(kind),
-                *(o for tool in custom for o in getattr(tool, "options", ())),
+                *page.options,
+                *(
+                    option
+                    for tool in page.custom_tools
+                    for option in tool.options
+                ),
             ]
         )
         toolbar.checked_changed.connect(options.set_tool)
-        page.extend([toolbar, options])
+        self._pages[kind] = Container(
+            widgets=[toolbar, options], labels=False
+        )
         self._tools[kind] = tools
         self._options[kind] = options
-        if self._editing == kind and self._edit_layer is not None:
-            self._attach(kind)

@@ -1,19 +1,26 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
-from .._controller import UNDO_ACTION, CustomTool
-from .._toolbar import ToolRows, ToolSpec
+from .._controller import UNDO, UNDO_ACTION, CustomTool
+from .._page import ToolPage, layout_rows
+from .._toolbar import ToolSpec
+from ..options import Opacity
 
 DELETE = "delete"
 
-# napari's Shapes modes offered for polygon editing (no shape selection,
-# layer transform, rectangles, ellipses, lines, paths), with the napari
-# actions whose shortcuts they show
+# napari's Shapes modes a page may offer (no layer transform, rectangles,
+# ellipses or lines), with the napari actions whose shortcuts they show
 SHAPES_TOOLS = {
     "pan_zoom": ToolSpec(
         "pan_zoom",
         "pan_arrows",
         "Pan/zoom",
         action="napari:activate_shapes_pan_zoom_mode",
+    ),
+    "select": ToolSpec(
+        "select",
+        "select",
+        "Select shapes",
+        action="napari:activate_select_mode",
     ),
     "direct": ToolSpec(
         "direct",
@@ -45,6 +52,18 @@ SHAPES_TOOLS = {
         "Add polygons with a lasso",
         action="napari:activate_add_polygon_lasso_mode",
     ),
+    "add_path": ToolSpec(
+        "add_path",
+        "path",
+        "Add paths",
+        action="napari:activate_add_path_mode",
+    ),
+    "add_polyline": ToolSpec(
+        "add_polyline",
+        "polyline",
+        "Add polylines",
+        action="napari:activate_add_polyline_mode",
+    ),
 }
 
 SHAPES_ACTIONS = {
@@ -58,27 +77,6 @@ SHAPES_ACTIONS = {
 }
 
 
-def shapes_rows(custom: Sequence[CustomTool] = ()) -> ToolRows:
-    """napari's Shapes tools with custom tools following pan/zoom."""
-    t = SHAPES_TOOLS
-    return [
-        [
-            t["pan_zoom"],
-            None,
-            *(tool.spec for tool in custom),
-            t["direct"],
-            t["vertex_insert"],
-            t["vertex_remove"],
-            None,
-            t["add_polygon"],
-            t["add_polygon_lasso"],
-            None,
-            SHAPES_ACTIONS[DELETE],
-            UNDO_ACTION,
-        ],
-    ]
-
-
 def shapes_actions() -> dict[str, Callable]:
     """Handlers of the Shapes action buttons."""
     return {DELETE: lambda layer: layer.remove_selected()}
@@ -87,3 +85,27 @@ def shapes_actions() -> dict[str, Callable]:
 def shapes_action_states(layer) -> dict[str, bool]:
     selected = len(layer.selected_data) > 0
     return {DELETE: selected}
+
+
+def shapes_page(
+    layout: Sequence[Sequence[str | None]],
+    custom: Sequence[CustomTool] = (),
+    *,
+    actions: Mapping[str, Callable] | None = None,
+    action_states: Callable[[object], dict[str, bool]] | None = None,
+) -> ToolPage:
+    """
+    A vector (Shapes) page: the napari tools and actions named in
+    ``layout`` (see ``layout_rows``), with ``custom`` tools. ``actions`` and
+    ``action_states`` replace the default ones (delete the selected shapes).
+    """
+    specs = {**SHAPES_TOOLS, **SHAPES_ACTIONS, UNDO: UNDO_ACTION}
+    return ToolPage(
+        rows=layout_rows(layout, specs, custom),
+        custom_tools=tuple(custom),
+        actions=shapes_actions() if actions is None else dict(actions),
+        action_states=(
+            shapes_action_states if action_states is None else action_states
+        ),
+        options=(Opacity(),),
+    )

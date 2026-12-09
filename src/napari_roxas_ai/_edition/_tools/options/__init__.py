@@ -1,25 +1,16 @@
 """
 Tool options: one file per option (a ``ToolOption`` subclass).
 
-``default_options(page)`` is what each page of the tools dock shows.
+Each page of the tools panel lists the options it shows (``ToolPage.options``).
 """
 
 from ._base import OptionsBox, ToolOption
 from .brush_size import BrushSize
 from .opacity import Opacity
 
-
-def default_options(page: str) -> list[ToolOption]:
-    """The options of the ``pixel`` or ``vector`` page."""
-    if page == "pixel":
-        return [BrushSize(), Opacity()]
-    return [Opacity()]
-
-
 __all__ = [
     "BrushSize",
     "Opacity",
     "OptionsBox",
     "ToolOption",
-    "default_options",
 ]

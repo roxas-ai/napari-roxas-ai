@@ -1,7 +1,9 @@
 from collections.abc import Sequence
 
-from .._controller import UNDO_ACTION, CustomTool
-from .._toolbar import ToolRows, ToolSpec
+from .._controller import UNDO, UNDO_ACTION, CustomTool
+from .._page import ToolPage, layout_rows
+from .._toolbar import ToolSpec
+from ..options import BrushSize, Opacity
 
 # napari's Labels modes, ToolSpec name MUST match the napari operation name,
 # with the napari actions whose shortcuts they show
@@ -26,19 +28,16 @@ LABELS_TOOLS = {
     ),
 }
 
+LABELS_LAYOUT = [["pan_zoom", None, "erase", "paint", "polygon", None, UNDO]]
 
-def labels_rows(custom: Sequence[CustomTool] = ()) -> ToolRows:
-    """napari's Labels tools, then the custom tools."""
-    t = LABELS_TOOLS
-    row = [
-        t["pan_zoom"],
-        None,
-        t["erase"],
-        t["paint"],
-        t["polygon"],
-        None,
-        UNDO_ACTION,
-    ]
-    if custom:
-        row += [None, *(tool.spec for tool in custom)]
-    return [row]
+
+def labels_page(
+    layout: Sequence[Sequence[str | None]] = LABELS_LAYOUT,
+    custom: Sequence[CustomTool] = (),
+) -> ToolPage:
+    """A raster (Labels) page: napari's Labels tools of ``layout``."""
+    return ToolPage(
+        rows=layout_rows(layout, {**LABELS_TOOLS, UNDO: UNDO_ACTION}, custom),
+        custom_tools=tuple(custom),
+        options=(BrushSize(), Opacity()),
+    )

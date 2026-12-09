@@ -362,48 +362,6 @@ def test_ctrl_mouse_wheel_adjusts_brush_size(make_napari_viewer):
     assert edit_layer.brush_size == 3
 
 
-def test_ctrl_double_click_toggles_eraser_and_brush(make_napari_viewer):
-    viewer = make_napari_viewer()
-    data = np.zeros((50, 50), dtype=np.uint8)
-    data[5:15, 5:15] = 1
-    widget, _, edit_layer = _start_raster_editing(viewer, data)
-    viewer.layers.selection.active = edit_layer
-
-    edit_layer.mode = "erase"
-    assert widget._on_raster_double_click in edit_layer.mouse_double_click_callbacks
-
-    # A double-click without CTRL keeps the eraser
-    widget._on_raster_double_click(
-        edit_layer, SimpleNamespace(modifiers=(), handled=False)
-    )
-    assert edit_layer.mode == "erase"
-
-    widget._on_raster_double_click(
-        edit_layer, SimpleNamespace(modifiers=(BRUSH_SHORTCUT_MODIFIER,), handled=False)
-    )
-    assert edit_layer.mode == "paint"
-
-    # And back from the brush to the eraser
-    widget._on_raster_double_click(
-        edit_layer, SimpleNamespace(modifiers=(BRUSH_SHORTCUT_MODIFIER,), handled=False)
-    )
-    assert edit_layer.mode == "erase"
-
-    # Other tools are not affected
-    edit_layer.mode = "polygon"
-    widget._on_raster_double_click(
-        edit_layer, SimpleNamespace(modifiers=(BRUSH_SHORTCUT_MODIFIER,), handled=False)
-    )
-    assert edit_layer.mode == "polygon"
-    edit_layer.mode = "paint"
-
-    # CTRL+clicks do not paint/erase, plain clicks still do
-    drag_callback = edit_layer.mouse_drag_callbacks[-1]
-    ctrl_event = SimpleNamespace(modifiers=(BRUSH_SHORTCUT_MODIFIER,), type="mouse_press")
-    gen = drag_callback(edit_layer, ctrl_event)
-    assert list(gen) == []
-
-
 def test_vector_undo_history_keeps_only_last_edits(make_napari_viewer, qtbot):
     viewer = make_napari_viewer()
     data = np.zeros((200, 200), dtype=np.uint8)
@@ -427,17 +385,13 @@ def test_only_ctrl_triggers_raster_shortcuts(make_napari_viewer):
     data = np.zeros((50, 50), dtype=np.uint8)
     widget, _, edit_layer = _start_raster_editing(viewer, data)
 
-    # The Cmd key on macOS ("Control") or the Windows key ("Meta") do not trigger the shortcuts
+    # The Cmd key on macOS ("Control") or the Windows key ("Meta") do not trigger the shortcut
     other_modifier = "Control" if BRUSH_SHORTCUT_MODIFIER == "Meta" else "Meta"
     edit_layer.mode = "erase"
     edit_layer.brush_size = 10
     event = SimpleNamespace(modifiers=(other_modifier,), delta=(0, 1), handled=False)
     widget._on_raster_mouse_wheel(edit_layer, event)
     assert edit_layer.brush_size == 10
-    widget._on_raster_double_click(
-        edit_layer, SimpleNamespace(modifiers=(other_modifier,), handled=False)
-    )
-    assert edit_layer.mode == "erase"
 
 
 def test_dims_scroll_disabled_during_raster_editing(make_napari_viewer):
@@ -629,3 +583,17 @@ def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot):
     assert len(viewer.layers) == 0
     assert widget._edit_cells_geometries_button.visible
     assert not widget._apply_cells_geometries_button.visible
+
+
+def test_removing_the_session_layer_removes_its_overlay(make_napari_viewer, qtbot):
+    viewer = make_napari_viewer()
+    data = np.zeros((50, 50), dtype=np.uint8)
+    data[5:15, 5:15] = 1
+    widget, edit_layer = _start_vector_editing(viewer, qtbot, data)
+    overlay = viewer.layers["[Cells Modification] - overlay"]
+
+    viewer.layers.selection = {edit_layer}
+    viewer.layers.remove_selected()
+
+    qtbot.wait_until(lambda: overlay not in viewer.layers, timeout=2000)
+    assert not widget._edit_tools.visible

@@ -12,8 +12,30 @@ from napari_roxas_ai._edition._tools import (
     ToolBar,
     shapes_action_states,
     shapes_actions,
-    shapes_rows,
+    shapes_page,
 )
+
+# The shapes tools of these tests (the custom tool is added at the end)
+LAYOUT = [
+    [
+        "pan_zoom",
+        None,
+        "direct",
+        "vertex_insert",
+        "vertex_remove",
+        None,
+        "add_polygon",
+        "add_polygon_lasso",
+        None,
+        "delete",
+        "undo",
+    ]
+]
+
+
+def shapes_rows(custom):
+    return shapes_page(LAYOUT, custom).rows
+
 
 SQUARE = np.array([[0, 0], [0, 10], [10, 10], [10, 0]], dtype=float)
 # A lasso drawn from empty space around the first square
@@ -292,7 +314,7 @@ def test_outline_follows_napari_highlight_preferences(tools):
     previous = (list(highlight.highlight_color), highlight.highlight_thickness)
     tools.toolbar._buttons[LASSO].click()
     outline = tools.outline.layer
-    tools.lasso._outline.show(np.array(AROUND_FIRST))
+    tools.outline.show(np.array(AROUND_FIRST))
     try:
         highlight.highlight_color = [1.0, 0.0, 0.0, 1.0]
         width = outline.edge_width[0]
@@ -306,7 +328,7 @@ def test_outline_follows_napari_highlight_preferences(tools):
 def test_outline_keeps_its_screen_width(tools):
     tools.toolbar._buttons[LASSO].click()
     outline = tools.outline.layer
-    tools.lasso._outline.show(np.array(AROUND_FIRST))
+    tools.outline.show(np.array(AROUND_FIRST))
     width = outline.edge_width[0]
 
     tools.viewer.camera.zoom *= 2

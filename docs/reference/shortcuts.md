@@ -23,7 +23,6 @@ Complete reference of keyboard shortcuts and mouse bindings available in **ROXAS
 | **Widget Groups** | Batch Operations Group | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> *(macOS: <kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd>)* | Global Viewer | Closes existing docks and opens the unified Batch Operations sidebar. |
 | **Widget Groups** | Close All Docks | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>W</kbd> *(macOS: <kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>W</kbd>)* | Global Viewer | Closes all open dock widgets in the napari window. |
 | **Cell Editing** | Adjust Brush Size | <kbd>Ctrl</kbd> + Mouse Wheel *(macOS: <kbd>Cmd</kbd> + Wheel)* | `5 - Edit cells` (Raster Mode) | Dynamically resizes the painting/erasing brush (1 to 100 px). |
-| **Cell Editing** | Switch Brush / Eraser | <kbd>Ctrl</kbd> + Double-Click *(macOS: <kbd>Cmd</kbd> + Double-Click)* | `5 - Edit cells` (Raster Mode) | Toggles between the paint brush and eraser tool. |
 | **Cell Editing** | Delete Lasso Cells | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | `5 - Edit cells` (Vector Mode) | Deletes all cell polygons intersecting the drawn lasso area. |
 | **Cell Editing** | Undo Last Edit | <kbd>Ctrl</kbd> + <kbd>Z</kbd> *(macOS: <kbd>Cmd</kbd> + <kbd>Z</kbd>)* | `5 - Edit cells` (Active Editing) | Reverts the last stroke or vector modification (up to 50 undo steps). |
 | **Ring Editing** | Fine Nudge Boundary (1 px) | <kbd>Ctrl</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>←</kbd> / <kbd>→</kbd> *(macOS: <kbd>Cmd</kbd> + Arrows)* | `6 - Edit rings` (Selected Boundaries) | Nudges all selected ring boundary vertices by 1 pixel in the chosen direction. |
@@ -67,8 +66,6 @@ In the **Edit Cells** widget, shortcuts streamline both pixel-level raster touch
   - While using the Paint Brush or Eraser in Raster mode, holding <kbd>Ctrl</kbd> and scrolling dynamically adjusts brush diameter between 1 and 100 pixels.
   - Step scaling is proportional: $\text{step} = \max(1.0, 0.15 \times \text{brush\_size})$, providing single-pixel precision at small diameters and rapid scaling at large sizes.
   - Standard napari dimension slider scrolling is temporarily suppressed during editing to prevent accidental slice jumps.
-- **Brush / Eraser Quick Toggle (<kbd>Ctrl</kbd> + Double-Click / macOS: <kbd>Cmd</kbd> + Double-Click)**:
-  - Holding <kbd>Ctrl</kbd> and double-clicking on the canvas instantly swaps between painting and erasing modes without needing to click toolbar icons.
 - **Lasso & Shape Polygon Deletion (<kbd>Delete</kbd> or <kbd>Backspace</kbd>)**:
   - In Vector mode with **Lasso Select** active, drawing one or more closed loops and pressing <kbd>Delete</kbd> removes all cell polygons that intersect the lasso selection. Selecting cell polygons directly with the shape selection tool and pressing <kbd>Delete</kbd> also deletes the selected cells.
 - **Undo Stack (<kbd>Ctrl</kbd> + <kbd>Z</kbd> / macOS: <kbd>Cmd</kbd> + <kbd>Z</kbd>)**:
@@ -101,7 +98,6 @@ In the **Edit Rings** widget, shortcuts facilitate precise alignment of vector p
 | :--- | :--- | :--- |
 | **Workflow Groups** | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + Key | <kbd>Cmd</kbd> + <kbd>Shift</kbd> + Key |
 | **Brush Sizing** | <kbd>Ctrl</kbd> + Mouse Wheel | <kbd>Cmd</kbd> + Mouse Wheel / Trackpad Scroll |
-| **Brush / Eraser Toggle** | <kbd>Ctrl</kbd> + Double-Click | <kbd>Cmd</kbd> + Double-Click |
 | **Boundary Nudging** | <kbd>Ctrl</kbd> (+ <kbd>Shift</kbd>) + Arrows | <kbd>Cmd</kbd> (+ <kbd>Shift</kbd>) + Arrows |
 | **Deletion** | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | <kbd>Delete</kbd> or <kbd>Backspace</kbd> |
 | **Undo** | <kbd>Ctrl</kbd> + <kbd>Z</kbd> | <kbd>Cmd</kbd> + <kbd>Z</kbd> |

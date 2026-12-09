@@ -12,7 +12,7 @@ from magicgui.widgets import (
     RadioButtons,
 )
 from napari.components._viewer_mouse_bindings import dims_scroll
-from napari.layers.base._base_constants import ActionType
+from napari.layers.base import ActionType
 from napari.utils.notifications import show_info, show_warning
 from PIL import Image
 from qtpy.QtCore import QTimer
@@ -30,12 +30,37 @@ from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from ._operations import vectorize_cells
 from ._tools import (
+    DELETE,
+    LASSO,
+    LINE_SELECT,
+    PIXEL,
+    UNDO,
     VECTOR,
     EditToolsPanel,
     LassoSelectTool,
     LineSelectTool,
-    SelectionOutline,
+    labels_page,
+    shapes_page,
 )
+
+# The cells editor's vector toolbar: polygons only
+CELLS_VECTOR_LAYOUT = [
+    [
+        "pan_zoom",
+        None,
+        LASSO,
+        LINE_SELECT,
+        "direct",
+        "vertex_insert",
+        "vertex_remove",
+        None,
+        "add_polygon",
+        "add_polygon_lasso",
+        None,
+        DELETE,
+        UNDO,
+    ]
+]
 
 # Faster Shapes editing for large cell layers (napari internals, version-guarded)
 apply_shapes_patches()
@@ -53,7 +78,7 @@ UNDO_HISTORY_LIMIT = 50
 
 # Maximum brush size (in pixels) in raster editing mode
 MAX_BRUSH_SIZE = 100
-# Keyboard modifier for the brush size (mouse wheel) and tool switch (double-click)
+# Keyboard modifier for the brush size (mouse wheel)
 # shortcuts: the CTRL key, which Qt reports as "Meta" on macOS ("Control" is Cmd there)
 BRUSH_SHORTCUT_MODIFIER = "Meta" if sys.platform == "darwin" else "Control"
 
@@ -99,8 +124,6 @@ class CellsLayerEditorWidget(Container):
 
         # True while an edit session ("Cells Modification" layer) is open
         self._is_editing = False
-        # The outline of the lasso/line select tools (vector edit session)
-        self._selection_outline = None
 
         # --- UNDO STATE ---
         # Snapshots of the vector "Cells Modification" layer taken before each completed edit
@@ -182,12 +205,19 @@ class CellsLayerEditorWidget(Container):
 
         # The tools of the edit session (napari's tools and ours, with options);
         # its Undo button runs the undo of the edit session
-        self._edit_tools = EditToolsPanel(viewer, visible=False)
-        self._edit_tools.set_undo(self._undo_last_change)
         # Lasso and line selection: the hit cells become napari's selection
-        self._edit_tools.set_custom_tools(
-            VECTOR, [LassoSelectTool(viewer), LineSelectTool(viewer)]
+        self._edit_tools = EditToolsPanel(
+            viewer,
+            {
+                PIXEL: labels_page(),
+                VECTOR: shapes_page(
+                    CELLS_VECTOR_LAYOUT,
+                    [LassoSelectTool(viewer), LineSelectTool(viewer)],
+                ),
+            },
+            visible=False,
         )
+        self._edit_tools.set_undo(self._undo_last_change)
 
         # Append the widgets to the container
         self.extend(
@@ -369,28 +399,10 @@ class CellsLayerEditorWidget(Container):
 
     def _setup_raster_shortcuts(self, layer: "napari.layers.Labels") -> None:
         """
-        Add the raster editing shortcuts to the labels edit layer:
-        - CTRL+mouse wheel: adjust the brush size (up to MAX_BRUSH_SIZE pixels)
-        - CTRL+double-click: toggle between the eraser and the brush tool
+        Add the raster editing shortcut to the labels edit layer:
+        CTRL+mouse wheel adjusts the brush size (up to MAX_BRUSH_SIZE pixels).
         """
         self._brush_size_target = None
-
-        # CTRL+clicks are reserved for the shortcuts: they must not paint or erase,
-        # otherwise the first click of a CTRL+double-click would erase a brush spot.
-        def _wrap_draw(draw):
-            def _draw_without_shortcut_modifier(layer, event):
-                if self._has_brush_shortcut_modifier(event):
-                    return
-                yield from draw(layer, event)
-
-            return _draw_without_shortcut_modifier
-
-        layer._drag_modes = {
-            mode: (
-                _wrap_draw(callback) if mode in ("paint", "erase") else callback
-            )
-            for mode, callback in layer._drag_modes.items()
-        }
 
         layer.mouse_wheel_callbacks.append(self._on_raster_mouse_wheel)
         # napari scrolls the dims slider on "Control"+wheel (CTRL on Windows/Linux):
@@ -399,9 +411,6 @@ class CellsLayerEditorWidget(Container):
         if dims_scroll in self._viewer.mouse_wheel_callbacks:
             self._viewer.mouse_wheel_callbacks.remove(dims_scroll)
             self._dims_scroll_disabled = True
-        layer.mouse_double_click_callbacks.append(
-            self._on_raster_double_click
-        )
 
         # Allow brush sizes up to MAX_BRUSH_SIZE in the layer controls slider
         try:
@@ -444,17 +453,6 @@ class CellsLayerEditorWidget(Container):
         )
         layer.brush_size = round(self._brush_size_target)
         event.handled = True
-
-    def _on_raster_double_click(self, layer, event) -> None:
-        """Toggle between the eraser and the brush tool with CTRL+double-click."""
-        if not self._has_brush_shortcut_modifier(event):
-            return
-        if layer.mode == "erase":
-            layer.mode = "paint"
-            event.handled = True
-        elif layer.mode == "paint":
-            layer.mode = "erase"
-            event.handled = True
 
     def _restore_original_visibility(self) -> None:
         """
@@ -553,15 +551,11 @@ class CellsLayerEditorWidget(Container):
 
             self._setup_raster_shortcuts(work_layer)
             self._is_editing = True
-            self._edit_tools.edit_pixels(work_layer)
-            self._edit_tools.visible = True
+            self._edit_tools.edit(PIXEL, work_layer)
 
             # Track the edit session history for undo (button and Ctrl/Cmd+Z)
             self._reset_undo_history()
             work_layer.events.paint.connect(self._update_undo_button_state)
-            work_layer.bind_key(
-                "Control-Z", lambda _layer: self._undo_last_change(), overwrite=True
-            )
             self._update_undo_button_state()
 
         elif self._edition_mode == "Vector":
@@ -597,11 +591,7 @@ class CellsLayerEditorWidget(Container):
                 # Only the cells near the view are drawn and uploaded
                 enable_view_culling(work_layer)
                 self._is_editing = True
-                self._selection_outline = SelectionOutline.add(
-                    self._viewer, work_layer
-                )
-                self._edit_tools.edit_vectors(work_layer)
-                self._edit_tools.visible = True
+                self._edit_tools.edit(VECTOR, work_layer)
                 if sample_name is not None:
                     work_layer.metadata["sample_name"] = sample_name
                 if sample_stem_path is not None:
@@ -619,11 +609,6 @@ class CellsLayerEditorWidget(Container):
                 # Track the edit session history for undo (button and Ctrl/Cmd+Z)
                 self._reset_undo_history(work_layer)
                 work_layer.events.data.connect(self._on_edit_layer_data_change)
-                work_layer.bind_key(
-                    "Control-Z",
-                    lambda _layer: self._undo_last_change(),
-                    overwrite=True,
-                )
                 self._update_undo_button_state()
 
             def _on_vectorization_errored(_error):
@@ -650,19 +635,11 @@ class CellsLayerEditorWidget(Container):
             QMessageBox.warning(None, "Error", "Unknown edition mode selected")
             return
 
-    def _remove_selection_outline(self) -> None:
-        if self._selection_outline is not None:
-            self._selection_outline.remove()
-            self._selection_outline = None
-
     def _cancel_cells_geometries(self) -> None:
         """Cancel the changes made to the input layer."""
         # Ended first, so removing the working layer below does not re-trigger
         self._is_editing = False
         self._edit_tools.end_editing()
-        self._edit_tools.visible = False
-        self._remove_selection_outline()
-
 
         # Remove the working layer - original layer was never modified
         if "Cells Modification" in self._viewer.layers:
@@ -688,9 +665,6 @@ class CellsLayerEditorWidget(Container):
         # Ended first, so removing the working layer below does not cancel
         self._is_editing = False
         self._edit_tools.end_editing()
-        self._edit_tools.visible = False
-        self._remove_selection_outline()
-
 
         if getattr(self, "_edition_mode", None) == "Raster":
             new_cells_raster = self._viewer.layers["Cells Modification"].data
