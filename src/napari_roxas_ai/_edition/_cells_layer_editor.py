@@ -1,6 +1,7 @@
 import sys
 from collections import defaultdict, deque
-from typing import TYPE_CHECKING, Optional
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, ContextManager, Optional
 
 import cv2
 import napari.layers
@@ -23,6 +24,7 @@ from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 from napari_roxas_ai._napari_patches import (
     apply_shapes_patches,
+    disable_view_culling,
     enable_view_culling,
 )
 from napari_roxas_ai._saving import start_saving
@@ -93,6 +95,7 @@ class CellsLayerEditorWidget(Container):
 
         # True while an edit session ("Cells Modification" layer) is open
         self._is_editing = False
+        self._is_updating = False
 
         # --- UNDO STATE ---
         # Snapshots of the vector "Cells Modification" layer taken before each completed edit
@@ -213,11 +216,42 @@ class CellsLayerEditorWidget(Container):
         self._viewer.layers.events.removed.connect(self._on_layer_removed)
         self._update_edit_button_state()
 
+    @contextmanager
+    def _pause_rendering(self) -> ContextManager[None]:
+        """Context manager to pause Vispy rendering during layer additions/removals."""
+        canvas = None
+        try:
+            qt_viewer = getattr(self._viewer.window, "_qt_viewer", None)
+            if qt_viewer is None and hasattr(self._viewer.window, "_qt_window"):
+                qt_viewer = getattr(
+                    self._viewer.window._qt_window, "_qt_viewer", None
+                )
+
+            if (
+                qt_viewer is not None
+                and hasattr(qt_viewer, "canvas")
+                and qt_viewer.canvas is not None
+            ):
+                canvas = qt_viewer.canvas
+                canvas._pause_scene_graph = True
+            yield
+        finally:
+            if canvas is not None:
+                canvas._pause_scene_graph = False
+                if hasattr(canvas, "update"):
+                    canvas.update()
+                elif hasattr(canvas, "native") and hasattr(canvas.native, "update"):
+                    canvas.native.update()
+
     def _on_layer_removed(self, event) -> None:
         """Cancel the edit session when its input or working layer is removed."""
-        if self._is_editing and (
-            event.value is self.input_layer
-            or event.value.name == "Cells Modification"
+        if (
+            self._is_editing
+            and not self._is_updating
+            and (
+                event.value is self.input_layer
+                or event.value.name == "Cells Modification"
+            )
         ):
             # Deferred: removing layers while napari is still removing the
             # selected ones makes napari fail on the already removed layers
@@ -852,101 +886,160 @@ class CellsLayerEditorWidget(Container):
 
     def _cancel_cells_geometries(self) -> None:
         """Cancel the changes made to the input layer."""
-        # Ended first, so removing the working layer below does not re-trigger
-        self._is_editing = False
-        if self._lasso_selection_checkbox.value:
-            self._lasso_selection_checkbox.value = False
-        if "Lasso Selection" in self._viewer.layers:
-            self._viewer.layers.remove("Lasso Selection")
+        if self._is_updating:
+            return
+        self._is_updating = True
+        try:
+            # Ended first, so removing the working layer below does not re-trigger
+            self._is_editing = False
+            if self._lasso_selection_checkbox.value:
+                self._lasso_selection_checkbox.value = False
 
-        self._lasso_container.visible = False
-        self._delete_lasso_cells_button.visible = False
+            self._lasso_container.visible = False
+            self._delete_lasso_cells_button.visible = False
 
-        # Remove the working layer - original layer was never modified
-        if "Cells Modification" in self._viewer.layers:
-            self._viewer.layers.remove("Cells Modification")
-        self._reset_undo_history()
+            with self._pause_rendering():
+                if "Lasso Selection" in self._viewer.layers:
+                    self._viewer.layers["Lasso Selection"].visible = False
+                    self._viewer.layers.remove("Lasso Selection")
 
-        # Reset the button visibility
-        self._edition_mode_combo.visible = True
-        self._edition_mode_row.visible = True
-        self._edit_cells_geometries_button.visible = True
-        self._save_all_layers_button.visible = True
-        self._cancel_cells_geometries_button.visible = False
-        self._apply_cells_geometries_button.visible = False
-        self._undo_button.visible = False
+                # Remove the working layer - original layer was never modified
+                if "Cells Modification" in self._viewer.layers:
+                    work_layer = self._viewer.layers["Cells Modification"]
+                    disable_view_culling(work_layer)
+                    work_layer.visible = False
+                    self._viewer.layers.remove("Cells Modification")
+                self._reset_undo_history()
 
-        self._restore_dims_scroll()
-        self._restore_original_visibility()
+            # Reset the button visibility
+            self._edition_mode_combo.visible = True
+            self._edition_mode_row.visible = True
+            self._edit_cells_geometries_button.visible = True
+            self._save_all_layers_button.visible = True
+            self._cancel_cells_geometries_button.visible = False
+            self._apply_cells_geometries_button.visible = False
+            self._undo_button.visible = False
 
-        # Show confirmation message
-        show_info("Cell changes cancelled")
+            self._restore_dims_scroll()
+            self._restore_original_visibility()
+
+            # Show confirmation message
+            show_info("Cell changes cancelled")
+        finally:
+            self._is_updating = False
 
     def _apply_cells_geometries(self) -> None:
         """Apply the changes to the input layer."""
-        # Ended first, so removing the working layer below does not cancel
-        self._is_editing = False
-        if self._lasso_selection_checkbox.value:
-            self._lasso_selection_checkbox.value = False
-        if "Lasso Selection" in self._viewer.layers:
-            self._viewer.layers.remove("Lasso Selection")
+        if self._is_updating:
+            return
+        self._is_updating = True
+        try:
+            # Ended first, so removing the working layer below does not cancel
+            self._is_editing = False
+            if self._lasso_selection_checkbox.value:
+                self._lasso_selection_checkbox.value = False
 
-        self._lasso_container.visible = False
-        self._delete_lasso_cells_button.visible = False
+            self._lasso_container.visible = False
+            self._delete_lasso_cells_button.visible = False
 
-        if getattr(self, "_edition_mode", None) == "Raster":
-            new_cells_raster = self._viewer.layers["Cells Modification"].data
-            self._viewer.layers.remove("Cells Modification")
+            if "Cells Modification" not in self._viewer.layers:
+                return
 
-        elif getattr(self, "_edition_mode", None) == "Vector":
-            # Recover new shapes data from the viewer
-            new_cells_shapes = self._viewer.layers["Cells Modification"].data
-            new_cells_shapes = [
-                shape[:, ::-1].round().astype("int")
-                for shape in new_cells_shapes
-            ]
-            self._viewer.layers.remove("Cells Modification")
+            work_layer = self._viewer.layers["Cells Modification"]
 
-            # Rasterize the new shapes. Each polygon is filled individually so
-            # overlapping polygons are combined (OR) instead of being toggled
-            # by the even-odd rule (XOR) of filling all contours at once.
-            new_cells_raster = np.zeros_like(self.input_layer.data).astype(
-                "uint8"
-            )
-            for shape in new_cells_shapes:
-                cv2.drawContours(new_cells_raster, [shape], -1, 1, -1)
+            if getattr(self, "_edition_mode", None) == "Raster":
+                new_cells_raster = work_layer.data
+                disable_view_culling(work_layer)
+                work_layer.visible = False
 
-        # Fill holes inside edited cells so the displayed cells match the
-        # measurements, which fill cell interiors from their external contours.
-        new_cells_raster = fill_cells_holes(new_cells_raster)
+                with self._pause_rendering():
+                    self._viewer.layers.remove("Cells Modification")
 
-        self._reset_undo_history()
+                    if "Lasso Selection" in self._viewer.layers:
+                        self._viewer.layers["Lasso Selection"].visible = False
+                        self._viewer.layers.remove("Lasso Selection")
 
-        # Remove any cwt_circles layers from viewer since cell shapes changed
-        cwt_layers = [
-            l for l in self._viewer.layers if l.name.endswith(".cwt_circles")
-        ]
-        for cwt_l in cwt_layers:
-            self._viewer.layers.remove(cwt_l)
-            if cwt_l.name in self._layer_visibility_states:
-                del self._layer_visibility_states[cwt_l.name]
+                    # Fill holes inside edited cells so the displayed cells match the
+                    # measurements, which fill cell interiors from their external contours.
+                    new_cells_raster = fill_cells_holes(new_cells_raster)
 
-        # Update the cells layer with the new geometries
-        self.input_layer.data = new_cells_raster
-        self.input_layer.features = pd.DataFrame()
-        self.input_layer.metadata["_is_dirty"] = True
+                    self._reset_undo_history()
 
-        # Reset the button visibility
-        self._edition_mode_combo.visible = True
-        self._edition_mode_row.visible = True
-        self._edit_cells_geometries_button.visible = True
-        self._save_all_layers_button.visible = True
-        self._cancel_cells_geometries_button.visible = False
-        self._apply_cells_geometries_button.visible = False
-        self._undo_button.visible = False
+                    # Remove any cwt_circles layers from viewer since cell shapes changed
+                    cwt_layers = [
+                        l for l in self._viewer.layers if l.name.endswith(".cwt_circles")
+                    ]
+                    for cwt_l in cwt_layers:
+                        cwt_l.visible = False
+                        self._viewer.layers.remove(cwt_l)
+                        if cwt_l.name in self._layer_visibility_states:
+                            del self._layer_visibility_states[cwt_l.name]
 
-        self._restore_dims_scroll()
-        self._restore_original_visibility()
+                    # Update the cells layer with the new geometries
+                    self.input_layer.data = new_cells_raster
+                    self.input_layer.features = pd.DataFrame()
+                    self.input_layer.metadata["_is_dirty"] = True
 
-        # Show confirmation message
-        show_info("Cells shapes successfully updated")
+            elif getattr(self, "_edition_mode", None) == "Vector":
+                # Recover new shapes data from the viewer
+                new_cells_shapes = work_layer.data
+                new_cells_shapes = [
+                    shape[:, ::-1].round().astype("int")
+                    for shape in new_cells_shapes
+                ]
+                disable_view_culling(work_layer)
+                work_layer.visible = False
+
+                with self._pause_rendering():
+                    self._viewer.layers.remove("Cells Modification")
+
+                    if "Lasso Selection" in self._viewer.layers:
+                        self._viewer.layers["Lasso Selection"].visible = False
+                        self._viewer.layers.remove("Lasso Selection")
+
+                    # Rasterize the new shapes. Each polygon is filled individually so
+                    # overlapping polygons are combined (OR) instead of being toggled
+                    # by the even-odd rule (XOR) of filling all contours at once.
+                    new_cells_raster = np.zeros_like(self.input_layer.data).astype(
+                        "uint8"
+                    )
+                    for shape in new_cells_shapes:
+                        cv2.drawContours(new_cells_raster, [shape], -1, 1, -1)
+
+                    # Fill holes inside edited cells so the displayed cells match the
+                    # measurements, which fill cell interiors from their external contours.
+                    new_cells_raster = fill_cells_holes(new_cells_raster)
+
+                    self._reset_undo_history()
+
+                    # Remove any cwt_circles layers from viewer since cell shapes changed
+                    cwt_layers = [
+                        l for l in self._viewer.layers if l.name.endswith(".cwt_circles")
+                    ]
+                    for cwt_l in cwt_layers:
+                        cwt_l.visible = False
+                        self._viewer.layers.remove(cwt_l)
+                        if cwt_l.name in self._layer_visibility_states:
+                            del self._layer_visibility_states[cwt_l.name]
+
+                    # Update the cells layer with the new geometries
+                    self.input_layer.data = new_cells_raster
+                    self.input_layer.features = pd.DataFrame()
+                    self.input_layer.metadata["_is_dirty"] = True
+
+            # Reset the button visibility
+            self._edition_mode_combo.visible = True
+            self._edition_mode_row.visible = True
+            self._edit_cells_geometries_button.visible = True
+            self._save_all_layers_button.visible = True
+            self._cancel_cells_geometries_button.visible = False
+            self._apply_cells_geometries_button.visible = False
+            self._undo_button.visible = False
+
+            self._restore_dims_scroll()
+            self._restore_original_visibility()
+
+            # Show confirmation message
+            show_info("Cells shapes successfully updated")
+        finally:
+            self._is_updating = False

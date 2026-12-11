@@ -1181,18 +1181,30 @@ class RingsLayerEditorWidget(Container):
 
     @contextmanager
     def _pause_rendering(self) -> ContextManager[None]:
-        """
-        Context manager to batch layer additions/removals.
+        """Context manager to pause Vispy rendering during layer additions/removals."""
+        canvas = None
+        try:
+            qt_viewer = getattr(self._viewer.window, "_qt_viewer", None)
+            if qt_viewer is None and hasattr(self._viewer.window, "_qt_window"):
+                qt_viewer = getattr(
+                    self._viewer.window._qt_window, "_qt_viewer", None
+                )
 
-        Uses napari's own batching, so the scenegraph update is deferred while
-        layers are added or removed. On exit napari collects the OpenGL
-        resources of the removed layers, waits for the GPU to finish and only
-        then rebuilds the scenegraph. Skipping that step leaves dangling
-        resources that crash some Windows drivers with an access violation
-        in glDrawArrays.
-        """
-        with self._viewer.layers.batched_update():
+            if (
+                qt_viewer is not None
+                and hasattr(qt_viewer, "canvas")
+                and qt_viewer.canvas is not None
+            ):
+                canvas = qt_viewer.canvas
+                canvas._pause_scene_graph = True
             yield
+        finally:
+            if canvas is not None:
+                canvas._pause_scene_graph = False
+                if hasattr(canvas, "update"):
+                    canvas.update()
+                elif hasattr(canvas, "native") and hasattr(canvas.native, "update"):
+                    canvas.native.update()
 
     def _on_layer_change(self, event=None):
         """Called when layers are added/removed in the viewer.
@@ -1562,12 +1574,15 @@ class RingsLayerEditorWidget(Container):
                 input_layer.visible = True
                 # Force events to ensure UI and Vispy are updated
                 input_layer.events.visible()
-                input_layer.events.data()
 
             self._layer_visibility_states = {}
             
             # Force a canvas update to ensure the restored layers are redrawn
             qt_viewer = getattr(self._viewer.window, "_qt_viewer", None)
+            if qt_viewer is None and hasattr(self._viewer.window, "_qt_window"):
+                qt_viewer = getattr(
+                    self._viewer.window._qt_window, "_qt_viewer", None
+                )
             
             if qt_viewer is not None and hasattr(qt_viewer, "canvas"):
                 canvas = qt_viewer.canvas
@@ -1584,6 +1599,7 @@ class RingsLayerEditorWidget(Container):
         if self._is_updating:
             return
         self._is_updating = True
+        self._is_editing = False
 
         try:
             with self._pause_rendering():
@@ -1624,6 +1640,7 @@ class RingsLayerEditorWidget(Container):
         if self._is_updating:
             return
         self._is_updating = True
+        self._is_editing = False
 
         try:
             with self._pause_rendering():
