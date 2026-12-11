@@ -60,7 +60,13 @@ class EditToolsPanel(Container):
         self._tools[kind].attach(layer)
         self._options[kind].attach(layer)
         self._options[kind].set_tool(self._tools[kind].toolbar.checked)
-        layer.bind_key(UNDO_ACTION.shortcut, self._on_undo, overwrite=True)
+        # As the Undo button (nothing while it is disabled)
+        tools = self._tools[kind]
+        layer.bind_key(
+            UNDO_ACTION.shortcut,
+            lambda _layer: tools.run_action(UNDO),
+            overwrite=True,
+        )
         self._show_page(kind)
         self.visible = True
 

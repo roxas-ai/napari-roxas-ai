@@ -70,6 +70,21 @@ def test_mode_not_offered_is_switched_back(session):
     assert _button(panel, PIXEL, "paint").isChecked()
 
 
+def test_hidden_layer_disables_the_tools(session):
+    panel, labels = session
+
+    panel.set_undo(lambda: None)
+    panel.set_undo_enabled(True)
+
+    labels.visible = False  # e.g. napari's layer list
+    assert _button(panel, PIXEL, "pan_zoom").isEnabled()
+    assert not _button(panel, PIXEL, "paint").isEnabled()
+    assert not _button(panel, PIXEL, "undo").isEnabled()
+
+    labels.visible = True
+    assert _button(panel, PIXEL, "paint").isEnabled()
+
+
 def test_options_sync_both_ways(session):
     panel, labels = session
     widgets = panel._options[PIXEL]._widgets

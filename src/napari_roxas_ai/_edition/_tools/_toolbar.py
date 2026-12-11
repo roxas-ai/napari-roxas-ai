@@ -180,6 +180,11 @@ class ToolBar(Container):
         if name in self._buttons:
             self._buttons[name].setEnabled(enabled)
 
+    def is_enabled(self, name: str) -> bool:
+        """Whether the button ``name`` is enabled (True: no such button)."""
+        button = self._buttons.get(name)
+        return button is None or button.isEnabled()
+
     def _on_tool_clicked(self, name: str, checked: bool) -> None:
         self.set_checked(name if checked else None)
         self.tool_changed.emit(self._checked)

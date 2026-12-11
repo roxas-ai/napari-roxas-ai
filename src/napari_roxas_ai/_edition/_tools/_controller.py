@@ -120,6 +120,8 @@ class LayerTools:
         )  # napari -> button selection sync
         if hasattr(layer.events, "highlight"):
             layer.events.highlight.connect(self.update_actions)
+        # As napari's layer controls: a hidden layer's buttons are disabled
+        layer.events.visible.connect(self._update_enabled)
         self._viewer.layers.selection.events.active.connect(
             self._on_active_layer
         )
@@ -132,7 +134,7 @@ class LayerTools:
                 overwrite=True,
             )
         self._sync_checked()
-        self.update_actions()
+        self._update_enabled()
 
     def detach(self) -> None:
         layer, self._layer = self._layer, None
@@ -146,6 +148,7 @@ class LayerTools:
         layer.events.mode.disconnect(self._on_layer_mode)
         if hasattr(layer.events, "highlight"):
             layer.events.highlight.disconnect(self.update_actions)
+        layer.events.visible.disconnect(self._update_enabled)
         self._viewer.layers.selection.events.active.disconnect(
             self._on_active_layer
         )
@@ -261,6 +264,14 @@ class LayerTools:
             self._deactivate_custom(layer)
         self._sync_checked()
 
+    def _update_enabled(self, _event=None) -> None:
+        """Tools but pan/zoom are enabled while the layer is shown."""
+        visible = self._layer is not None and self._layer.visible
+        for name in self._toolbar.tools:
+            if name != "pan_zoom":
+                self._toolbar.set_enabled(name, visible)
+        self.update_actions()
+
     def _on_layer_removed(self, event) -> None:
         if event.value is self._layer:
             self.detach()
@@ -269,8 +280,10 @@ class LayerTools:
 
     def run_action(self, name: str) -> None:
         """Run the action ``name`` on the attached layer (e.g. its button
-        or a tool's key)."""
+        or a key), unless its button is disabled."""
         handler = self._actions.get(name)
+        if not self._toolbar.is_enabled(name):
+            return
         if self._layer is not None and handler is not None:
             handler(self._layer)
         self.update_actions()
@@ -280,5 +293,7 @@ class LayerTools:
             return
         layer = self._layer
         states = self._action_states(layer) if layer is not None else {}
+        visible = layer is not None and layer.visible
         for name in self._actions:
-            self._toolbar.set_enabled(name, bool(states.get(name, False)))
+            enabled = bool(states.get(name, False))
+            self._toolbar.set_enabled(name, enabled and visible)
