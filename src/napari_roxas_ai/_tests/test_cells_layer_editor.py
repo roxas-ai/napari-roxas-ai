@@ -229,6 +229,29 @@ def _start_raster_editing(viewer, data):
     return widget, cells_layer, viewer.layers["Cells Modification"]
 
 
+@pytest.mark.parametrize("finish", ["apply", "cancel"])
+def test_raster_editing_hides_the_cells_layer(make_napari_viewer, finish):
+    viewer = make_napari_viewer()
+    data = np.zeros((50, 50), dtype=np.uint8)
+    widget, cells_layer, _edit_layer = _start_raster_editing(viewer, data)
+    assert not cells_layer.visible
+
+    if finish == "apply":
+        widget._apply_cells_geometries()
+    else:
+        widget._cancel_cells_geometries()
+    assert cells_layer.visible
+
+
+def test_vector_editing_keeps_the_cells_layer_shown(make_napari_viewer, qtbot):
+    viewer = make_napari_viewer()
+    data = np.zeros((50, 50), dtype=np.uint8)
+    data[5:15, 5:15] = 1
+    widget, _edit_layer = _start_vector_editing(viewer, qtbot, data)
+    assert viewer.layers["sample.cells"].visible
+    widget._cancel_cells_geometries()
+
+
 def test_undo_button_lifecycle_and_vector_undo(make_napari_viewer, qtbot):
     viewer = make_napari_viewer()
     data = np.zeros((50, 50), dtype=np.uint8)

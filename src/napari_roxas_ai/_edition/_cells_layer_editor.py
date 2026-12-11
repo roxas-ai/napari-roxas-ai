@@ -503,7 +503,8 @@ class CellsLayerEditorWidget(Container):
             return
 
         # --- LAYER VISIBILITY MANAGEMENT ---
-        # Hide .rings, Rings Year, and .cwt_circles layers to reduce clutter during cell editing.
+        # Hide .rings, Rings Year, and .cwt_circles layers to reduce clutter during cell editing
+        # (and .cells in raster mode)
         # Store their original visibility state to restore it when editing is finished.
         self._layer_visibility_states = {}
         for layer in self._viewer.layers:
@@ -529,6 +530,11 @@ class CellsLayerEditorWidget(Container):
             self._save_all_layers_button.visible = False
             self._cancel_cells_geometries_button.visible = True
             self._apply_cells_geometries_button.visible = True
+
+            self._layer_visibility_states[self.input_layer.name] = (
+                self.input_layer.visible
+            )
+            self.input_layer.visible = False
 
             colormap = defaultdict(lambda: [0, 0, 0, 0])
             colormap[1] = self.settings.get("vectorization.cells_face_color")
