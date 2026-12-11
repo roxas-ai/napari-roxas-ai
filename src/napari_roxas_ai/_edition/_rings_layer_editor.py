@@ -1179,6 +1179,11 @@ class RingsLayerEditorWidget(Container):
 
         self._years_update_timer.start(100)
 
+    # NOTE: this sets the private attribute `canvas._pause_scene_graph` of napari
+    # 0.7.1 (pinned in pyproject.toml). Re-check it when upgrading napari: if the
+    # attribute disappears, the pause silently becomes a no-op.
+    # `viewer.layers.batched_update()` (public API) was tried instead, but it
+    # crashed (OpenGL access violation) on the second Apply on a Windows machine.
     @contextmanager
     def _pause_rendering(self) -> ContextManager[None]:
         """Context manager to pause Vispy rendering during layer additions/removals."""
