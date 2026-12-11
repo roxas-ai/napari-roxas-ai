@@ -450,7 +450,7 @@ For a complete summary of all shortcuts across the application, see the [Shortcu
 | :--- | :--- | :--- |
 | **Fine Nudge Boundary (1 px)** | <kbd>Ctrl</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>←</kbd> / <kbd>→</kbd> | Active in `6 - Edit rings` (Selected Boundaries) |
 | **Fast Nudge Boundary (10 px)** | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>←</kbd> / <kbd>→</kbd> | Active in `6 - Edit rings` (Selected Boundaries) |
-| **Delete Lasso Vertices** | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Active in `6 - Edit rings` (Lasso Mode) |
+| **Delete Lasso Vertices** | <kbd>3</kbd>, <kbd>Delete</kbd> or <kbd>Backspace</kbd> (napari's delete shortcut, set in the preferences) | Active in `6 - Edit rings` (Lasso Mode) |
 | **Undo Last Change** | <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Active in `6 - Edit rings` |
 
 ---

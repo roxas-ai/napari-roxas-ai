@@ -27,7 +27,7 @@ Complete reference of keyboard shortcuts and mouse bindings available in **ROXAS
 | **Cell Editing** | Undo Last Edit | <kbd>Ctrl</kbd> + <kbd>Z</kbd> *(macOS: <kbd>Cmd</kbd> + <kbd>Z</kbd>)* | `5 - Edit cells` (Active Editing) | Reverts the last stroke or vector modification (up to 50 undo steps). |
 | **Ring Editing** | Fine Nudge Boundary (1 px) | <kbd>Ctrl</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>←</kbd> / <kbd>→</kbd> *(macOS: <kbd>Cmd</kbd> + Arrows)* | `6 - Edit rings` (Selected Boundaries) | Nudges all selected ring boundary vertices by 1 pixel in the chosen direction. |
 | **Ring Editing** | Fast Nudge Boundary (10 px) | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>←</kbd> / <kbd>→</kbd> | `6 - Edit rings` (Selected Boundaries) | Nudges all selected ring boundary vertices by 10 pixels in the chosen direction. |
-| **Ring Editing** | Delete Lasso Vertices | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | `6 - Edit rings` (Lasso Mode) | Deletes vertices from topmost boundary enclosed by the lasso area. |
+| **Ring Editing** | Delete Lasso Vertices | <kbd>3</kbd>, <kbd>Delete</kbd> or <kbd>Backspace</kbd> (napari's delete shortcut, set in the preferences) | `6 - Edit rings` (Lasso Mode) | Deletes vertices from topmost boundary enclosed by the lasso area. |
 | **Ring Editing** | Undo Last Edit | <kbd>Ctrl</kbd> + <kbd>Z</kbd> *(macOS: <kbd>Cmd</kbd> + <kbd>Z</kbd>)* | `6 - Edit rings` (Active Editing) | Reverts the last boundary edit, deletion, or affine move (up to 50 undo steps). |
 | **Cross-Dating** | Shift Sample by One Year | <kbd>←</kbd> / <kbd>→</kbd> | `7 - Visual crossdating` (Window) | Shifts the sample series one year earlier or later, wherever the focus is in the cross-dating window. |
 

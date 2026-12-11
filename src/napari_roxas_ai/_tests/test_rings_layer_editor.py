@@ -782,7 +782,7 @@ def test_shortcuts_work_while_the_vertex_lasso_is_in_use(make_napari_viewer):
     assert mirror.visible
 
 
-@pytest.mark.parametrize("key", ["Delete", "Backspace"])
+@pytest.mark.parametrize("key", ["3", "Delete", "Backspace"])
 def test_delete_keys_delete_the_lassoed_vertices(make_napari_viewer, key):
     viewer, widget, edit_layer = _editing(make_napari_viewer)
     mirror = _lasso_vertices(widget, [[32, 20], [32, 30], [38, 30], [38, 20]])
@@ -798,6 +798,34 @@ def test_delete_keys_delete_the_lassoed_vertices(make_napari_viewer, key):
     _toolbar(widget)._buttons["select"].click()
     assert key not in _keymap(edit_layer)
 
+
+
+def test_delete_keys_follow_napari_preferences(make_napari_viewer):
+    from napari.settings import get_settings
+
+    shortcuts = get_settings().shortcuts
+    previous = dict(shortcuts.shortcuts)
+    try:
+        shortcuts.shortcuts = {
+            **previous,
+            "napari:delete_selected_shapes": ["K"],
+        }
+        viewer, widget, edit_layer = _editing(make_napari_viewer)
+        mirror = _lasso_vertices(
+            widget, [[32, 20], [32, 30], [38, 30], [38, 20]]
+        )
+        keymap = _keymap(edit_layer)
+        assert "3" not in keymap
+
+        keymap["K"](edit_layer)
+
+        np.testing.assert_array_equal(edit_layer.data[1], [[30, 0], [30, 50]])
+        assert mirror.selected == set()
+
+        _toolbar(widget)._buttons["select"].click()
+        assert "K" not in _keymap(edit_layer)
+    finally:
+        shortcuts.shortcuts = previous
 
 def test_dragging_lassoed_vertices_moves_the_ring_vertices(make_napari_viewer):
     viewer, widget, edit_layer = _editing(make_napari_viewer)

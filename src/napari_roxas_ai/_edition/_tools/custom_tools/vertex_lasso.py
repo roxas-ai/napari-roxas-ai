@@ -12,7 +12,7 @@ import numpy as np
 
 from .._controller import CustomTool
 from .._toolbar import ToolSpec
-from ..napari_tools.shapes import DELETE
+from ..napari_tools.shapes import DELETE, SHAPES_ACTIONS
 from ._stroke import StrokeDrawer, data_position, select_shapes
 from ._vertex_mirror import VertexMirror
 from .lasso import LassoSelectTool
@@ -33,8 +33,14 @@ VERTEX_LASSO_TOOL = ToolSpec(
 # Vertices closer than this (data units) are the same place
 COINCIDENT = 1e-3
 
-# Delete keys (of napari's delete of shapes): the page's Delete action
-DELETE_KEYS = ("Delete", "Backspace")
+
+def delete_keys() -> list[str]:
+    """
+    The keys of napari's delete of shapes, as set in its preferences
+    (default: 3, Delete, Backspace): they run the page's Delete action.
+    """
+    return [str(key) for key in SHAPES_ACTIONS[DELETE].keys()]
+
 
 # napari's Shapes modes keeping the selected shapes (switching to the others,
 # drawing modes, clears it)
@@ -75,6 +81,8 @@ class VertexLassoTool(CustomTool):
         self._drawer = StrokeDrawer(closed=True)
         self._tools = None
         self._mirror: VertexMirror | None = None
+        # The delete keys bound while active
+        self._delete_keys: list[str] = []
 
     @property
     def mirror(self) -> VertexMirror | None:
@@ -106,7 +114,8 @@ class VertexLassoTool(CustomTool):
         self._drawer.attach(tools, layer)
         # The selection is the vertices
         layer.selected_data = set()
-        for key in DELETE_KEYS:
+        self._delete_keys = delete_keys()
+        for key in self._delete_keys:
             layer.bind_key(
                 key, lambda _layer: tools.run_action(DELETE), overwrite=True
             )
@@ -118,8 +127,9 @@ class VertexLassoTool(CustomTool):
         if self._on_drag in layer.mouse_drag_callbacks:
             layer.mouse_drag_callbacks.remove(self._on_drag)
         self._drawer.detach()
-        for key in DELETE_KEYS:
+        for key in self._delete_keys:
             layer.bind_key(key, None)
+        self._delete_keys = []
         mirror = self._mirror
         if mirror is None:
             return
