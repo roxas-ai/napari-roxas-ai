@@ -339,7 +339,6 @@ The **Cells Layer Editor Widget** provides interactive manual editing tools to c
 - Supports two distinct editing paradigms:
     - **Edit As Raster**: Uses napari's native brush, paint bucket, and eraser tools directly on the label mask without geometric approximation.
         - **Brush Size Adjustment**: Adjust brush diameter smoothly between 1 and 100 px using <kbd>Ctrl</kbd> + Mouse Wheel (or trackpad scroll). Dimension slider scrolling is suspended during resizing.
-        - **Tool Switching**: Quickly toggle between brush and eraser using <kbd>Ctrl</kbd> + Double-Click.
     - **Edit As Vector**: Converts cell outlines into editable polygon shapes for precise vertex editing, shape adjustment, and deletion (individual shapes can be selected directly using napari's shape selection tool or via freehand lasso loops).
 - **Lasso Selection & Union (OR) Behavior**: In Vector editing mode, drawing lasso loops encloses cells. Multiple overlapping lasso polygons combine (union / OR logic) rather than toggling/canceling, allowing seamless regional selection.
 - **Undo Mechanism**: Supports a 50-step history stack (<kbd>Ctrl</kbd>+<kbd>Z</kbd> or **Undo Last Change** button) that snapshots polygon coordinates and shape types in Vector mode, and triggers napari's label brush history in Raster mode.
@@ -366,7 +365,6 @@ For a complete summary of all shortcuts across the application, see the [Shortcu
 | Action | Dedicated Shortcut | Scope |
 | :--- | :--- | :--- |
 | **Adjust Brush Size** | <kbd>Ctrl</kbd> + Mouse Wheel *(macOS: <kbd>Cmd</kbd> + Wheel)* | Active in `5 - Edit cells` (Raster Mode) |
-| **Switch Brush / Eraser** | <kbd>Ctrl</kbd> + Double-Click *(macOS: <kbd>Cmd</kbd> + Double-Click)* | Active in `5 - Edit cells` (Raster Mode) |
 | **Delete Lasso Selection** | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Active in `5 - Edit cells` (Vector Mode) |
 | **Undo Last Change** | <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Active in `5 - Edit cells` |
 
@@ -452,7 +450,7 @@ For a complete summary of all shortcuts across the application, see the [Shortcu
 | :--- | :--- | :--- |
 | **Fine Nudge Boundary (1 px)** | <kbd>Ctrl</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>←</kbd> / <kbd>→</kbd> | Active in `6 - Edit rings` (Selected Boundaries) |
 | **Fast Nudge Boundary (10 px)** | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>←</kbd> / <kbd>→</kbd> | Active in `6 - Edit rings` (Selected Boundaries) |
-| **Delete Lasso Vertices** | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Active in `6 - Edit rings` (Lasso Mode) |
+| **Delete Lasso Vertices** | <kbd>3</kbd>, <kbd>Delete</kbd> or <kbd>Backspace</kbd> (napari's delete shortcut, set in the preferences) | Active in `6 - Edit rings` (Lasso Mode) |
 | **Undo Last Change** | <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Active in `6 - Edit rings` |
 
 ---

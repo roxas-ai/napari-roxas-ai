@@ -63,7 +63,7 @@ flowchart TD
     - **Pan**: <kbd>W</kbd>, <kbd>A</kbd>, <kbd>S</kbd>, <kbd>D</kbd> or Arrow keys (hold <kbd>Shift</kbd> for fast panning at 400 px/step).
     - **Zoom**: <kbd>Q</kbd> to zoom out, <kbd>E</kbd> to zoom in ($0.25\times$ zoom step).
 2. Expand **5 - Edit cells** or **6 - Edit rings** in the sidebar to make quick adjustments:
-    - **Cell Editing (Raster Mode)**: Hold <kbd>Ctrl</kbd> + **Mouse Wheel** to dynamically resize the brush (1–100 px); hold <kbd>Ctrl</kbd> + **Double-Click** to toggle between brush and eraser. Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo any stroke.
+    - **Cell Editing (Raster Mode)**: Hold <kbd>Ctrl</kbd> + **Mouse Wheel** to dynamically resize the brush (1–100 px). Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo any stroke.
     - **Ring Editing**: Select a boundary and press <kbd>Ctrl</kbd> + Arrow keys to nudge it by 1 pixel (or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + Arrow keys for 10 pixels). Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo.
 
 ---
@@ -141,16 +141,16 @@ Refine cell lumen annotations using **5 - Edit cells** in the Manual Editing gro
 
 | Mode | Best Used For | Tooling & Mechanics | Dedicated Shortcuts |
 | :--- | :--- | :--- | :--- |
-| **Raster Mode** | Rapid mask cleaning, separating merged cells, filling voids | Pixel brush, eraser, and paint bucket operating directly on the integer label raster. | <kbd>Ctrl</kbd> + Wheel (Brush size: 1–100 px)<br><kbd>Ctrl</kbd> + Double-Click (Switch brush/eraser)<br><kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo stroke) |
+| **Raster Mode** | Rapid mask cleaning, separating merged cells, filling voids | Pixel brush, eraser, and paint bucket operating directly on the integer label raster. | <kbd>Ctrl</kbd> + Wheel (Brush size: 1–100 px)<br><kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo stroke) |
 | **Vector Mode** | High-precision boundary adjustments, polygon vertex editing, batch lasso deletion | Interactive polygon contours with vertex dragging, shape addition, and Lasso Delete. | <kbd>Delete</kbd> / <kbd>Backspace</kbd> (Delete lasso selection)<br><kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo up to 50 operations) |
 
 #### Core Editing Techniques
 1. **Separating Merged Lumens**:
-    - In Raster mode, hold <kbd>Ctrl</kbd> and double-click to switch to the eraser, hold <kbd>Ctrl</kbd> + mouse wheel to size the brush to 3–8 px, and draw a dividing cut through the shared wall.
+    - In Raster mode, pick the eraser, hold <kbd>Ctrl</kbd> + mouse wheel to size the brush to 3–8 px, and draw a dividing cut through the shared wall.
 2. **Batch-Removing False Detections & Clearing Resin Ducts**:
     - In Vector mode, check **Lasso Select** and encircle unwanted objects (multiple lasso loops union automatically). Press <kbd>Delete</kbd> or <kbd>Backspace</kbd> to delete all enclosed cells simultaneously.
 3. **Restoring Overlooked Tracheids**:
-    - In Raster mode, hold <kbd>Ctrl</kbd> and double-click to switch to the paint brush and fill faint or damaged cell lumens.
+    - In Raster mode, pick the paint brush and fill faint or damaged cell lumens.
 4. **Undo History**:
     - Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> at any time to revert changes (supporting up to 50 undo steps).
 

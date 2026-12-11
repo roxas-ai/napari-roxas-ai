@@ -1,4 +1,3 @@
-import warnings
 from collections import deque
 from typing import TYPE_CHECKING, Optional, ContextManager
 from contextlib import contextmanager
@@ -7,35 +6,31 @@ import cv2
 import napari.layers
 import numpy as np
 import pandas as pd
-from magicgui.widgets import (
-    CheckBox,
-    Container,
-    Label,
-    PushButton,
-    SpinBox,
-)
-from napari.layers.base._base_constants import ActionType
+from magicgui.widgets import Container, PushButton, SpinBox
+from napari.layers.base import ActionType
 from napari.utils.notifications import show_info, show_warning
-from qtpy.QtCore import QObject, QThread, QTimer, Signal
-from qtpy.QtWidgets import QMessageBox, QSizePolicy
+from qtpy.QtCore import QTimer
+from qtpy.QtWidgets import QMessageBox
 
-from napari_roxas_ai._assets_files import (
-    DEFAULT_RINGS_MODEL,
-    DOWNLOAD_MENU_HINT,
-    RINGS_MODELS,
-    AssetComboBox,
-    ensure_file,
-)
 from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._saving import start_saving
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._utils import make_rings_colormap
-from napari_roxas_ai._utils._torch_device import select_torch_device
 from napari_roxas_ai._writer._writer import save_layers_annotated_image
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 from napari_roxas_ai._utils._callback_manager import (
     register_layer_callback,
     unregister_layer_callback,
+)
+
+from ._tools import (
+    DELETE,
+    UNDO,
+    VECTOR,
+    VERTEX_LASSO,
+    EditToolsPanel,
+    VertexLassoTool,
+    shapes_page,
 )
 
 if TYPE_CHECKING:
@@ -46,23 +41,27 @@ settings = SettingsManager()
 # Maximum number of edits kept in the undo history (older edits are dropped)
 UNDO_HISTORY_LIMIT = 50
 
-RERUN_BUTTON_TEXT = "Rerun Ring Segmentation"
-MODEL_FILE_SUFFIXES = (".pt", ".pth")
 CROSSDATING_WIDGET_NAME = "7 - Visual crossdating"
 
-
-def _get_separator_style() -> str:
-    """Return separator style using napari's theme foreground color."""
-    try:
-        from napari.settings import get_settings
-        from napari.utils.theme import get_theme
-
-        theme = get_theme(get_settings().appearance.theme)
-        color = theme.foreground.as_hex()
-    except Exception:
-        color = "#414851"
-
-    return f"background-color: {color}; margin-top: 10px; margin-bottom: 6px;"
+# The ring editor's toolbar: paths only, and the vertex lasso
+RINGS_LAYOUT = [
+    [
+        "pan_zoom",
+        None,
+        "select",
+        "direct",
+        VERTEX_LASSO,
+        None,
+        "vertex_insert",
+        "vertex_remove",
+        None,
+        "add_path",
+        "add_polyline",
+        None,
+        DELETE,
+        UNDO,
+    ]
+]
 
 
 def rearrange_coordinates(coords: list) -> list:
@@ -397,120 +396,6 @@ def interpolate_row_at_col(coords_rc: list, col_query: float) -> float:
     return float(r0 + t * (r1 - r0))
 
 
-class RerunWorker(QObject):
-    """Runs the rings model from a given start boundary in a separate thread."""
-
-    finished = Signal()
-    result_ready = Signal(dict)  # Dictionary with results
-
-    def __init__(
-        self,
-        input_array: np.ndarray,
-        start_boundary: np.ndarray,
-        rings_model_weights_file: str,
-        settings: SettingsManager = None,
-    ):
-        super().__init__()
-        self.input_array = input_array
-        self.start_boundary = start_boundary
-        self.rings_model_weights_file = (
-            RINGS_MODELS.directory / rings_model_weights_file
-        )
-        self.settings = settings
-
-    def run(self):
-        # Heavy ML imports are deferred to run time: importing torch at module
-        # level would drag the whole ML stack into every widget that imports
-        # this module (e.g. update_rings_geometries is used by the segmentation
-        # widgets), slowing widget opening. Import only when actually running.
-        import inspect
-
-        import torch
-        from torch.package import PackageImporter
-
-        # Prevent OpenMP crash when running inside a QThread with PyQt6 on macOS
-        torch.set_num_threads(1)
-
-        # The packaged model calls hydra without version_base, which emits a
-        # harmless UserWarning that napari would show as a notification
-        warnings.filterwarnings(
-            "ignore",
-            message=r"\s*The version_base parameter is not specified",
-            category=UserWarning,
-        )
-
-        # Set up rings model
-        rings_model = PackageImporter(
-            self.rings_model_weights_file
-        ).load_pickle("LinearRingModel", "model.pkl")
-        rings_model.available_device = select_torch_device(
-            self.settings.get("processing.try_to_use_gpu")
-        )
-        rings_model.to(device=rings_model.available_device)
-        print(f"Rings model running on: {rings_model.available_device}")
-        # Synchronize internal device attribute for packaged models
-        try:
-            rings_model.device = rings_model.available_device
-        except Exception:
-            try:
-                setattr(rings_model, "device", rings_model.available_device)
-            except Exception:
-                if hasattr(rings_model, "__dict__"):
-                    rings_model.__dict__["device"] = rings_model.available_device
-        # Use local device variable for autocast checks
-        device_obj = torch.device(rings_model.available_device)
-        rings_model.use_autocast = bool(
-            torch.amp.autocast_mode.is_autocast_available(device_obj.type)
-            and self.settings.get("processing.try_to_use_gpu")
-            and rings_model.available_device != "cpu"
-        )
-
-        # Perform inference, starting from the given boundary if the model supports it
-        used_start_boundary = (
-            "start_boundary" in inspect.signature(rings_model.infer).parameters
-        )
-        if used_start_boundary:
-            _, rings_boundaries = rings_model.infer(
-                self.input_array, start_boundary=self.start_boundary
-            )
-        else:
-            _, rings_boundaries = rings_model.infer(self.input_array)
-
-        # approximate the boundary to reduce number of vertices
-        boundary_approx = []
-        for _i, boundary in enumerate(rings_boundaries):
-            # Convert to numpy or list, whichever is more appropriate
-            if isinstance(boundary, torch.Tensor):
-                coords = boundary.cpu().numpy().tolist()
-            else:
-                coords = boundary
-
-            # simplify the new boundaries using cv2.approxPolyDP
-            if not isinstance(coords, (list, tuple)) or len(coords) < 2:
-                continue
-
-            approx = cv2.approxPolyDP(
-                np.array(coords, dtype=np.float32),
-                epsilon=self.settings.get("vectorization.rings_tolerance"),
-                closed=False,
-            )
-
-            approx = np.squeeze(approx)
-            if approx.ndim != 2 or approx.shape[0] < 2:
-                continue
-
-            boundary_approx.append(approx)
-
-        # Emit results
-        self.result_ready.emit(
-            {
-                "boundaries": boundary_approx,
-                "used_start_boundary": used_start_boundary,
-            }
-        )
-        self.finished.emit()
-
-
 class RingsLayerEditorWidget(Container):
     @property
     def _input_layer(self) -> Optional["napari.layers.Labels"]:
@@ -593,27 +478,7 @@ class RingsLayerEditorWidget(Container):
 
         self._cancel_rings_geometries_button.visible = editing
         self._apply_rings_geometries_button.visible = editing
-        self._undo_button.visible = editing
         self._update_undo_button_state()
-        
-        # Explicitly toggle visibility of lasso and rerun model rows
-        self._lasso_container.visible = editing
-        self._rerun_separator.visible = editing
-        self._rerun_year_row.visible = editing
-        self._rerun_model_row.visible = editing
-        self._rerun_model_button.visible = editing
-        
-        # Ensure lasso selection elements are properly handled
-        if editing:
-            # Force inner widgets to be visible as well to overcome potential propagation issues
-            self._lasso_selection_checkbox.visible = True
-            # Show the deletion button only if the checkbox is checked
-            self._delete_lasso_vertices_button.visible = self._lasso_selection_checkbox.value
-        else:
-            # Reset checkbox and hide inner widgets when exiting edit mode
-            self._lasso_selection_checkbox.value = False
-            self._lasso_selection_checkbox.visible = False
-            self._delete_lasso_vertices_button.visible = False
 
         self._update_edit_button_state()
 
@@ -630,13 +495,6 @@ class RingsLayerEditorWidget(Container):
             self._edit_rings_geometries_button.enabled = True
             self._edit_rings_geometries_button.tooltip = None
 
-    def _update_rerun_separator_style(self, *args) -> None:
-        """Update separator styling to match the active napari theme."""
-        if hasattr(self, "_rerun_separator") and hasattr(
-            self._rerun_separator, "native"
-        ):
-            self._rerun_separator.native.setStyleSheet(_get_separator_style())
-
     def _abort_editing_mode(self, message: str) -> None:
         """Leave editing mode cleanly when an edit session cannot be started/finished.
 
@@ -644,6 +502,7 @@ class RingsLayerEditorWidget(Container):
         shown) while the .cells/.rings layers remain hidden, leaving the user stuck.
         """
         show_info(message)
+        self._edit_tools.end_editing()
         self._set_ui_editing_mode(False)
         self._restore_original_visibility()
 
@@ -662,27 +521,8 @@ class RingsLayerEditorWidget(Container):
         self._years_update_timer.setSingleShot(True)
         self._years_update_timer.timeout.connect(self._update_rings_years_layer)
 
-        # Debounce timer for affine changes to record undo step on transform completion
-        self._affine_undo_timer = QTimer()
-        self._affine_undo_timer.setSingleShot(True)
-        self._affine_undo_timer.setInterval(250)
-        self._affine_undo_timer.timeout.connect(self._record_undo_step)
-
-        # --- SELECTION & VISIBILITY STATE ---
-        # Stores indices of vertices selected via lasso: shape_index -> set of vertex_indices
-        self._selected_vertices = {}
-        # Stores coordinates of all vertices deleted during the current edit session
-        self._all_deleted_points = []
         # Stores visibility of .cells and .rings layers before editing to restore them later
         self._layer_visibility_states = {}
-
-        # --- RERUN SPINNER ---
-        self._spinner_frames = ["|", "/", "-", "\\"]
-        self._spinner_index = 0
-
-        self._spinner_timer = QTimer()
-        self._spinner_timer.setInterval(150)  # update speed in ms
-        self._spinner_timer.timeout.connect(self._update_spinner)
 
         # --- UNDO STATE ---
         # Snapshots of the "Rings Modification" layer taken before each completed edit
@@ -736,12 +576,6 @@ class RingsLayerEditorWidget(Container):
             self._apply_rings_geometries
         )
 
-        # Create a button to undo the last change of the edit session
-        self._undo_button = PushButton(
-            text="Undo Last Change", visible=False
-        )
-        self._undo_button.changed.connect(self._undo_last_change)
-
         # Create a button to save all layers (shows the save's progress)
         self._save_all_layers_button = JobButton(
             text="Save All Layers", start=self._save_all_layers
@@ -755,105 +589,40 @@ class RingsLayerEditorWidget(Container):
             self._open_visual_crossdating
         )
 
-        # --- RERUN MODEL UI ---
-        # Horizontal separator line on top of the rerunning block
-        self._rerun_separator = Label(value="", visible=False)
-        self._rerun_separator.native.setFixedHeight(1)
-        self._rerun_separator.native.setSizePolicy(
-            QSizePolicy.Expanding, QSizePolicy.Fixed
-        )
-        self._update_rerun_separator_style()
-
-        # Line 1: Rerun From Year: --- spinbox
-        # The minimum value is set to -1,001,000 to provide a 1,000-year internal buffer
-        # relative to the user limit (-100,000), supporting long series and padding.
-        self._rerun_model_year_spinbox = SpinBox(
-            value=9999,
-            label="Rerun From Year:",
-            min=-1001000,
-            max=9999,
-            step=1,
-        )
-
-        # Line 2: Model: --- combo
-        # Only lists model files (the folder may also contain e.g. a manifest)
-        self._rings_model_weights_file = AssetComboBox(
-            RINGS_MODELS,
-            default=DEFAULT_RINGS_MODEL,
-            suffixes=MODEL_FILE_SUFFIXES,
-            label="Model:",
-        )
-
-        # Horizontal rows for the rerun model parameters
-        self._rerun_year_row = Container(
-            widgets=[self._rerun_model_year_spinbox],
-            layout="horizontal",
-            labels=True,
-            visible=False,
-        )
-        if hasattr(self._rerun_year_row.native, "layout"):
-            layout = self._rerun_year_row.native.layout()
-            if layout is not None:
-                layout.setContentsMargins(0, 0, 0, 0)
-
-        self._rerun_model_row = Container(
-            widgets=[self._rings_model_weights_file],
-            layout="horizontal",
-            labels=True,
-            visible=False,
-        )
-        if hasattr(self._rerun_model_row.native, "layout"):
-            layout = self._rerun_model_row.native.layout()
-            if layout is not None:
-                layout.setContentsMargins(0, 0, 0, 0)
-
-        # Alias for backwards compatibility
-        self._rerun_params_row = self._rerun_year_row
-
-        # Line 3: Run
-        self._rerun_model_button = PushButton(
-            text=RERUN_BUTTON_TEXT,
-            visible=False,
-        )
-        self._rerun_model_button.changed.connect(self._rerun_model_from_year)
-
-        # --- LASSO SELECTION UI ---
-        self._lasso_selection_checkbox = CheckBox(
-            label="Lasso Select",
-            value=False,
-            visible=False,
-        )
-        self._lasso_selection_checkbox.changed.connect(
-            lambda val: self._toggle_lasso_selection_mode(val)
-        )
-
-        self._delete_lasso_vertices_button = PushButton(
-            text="Delete Selected Ring Vertices",
-            visible=False,
-        )
-        self._delete_lasso_vertices_button.changed.connect(
-            self._execute_lasso_deletion
-        )
-
-        # Horizontal row for lasso selection controls
-        self._lasso_container = Container(
+        # Apply and Cancel side by side (confirming button first)
+        self._session_buttons = Container(
             widgets=[
-                self._lasso_selection_checkbox,
-                self._delete_lasso_vertices_button,
+                self._apply_rings_geometries_button,
+                self._cancel_rings_geometries_button,
             ],
             layout="horizontal",
             labels=False,
+        )
+        self._session_buttons.margins = (0, 0, 0, 0)
+
+        # The tools of the edit session: napari's path tools and the vertex
+        # lasso (its edits are undone as one step each, the rings it changes
+        # reordered); its Undo button runs the undo of the edit session
+        self._vertex_lasso = VertexLassoTool(
+            viewer,
+            undoable=self._vertex_edit,
+            normalize=lambda vertices: np.asarray(
+                rearrange_coordinates(np.asarray(vertices).tolist()), float
+            ),
+        )
+        self._edit_tools = EditToolsPanel(
+            viewer,
+            {
+                VECTOR: shapes_page(
+                    RINGS_LAYOUT,
+                    [self._vertex_lasso],
+                    actions={DELETE: self._vertex_lasso.delete},
+                    action_states=self._vertex_lasso.action_states,
+                )
+            },
             visible=False,
         )
-        # Ensure the container is explicitly hidden at start
-        self._lasso_container.visible = False
-        
-        # Force alignment to the left margin and consistent spacing
-        if hasattr(self._lasso_container.native, "layout"):
-            layout = self._lasso_container.native.layout()
-            if layout is not None:
-                layout.setContentsMargins(0, 0, 0, 0)
-                layout.setSpacing(10)
+        self._edit_tools.set_undo(self._undo_last_change)
 
         self._last_year_row = Container(
             widgets=[
@@ -869,23 +638,15 @@ class RingsLayerEditorWidget(Container):
                 self._last_year_row,
                 self._save_all_layers_button,
                 self._visual_crossdating_button,
-                self._cancel_rings_geometries_button,
-                self._apply_rings_geometries_button,
-                self._undo_button,
-                self._lasso_container,
-                self._rerun_separator,
-                self._rerun_year_row,
-                self._rerun_model_row,
-                self._rerun_model_button,
+                # Session buttons above the tools: they stay in place when
+                # the tools panel changes size (tool options)
+                self._session_buttons,
+                self._edit_tools,
             ]
         )
 
         self._viewer.layers.events.inserted.connect(self._on_layer_change)
         self._viewer.layers.events.removed.connect(self._on_layer_change)
-        if hasattr(self._viewer, "events") and hasattr(
-            self._viewer.events, "theme"
-        ):
-            self._viewer.events.theme.connect(self._update_rerun_separator_style)
 
         # --- INITIALIZATION ---
         self._connect_layer_callback()
@@ -939,18 +700,12 @@ class RingsLayerEditorWidget(Container):
 
     def _snapshot_edit_layer(self, layer: "napari.layers.Shapes") -> dict:
         """Capture everything needed to restore the edit layer to its current state."""
-        affine_matrix = None
-        if hasattr(layer, "affine") and layer.affine is not None:
-            affine_matrix = np.array(layer.affine.affine_matrix, copy=True)
-
         return {
             "data": [np.array(d, copy=True) for d in layer.data],
             "shape_type": list(layer.shape_type),
             "edge_color": np.array(layer.edge_color, copy=True),
             "edge_width": list(layer.edge_width),
             "features": layer.features.copy(),
-            "deleted_points": list(self._all_deleted_points),
-            "affine": affine_matrix,
         }
 
     @staticmethod
@@ -962,13 +717,6 @@ class RingsLayerEditorWidget(Container):
             np.array_equal(da, db) for da, db in zip(a["data"], b["data"])
         ):
             return False
-        aff_a = a.get("affine")
-        aff_b = b.get("affine")
-        if (aff_a is None) != (aff_b is None):
-            return False
-        if aff_a is not None and aff_b is not None:
-            if not np.allclose(aff_a, aff_b):
-                return False
         return a["features"].equals(b["features"])
 
     def _reset_undo_history(
@@ -1001,6 +749,14 @@ class RingsLayerEditorWidget(Container):
         finally:
             self._undo_recording_paused = False
             self._record_undo_step()
+
+    @contextmanager
+    def _vertex_edit(self) -> ContextManager[None]:
+        """A write of the vertex mirror into the rings: one undo step, then
+        the year labels follow the rings."""
+        with self._undoable_operation():
+            yield
+        self._years_update_timer.start(100)
 
     def _on_edit_layer_data_change(self, event=None) -> None:
         """Record an undo step once a user edit of the edit layer is completed."""
@@ -1081,16 +837,11 @@ class RingsLayerEditorWidget(Container):
         )
         layer.refresh()
 
-    def _on_edit_layer_affine_change(self, event=None) -> None:
-        """Record an undo step and update year labels when affine transform changes."""
-        if self._undo_recording_paused:
-            return
-        self._years_update_timer.start(100)
-        self._affine_undo_timer.start(250)
-
     def _update_undo_button_state(self) -> None:
         """Enable the undo button only if there is something to undo."""
-        self._undo_button.enabled = self._is_editing and bool(self._undo_stack)
+        self._edit_tools.set_undo_enabled(
+            self._is_editing and bool(self._undo_stack)
+        )
         # Lets the unsaved changes guard know whether the session has edits
         layer = self._get_edit_layer()
         if layer is not None:
@@ -1118,44 +869,23 @@ class RingsLayerEditorWidget(Container):
                 layer.edge_color = snapshot["edge_color"]
                 layer.edge_width = snapshot["edge_width"]
             layer.features = snapshot["features"].copy()
-            if snapshot.get("affine") is not None:
-                from napari.utils.transforms import Affine
-
-                layer.affine = Affine(affine_matrix=snapshot["affine"])
             layer.refresh()
         finally:
             self._undo_recording_paused = False
 
         self._undo_current = snapshot
         self._update_undo_button_state()
-
-        # Restore the markers of vertices deleted before the undone change
-        self._all_deleted_points = list(snapshot["deleted_points"])
-        self._highlight_selected_vertices()
+        # (the vertex mirror follows the restored rings by itself)
         self._years_update_timer.start(100)
 
     def _nudge_selected_rings(self, dy: float, dx: float) -> None:
         """
-        Nudge the entirety of all currently selected ring boundaries by (dy, dx),
-        or nudge the entire layer affine transform when in transform mode.
+        Nudge the entirety of all currently selected ring boundaries by (dy, dx).
         """
         if not self._is_editing:
             return
         layer = self._get_edit_layer()
         if layer is None:
-            return
-
-        if str(getattr(layer, "mode", "")) == "transform":
-            scale = np.array(
-                getattr(layer, "scale", [1.0, 1.0])[-2:], dtype=float
-            )
-            delta_world = np.array([dy * scale[0], dx * scale[1]], dtype=float)
-            if hasattr(layer, "affine") and layer.affine is not None:
-                from napari.utils.transforms import Affine
-
-                new_matrix = np.array(layer.affine.affine_matrix, copy=True)
-                new_matrix[:-1, -1] += delta_world
-                layer.affine = Affine(affine_matrix=new_matrix)
             return
 
         if not layer.selected_data:
@@ -1411,13 +1141,6 @@ class RingsLayerEditorWidget(Container):
         # Prefer YEAR ordering; otherwise fall back to cells_above if present
         if "YEAR" in df.columns:
             df = df.sort_values("YEAR").reset_index(drop=True)
-            # set value here to run model from the first year in the table by default
-            first_year = df["YEAR"].iloc[0]
-            # Ensure the value is within spinbox bounds to avoid ValueError
-            self._rerun_model_year_spinbox.value = max(
-                self._rerun_model_year_spinbox.min,
-                min(self._rerun_model_year_spinbox.max, int(first_year)),
-            )
         elif "cells_above" in df.columns:
             df = df.sort_values("cells_above").reset_index(drop=True)
 
@@ -1486,18 +1209,13 @@ class RingsLayerEditorWidget(Container):
 
         self._viewer.layers.selection.active = shapes_layer
 
-        self._selected_vertices = {}
-        self._all_deleted_points = []
-
         # Track the edit session history for undo (button and Ctrl/Cmd+Z)
         self._reset_undo_history(shapes_layer)
         shapes_layer.events.data.connect(self._on_edit_layer_data_change)
-        shapes_layer.events.affine.connect(self._on_edit_layer_affine_change)
+
+        self._edit_tools.edit(VECTOR, shapes_layer)
         shapes_layer._drag_modes[shapes_layer._modeclass.VERTEX_INSERT] = (
             self._custom_vertex_insert
-        )
-        shapes_layer.bind_key(
-            "Control-Z", lambda _layer: self._undo_last_change(), overwrite=True
         )
 
         # Fine-positioning controls (1 px fine with Ctrl+Arrow, 10 px with Ctrl+Shift+Arrow)
@@ -1589,24 +1307,14 @@ class RingsLayerEditorWidget(Container):
             with self._pause_rendering():
                 # Cleanup temporary modification and selection layers
                 # We hide them first to stop Vispy rendering before they are removed.
+                self._edit_tools.end_editing()
                 if "Rings Modification" in self._viewer.layers:
                     self._viewer.layers["Rings Modification"].visible = False
                     self._viewer.layers.remove("Rings Modification")
-                
-                if "Lasso Selection" in self._viewer.layers:
-                    self._viewer.layers["Lasso Selection"].visible = False
-                    self._viewer.layers.remove("Lasso Selection")
-                if "Selected Vertices" in self._viewer.layers:
-                    self._viewer.layers["Selected Vertices"].visible = False
-                    self._viewer.layers.remove("Selected Vertices")
-                self._selected_vertices = {}
-                self._all_deleted_points = []
                 self._reset_undo_history()
 
             # Reset UI widgets visibility and state (outside pause)
             self._set_ui_editing_mode(False)
-            self._lasso_selection_checkbox.value = False
-            self._delete_lasso_vertices_button.visible = False
 
             # Defer visibility restoration slightly to let scenegraph settle from removals
             QTimer.singleShot(100, self._restore_original_visibility)
@@ -1636,19 +1344,11 @@ class RingsLayerEditorWidget(Container):
 
                 # Prepare the new geometries for rasterization
                 rings_table = self._get_rings_data(layer)
+                self._edit_tools.end_editing()
 
                 # Cleanup temporary edit layers.
                 # Explicit hiding before removal prevents Vispy from drawing partially purged states.
                 self._viewer.layers.remove("Rings Modification")
-                
-                if "Lasso Selection" in self._viewer.layers:
-                    self._viewer.layers["Lasso Selection"].visible = False
-                    self._viewer.layers.remove("Lasso Selection")
-                if "Selected Vertices" in self._viewer.layers:
-                    self._viewer.layers["Selected Vertices"].visible = False
-                    self._viewer.layers.remove("Selected Vertices")
-                self._selected_vertices = {}
-                self._all_deleted_points = []
                 self._reset_undo_history()
 
                 input_layer = self._input_layer
@@ -1710,8 +1410,6 @@ class RingsLayerEditorWidget(Container):
 
             # UI Update (outside pause)
             self._set_ui_editing_mode(False)
-            self._lasso_selection_checkbox.value = False
-            self._delete_lasso_vertices_button.visible = False
 
             # Defer visibility restoration slightly to let scenegraph settle from removals
             QTimer.singleShot(100, self._restore_original_visibility)
@@ -1725,328 +1423,6 @@ class RingsLayerEditorWidget(Container):
         finally:
             self._is_updating = False
 
-    def _toggle_lasso_selection_mode(self, enabled: bool) -> None:
-        """
-        Toggle the lasso selection mode.
-        When enabled, a temporary yellow shapes layer is created to allow users
-        to draw polygons defining areas for vertex deletion.
-        """
-        # Toggle visibility of the deletion button based on checkbox state
-        self._delete_lasso_vertices_button.visible = enabled
-
-        if enabled:
-            # Use the current layer's scale to ensure the lasso matches image coordinates accurately.
-            # Default to [1.0, 1.0] if the layer is not available or scale is not set.
-            scale = [1.0, 1.0]
-            try:
-                # The lasso is tested against the vertices of "Rings Modification",
-                # so its scale must match that layer (which may be derived from the
-                # scan layer when no rings layer existed yet).
-                if "Rings Modification" in self._viewer.layers:
-                    scale = self._viewer.layers["Rings Modification"].scale
-                elif getattr(self, "_current_input_layer", None) is not None:
-                    scale = self._current_input_layer.scale
-                elif self._input_layer is not None:
-                    scale = self._input_layer.scale
-            except Exception:
-                pass
-
-            if "Lasso Selection" not in self._viewer.layers:
-                self._viewer.add_shapes(
-                    name="Lasso Selection",
-                    shape_type="polygon",
-                    edge_color="yellow",
-                    face_color=[1, 1, 0, 0.3],
-                    edge_width=2,
-                    scale=scale,
-                )
-            
-            if "Lasso Selection" in self._viewer.layers:
-                lasso_layer = self._viewer.layers["Lasso Selection"]
-                # Ensure the tool is selected
-                self._viewer.layers.selection.active = lasso_layer
-                lasso_layer.mode = "add_polygon_lasso"
-                
-            self._delete_lasso_vertices_button.visible = True
-            show_info("Lasso Mode: Draw polygons and click 'Delete Selected Ring Vertices' (or press 'Delete')")
-        else:
-            # Revert to standard direct selection mode on the rings modification layer.
-            # We defer the lasso layer removal to ensure the viewer state is stable.
-            if "Lasso Selection" in self._viewer.layers:
-                self._deferred_remove_layer("Lasso Selection")
-            
-            # Explicitly set "Rings Modification" as active layer after lasso mode is disabled
-            if "Rings Modification" in self._viewer.layers:
-                try:
-                    edit_layer = self._viewer.layers["Rings Modification"]
-                    if hasattr(edit_layer, "_mouse_drag_gen"):
-                        edit_layer._mouse_drag_gen.clear()
-                    edit_layer.selected_data = set()
-                    edit_layer._selected_vertex = None
-                    edit_layer._value = (None, None)
-                    edit_layer._is_moving = False
-                    edit_layer._drag_box = None
-                    self._viewer.layers.selection.active = edit_layer
-                    edit_layer.mode = "direct"
-                except (ValueError, KeyError, IndexError):
-                    pass
-            self._delete_lasso_vertices_button.visible = False
-
-        # Bind the Delete and Backspace keys to our custom handler to support lasso-delete via keyboard across platforms (e.g. macOS).
-        # We deselect lasso polygons before execution to prevent napari from deleting the lasso shape itself.
-        @self._viewer.bind_key("Delete", overwrite=True)
-        @self._viewer.bind_key("Backspace", overwrite=True)
-        def _delete_selected(viewer):
-            if not self._is_editing:
-                return
-
-            if self._lasso_selection_checkbox.value:
-                if "Lasso Selection" in self._viewer.layers:
-                    self._viewer.layers["Lasso Selection"].selected_data = set()
-                
-                self._execute_lasso_deletion()
-                return
-
-    def _execute_lasso_deletion(self) -> None:
-        """
-        Main entry point for lasso-based deletion.
-        Identifies vertices within the lasso area and removes them from the ring boundaries.
-        """
-        if not self._is_editing or not self._lasso_selection_checkbox.value:
-            return
-
-        try:
-            self._select_vertices_in_lasso()
-            
-            if self._selected_vertices:
-                # The deletion of all lasso-selected vertices is a single undo step
-                with self._undoable_operation():
-                    self._delete_selected_vertices()
-            else:
-                # Clear the lasso polygons even if no vertices were found to maintain UI flow
-                if "Lasso Selection" in self._viewer.layers:
-                    self._viewer.layers["Lasso Selection"].data = []
-                show_info("No vertices found inside the lasso area")
-        except Exception as e:
-            show_info(f"Error during lasso deletion: {str(e)}")
-        finally:
-            # Reset the lasso selection mode checkbox as requested by the user.
-            # This will also trigger the cleanup via _toggle_lasso_selection_mode.
-            self._lasso_selection_checkbox.value = False
-            # Ensure the horizontal container stays visible since we're still in editing mode.
-            self._lasso_container.visible = True
-            
-            # Re-activate the Rings Modification layer to ensure it stays selected after deletion markers are shown
-            if "Rings Modification" in self._viewer.layers:
-                def _restore_active():
-                    if "Rings Modification" in self._viewer.layers:
-                        try:
-                            self._viewer.layers.selection.active = self._viewer.layers["Rings Modification"]
-                        except Exception:
-                            pass
-                QTimer.singleShot(100, _restore_active)
-
-    def _select_vertices_in_lasso(self) -> None:
-        """
-        Iterates through all drawn lasso polygons and identifies all ring boundary vertices
-        that fall within their boundaries using point-in-polygon tests.
-        When ring boundaries overlap perfectly, vertices are only selected from the topmost
-        ring boundary (highest shape index in the layer).
-        """
-        if "Lasso Selection" not in self._viewer.layers:
-            return
-        
-        lasso_layer = self._viewer.layers["Lasso Selection"]
-        if len(lasso_layer.data) == 0:
-            return
-        
-        if "Rings Modification" not in self._viewer.layers:
-            return
-            
-        edit_layer = self._viewer.layers["Rings Modification"]
-        
-        claimed_coords = []
-        
-        # Iterate in reverse order (top-most shape to bottom-most shape)
-        for i in range(len(edit_layer.data) - 1, -1, -1):
-            shape_data = edit_layer.data[i]
-            shape_claimed_coords = []
-            for j, vertex in enumerate(shape_data):
-                try:
-                    inside_lasso = any(
-                        self._is_point_in_polygon(vertex, lasso_poly)
-                        for lasso_poly in lasso_layer.data
-                    )
-                    if not inside_lasso:
-                        continue
-
-                    # Check if this vertex coordinate overlaps with a vertex claimed by a strictly higher shape
-                    if claimed_coords and any(
-                        np.allclose(vertex, c_pt, atol=1e-3)
-                        for c_pt in claimed_coords
-                    ):
-                        continue
-
-                    self._selected_vertices.setdefault(i, set()).add(j)
-                    shape_claimed_coords.append(vertex)
-                except Exception:
-                    continue
-            claimed_coords.extend(shape_claimed_coords)
-        
-        self._highlight_selected_vertices()
-
-    def _is_point_in_polygon(self, point, polygon) -> bool:
-        """
-        Helper method using OpenCV's pointPolygonTest to determine if a (y, x) coordinate
-        is inside a polygon defined by a set of (y, x) vertices.
-        """
-        poly_pts = np.array(polygon, dtype=np.float32)
-        return cv2.pointPolygonTest(poly_pts, (float(point[0]), float(point[1])), False) >= 0
-
-    def _highlight_selected_vertices(self) -> None:
-        """
-        Creates a temporary red 'Points' layer to provide visual feedback for vertices
-        identified by the lasso tool before they are actually deleted.
-        """
-        if "Rings Modification" not in self._viewer.layers:
-            return
-            
-        points = []
-        # Add points that are currently marked for deletion in the current lasso selection
-        edit_layer = self._viewer.layers["Rings Modification"]
-        for shape_idx, vertex_indices in self._selected_vertices.items():
-            if shape_idx >= len(edit_layer.data):
-                continue
-            shape_data = edit_layer.data[shape_idx]
-            for v_idx in vertex_indices:
-                if v_idx < len(shape_data):
-                    points.append(shape_data[v_idx])
-        
-        # Add points that were deleted in previous lasso operations within the same edit session
-        if self._all_deleted_points:
-            points.extend(self._all_deleted_points)
-        
-        if points:
-            # We defer the addition of feedback points to ensure it doesn't collide
-            # with the ongoing lasso drawing event processing.
-            def _add_selected_points():
-                if not self._is_editing:
-                    return
-                try:
-                    # Update data if layer exists, otherwise create it
-                    if "Selected Vertices" in self._viewer.layers:
-                        points_layer = self._viewer.layers["Selected Vertices"]
-                        points_layer.data = points
-                        points_layer.refresh()
-                    elif points:
-                        points_layer = self._viewer.add_points(
-                            points,
-                            name="Selected Vertices",
-                            size=30,
-                            face_color="yellow",
-                            border_color="black",
-                            scale=edit_layer.scale,
-                        )
-                        # Ensure feedback points are on top of other layers
-                        try:
-                            p_idx = self._viewer.layers.index(points_layer)
-                            self._viewer.layers.move(p_idx, -1)
-                        except (ValueError, KeyError, IndexError):
-                            pass
-
-                    # Maintain active selection on the appropriate tool layer.
-                    # This prevents the feedback layer from stealing focus.
-                    if self._lasso_selection_checkbox.value:
-                        if "Lasso Selection" in self._viewer.layers:
-                            self._viewer.layers.selection.active = self._viewer.layers["Lasso Selection"]
-                    else:
-                        self._viewer.layers.selection.active = edit_layer
-                except Exception:
-                    pass
-
-            QTimer.singleShot(50, _add_selected_points)
-        else:
-            # If no points are left to highlight, remove the layer if it exists
-            if "Selected Vertices" in self._viewer.layers:
-                self._deferred_remove_layer("Selected Vertices")
-
-    def _delete_selected_vertices(self) -> None:
-        """
-        Performs the actual removal of vertices from the 'Rings Modification' Shapes layer.
-        Reconstructs the boundary paths and their associated metadata (YEAR, enabled).
-        Shapes that drop below the 2-vertex minimum are automatically removed.
-        """
-        if not self._selected_vertices:
-            return
-
-        if "Rings Modification" not in self._viewer.layers:
-            return
-            
-        edit_layer = self._viewer.layers["Rings Modification"]
-        new_data = []
-        new_features_dict = {k: [] for k in edit_layer.features.keys()}
-        
-        changed = False
-        for i, shape_data in enumerate(edit_layer.data):
-            indices_to_delete = self._selected_vertices.get(i, set())
-            
-            if indices_to_delete:
-                changed = True
-                shape_list = shape_data.tolist() if hasattr(shape_data, "tolist") else list(shape_data)
-                
-                # Capture coordinates of vertices being deleted to maintain visual feedback
-                for v_idx in indices_to_delete:
-                    if v_idx < len(shape_list):
-                        self._all_deleted_points.append(shape_list[v_idx])
-
-                updated_shape = [p for j, p in enumerate(shape_list) if j not in indices_to_delete]
-                
-                # Keep only paths with at least 2 vertices and ensure left-to-right orientation
-                if len(updated_shape) >= 2:
-                    updated_shape = rearrange_coordinates(updated_shape)
-                    new_data.append(np.array(updated_shape))
-                    for k in new_features_dict:
-                        new_features_dict[k].append(edit_layer.features[k][i])
-            else:
-                new_data.append(shape_data)
-                for k in new_features_dict:
-                    new_features_dict[k].append(edit_layer.features[k][i])
-
-        if changed:
-            try:
-                # Sanitize shapes interaction state before modifying data
-                if hasattr(edit_layer, "_mouse_drag_gen"):
-                    edit_layer._mouse_drag_gen.clear()
-                edit_layer.selected_data = set()
-                edit_layer._selected_vertex = None
-                edit_layer._value = (None, None)
-                edit_layer._is_moving = False
-                edit_layer._drag_box = None
-
-                # Update layer data and features atomically to maintain synchronization
-                edit_layer.data = new_data
-                edit_layer.features = pd.DataFrame(new_features_dict)
-                edit_layer.refresh()
-                show_info("Selected vertices deleted")
-            except Exception as e:
-                show_info(f"Failed to update layers after deletion: {str(e)}")
-        
-        # Cleanup selection feedback
-        self._selected_vertices = {}
-        
-        # Refresh highlighting to show accumulated deleted points
-        self._highlight_selected_vertices()
-        
-        # Defer updating years layer to ensure stability after data removal
-        self._years_update_timer.start(200)
-        
-        # Clear the lasso polygons after deletion is complete
-        if "Lasso Selection" in self._viewer.layers:
-            try:
-                self._viewer.layers["Lasso Selection"].data = []
-            except Exception:
-                pass
-
     def _update_year_spinbox(self) -> None:
         """Update the year spinbox value based on the selected layer."""
         if self._input_layer:
@@ -2057,14 +1433,6 @@ class RingsLayerEditorWidget(Container):
                 self._last_year_spinbox.value = max(
                     self._last_year_spinbox.min,
                     min(self._last_year_spinbox.max, int(year)),
-                )
-            # Update the rerun model year spinbox with the first year in the table
-            if hasattr(layer, "features") and "YEAR" in layer.features.columns:
-                first_year = layer.features["YEAR"].min()
-                # Clip value to spinbox range to prevent ValueError
-                self._rerun_model_year_spinbox.value = max(
-                    self._rerun_model_year_spinbox.min,
-                    min(self._rerun_model_year_spinbox.max, int(first_year)),
                 )
 
     def _update_rings_years_layer(self) -> None:
@@ -2079,14 +1447,6 @@ class RingsLayerEditorWidget(Container):
         if self._is_updating:
             return
             
-        # Do not update year labels while the user is drawing a lasso selection polygon
-        # to avoid scenegraph race conditions during high-frequency mouse events.
-        try:
-            if hasattr(self, "_lasso_selection_checkbox") and self._lasso_selection_checkbox.value:
-                return
-        except (RuntimeError, Exception):
-            return
-
         try:
             self._is_updating = True
             # Wrap in a rendering pause context to ensure the Vispy scenegraph 
@@ -2191,7 +1551,10 @@ class RingsLayerEditorWidget(Container):
                 years_layer.refresh()
                 return
 
-        # Fallback: remove and recreate the layer if in-place update is not possible
+        # Fallback: remove and recreate the layer if in-place update is not possible.
+        # The new layer would become the active one: the layer worked on (e.g.
+        # the rings or their vertex mirror) is made active again.
+        active = self._viewer.layers.selection.active
         if "Rings Years" in self._viewer.layers:
             self._viewer.layers.remove("Rings Years")
 
@@ -2232,7 +1595,7 @@ class RingsLayerEditorWidget(Container):
                     years_index = layers.index(years_layer)
                     target_idx = len(layers) - 1
 
-                    editing_layers = ["Rings Modification", "Selected Vertices", "Lasso Selection"]
+                    editing_layers = ["Rings Modification"]
                     for layer_name in editing_layers:
                         if layer_name in layers:
                             # If an editing layer exists, position years just below it
@@ -2245,249 +1608,9 @@ class RingsLayerEditorWidget(Container):
                     pass
 
                 years_layer.refresh()
+                if active is not None and active in layers:
+                    layers.selection.active = active
             except Exception:
                 pass
 
         QTimer.singleShot(50, _add_years_layer)
-
-    def _rerun_model_from_year(self) -> None:
-        """
-        Reruns the ring detection model starting from a specific boundary identified by its year.
-        This allows for local adjustments and refinements without reprocessing the entire image.
-        Uses the 'Rings Modification' Shapes layer as the geometry source.
-        """
-        selected_year = self._rerun_model_year_spinbox.value
-
-        if not self._rings_model_weights_file.value:
-            show_info(f"No rings model available. {DOWNLOAD_MENU_HINT}.")
-            return
-        if not ensure_file(
-            RINGS_MODELS.directory / self._rings_model_weights_file.value
-        ):
-            return
-
-        if not self._input_layer:
-            show_info("No layer selected")
-            return
-
-        # Read from the Shapes editing layer, not the original Labels layer
-        if "Rings Modification" not in self._viewer.layers:
-            show_info(
-                "No editing session active — click 'Edit Ring Boundaries' first"
-            )
-            return
-
-        edit_layer = self._viewer.layers["Rings Modification"]
-
-        # Build rings_table from the current Shapes layer data using consolidated helper
-        rings_table = self._get_rings_data(edit_layer)
-        rings_table = rings_table.rename_axis("id")
-        rings_table = rings_table.dropna(axis=1, how="all")
-
-        if (
-            "YEAR" not in rings_table.columns
-            or "RBXY" not in rings_table.columns
-        ):
-            show_info("No valid ring data found")
-            return
-
-        # Sort by YEAR to ensure correct ordering
-        rings_table = rings_table.sort_values("YEAR").reset_index(drop=True)
-
-        # Find the boundary index for the selected year
-        matching = rings_table[rings_table["YEAR"] == selected_year]
-        if matching.empty:
-            show_info(
-                f"Year {selected_year-1} not found in the rings table or has no valid end boundary"
-            )
-            return
-
-        boundary_idx = matching.index[0]
-
-        start_boundary = np.array(rings_table.loc[boundary_idx, "RBXY"])
-
-        # start_boundary is an array of shape (N, 2) with [row, col] coordinates
-        cols = start_boundary[:, 1]
-        rows = start_boundary[:, 0]
-
-        # Sort by column to ensure monotonic x for np.interp
-        sort_idx = np.argsort(cols)
-        cols_sorted = cols[sort_idx]
-        rows_sorted = rows[sort_idx]
-
-        # Interpolate at every pixel column from 0 to width-1
-        w = self._input_layer.data.shape[1]
-        downsample_factor = 4.0
-        all_cols = np.arange(0, w, downsample_factor, dtype=float)
-
-        interpolated_rows = np.ceil(
-            np.interp(all_cols, cols_sorted, rows_sorted) / downsample_factor
-        )
-
-        # Result: shape (width, 2) with [row, col] at every pixel
-        start_boundary = np.column_stack(
-            [interpolated_rows, all_cols // downsample_factor]
-        )
-
-        # The image lookup needs the viewer and therefore stays in the main thread
-        scan_extension = self.settings.get(
-            "file_extensions.scan_file_extension"
-        )[0]
-        rings_extension = self.settings.get(
-            "file_extensions.rings_file_extension"
-        )[0]
-
-        image_layer_name = self._input_layer.name.replace(
-            rings_extension, scan_extension
-        )
-        image = (
-            self._viewer.layers[image_layer_name].data
-            if image_layer_name in self._viewer.layers
-            else None
-        )
-        if image is None:
-            show_info(
-                f"Corresponding image layer '{image_layer_name}' not found for rings layer '{self._input_layer.name}'"
-            )
-            return
-
-        self._rerun_selected_year = selected_year
-
-        # Prepare worker to run the model in a separate thread
-        self.worker_thread = QThread()
-        self.worker = RerunWorker(
-            image,
-            start_boundary,
-            self._rings_model_weights_file.value,
-            self.settings,
-        )
-        self.worker.moveToThread(self.worker_thread)
-
-        # Connect signals
-        self.worker_thread.started.connect(self.worker.run)
-        self.worker.result_ready.connect(self._apply_rerun_results)
-        self.worker.finished.connect(self.worker_thread.quit)
-        self.worker.finished.connect(self.worker.deleteLater)
-        self.worker_thread.finished.connect(self.worker_thread.deleteLater)
-
-        # Disable the rerun button while processing; Apply/Cancel too, since
-        # the results are written into the current edit session
-        self._set_rerun_running(True)
-
-        # Restore the buttons when finished
-        self.worker_thread.finished.connect(
-            lambda: self._set_rerun_running(False)
-        )
-
-        show_info(
-            f"Rerunning model from year {selected_year} "
-            f"(boundary with {len(start_boundary)} vertices)..."
-        )
-        # Run the model in a separate thread
-        self.worker_thread.start()
-
-    def _update_spinner(self):
-        frame = self._spinner_frames[self._spinner_index]
-        self._spinner_index = (self._spinner_index + 1) % len(self._spinner_frames)
-        self._rerun_model_button.text = f"Rerunning Ring Segmentation {frame}"
-
-    def _set_rerun_running(self, running: bool) -> None:
-        """Lock the edit session controls and show a spinner while the rerun worker is running."""
-        self._rerun_model_button.enabled = not running
-        self._apply_rings_geometries_button.enabled = not running
-        self._cancel_rings_geometries_button.enabled = not running
-
-        if running:
-            self._spinner_index = 0
-            self._update_spinner()
-            self._spinner_timer.start()
-        else:
-            self._spinner_timer.stop()
-            self._rerun_model_button.text = RERUN_BUTTON_TEXT
-
-    def _apply_rerun_results(self, results: dict) -> None:
-        """Replace the boundaries after the selected year with the model output."""
-        if not results.get("used_start_boundary", True):
-            show_info(
-                "Model does not support starting boundary selection; running model on the whole image"
-            )
-
-        if "Rings Modification" not in self._viewer.layers or not self._input_layer:
-            show_info("Editing session closed; results from model rerun discarded")
-            return
-
-        selected_year = self._rerun_selected_year
-        boundary_approx = results["boundaries"]
-
-        # Replacing the boundaries with the model output is a single undo step
-        with self._undoable_operation():
-            layer = self._viewer.layers["Rings Modification"]
-            years = layer.features["YEAR"].astype(int)
-
-            # Find indices of shapes with YEAR > selected_year
-            indices_to_remove = set(years[years > selected_year].index.tolist())
-
-            # Select and remove them
-            layer.selected_data = indices_to_remove
-            layer.remove_selected()
-
-            # Set all boundaries to the standard edge color
-            layer.edge_color = [
-                settings.get("vectorization.rings_edge_color")
-            ] * len(layer.data)
-
-            # Add the new boundaries as new shapes
-            layer.add(
-                boundary_approx,
-                shape_type="path",
-                edge_color=settings.get(
-                    "vectorization.rerun_interactive_edge_color"
-                ),
-                edge_width=settings.get("vectorization.rings_edge_width"),
-            )
-
-            # Reassign YEAR values for all shapes based on spatial ordering
-            # Keep the same approach as update_rings_geometries: sort by cells_above
-            # area, then assign years as (last_year - n + 1) .. last_year
-            last_year = self._input_layer.metadata["rings_outmost_complete_year"]
-            all_coords = [
-                coords.tolist() if hasattr(coords, "tolist") else coords
-                for coords in layer.data
-            ]
-            n_shapes = len(all_coords)
-
-            # Compute cells_above for spatial ordering
-            image_shape = self._input_layer.data.shape
-            areas = [calculate_polygon_area(c, image_shape[1]) for c in all_coords]
-            order = np.argsort(areas)
-
-            # Assign years: range is (last_year - n_shapes + 1) .. last_year
-            # rank 0 = smallest area = topmost boundary = oldest year
-            assigned_years = np.zeros(n_shapes, dtype=int)
-            for rank, idx in enumerate(order):
-                assigned_years[idx] = (last_year - n_shapes) + rank + 1
-
-            # Preserve enabled flags for kept shapes, mark new ones as enabled
-            n_kept = n_shapes - len(boundary_approx)
-            existing_features = layer.features.copy()
-            enabled = []
-            for i in range(n_shapes):
-                if i < n_kept and "enabled" in existing_features.columns:
-                    enabled.append(existing_features["enabled"].iloc[i])
-                else:
-                    enabled.append(True)
-
-            layer.features = pd.DataFrame(
-                {
-                    "YEAR": assigned_years.tolist(),
-                    "enabled": enabled,
-                }
-            )
-
-        # --- Redraw the "Rings Years" label layer ---
-        self._years_update_timer.start(100)
-
-        show_info(
-            f"Ring segmentation rerun completed successfully: "
-            f"{len(boundary_approx)} new boundaries added"
-        )

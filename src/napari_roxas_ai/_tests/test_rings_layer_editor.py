@@ -1,40 +1,21 @@
-import dataclasses
-
 import numpy as np
 import pandas as pd
 import pytest
 from napari.layers import Shapes
 
-from napari_roxas_ai._assets_files import RINGS_MODELS
 from napari_roxas_ai._edition import _rings_layer_editor
 from napari_roxas_ai._edition._rings_layer_editor import (
     UNDO_HISTORY_LIMIT,
     RingsLayerEditorWidget,
     rearrange_coordinates,
 )
-
-
-@pytest.fixture
-def models_path(tmp_path, monkeypatch):
-    """Provide a local rings models folder and prevent any asset download."""
-    path = tmp_path / "_rings"
-    path.mkdir()
-    for name in ("TEST_FAKE_OTHER.pt", "TEST_FAKE_DEFAULT_v2.0.pt"):
-        (path / name).write_bytes(b"weights")
-    (path / "manifest.json").write_text("{}")
-    monkeypatch.setattr(
-        _rings_layer_editor,
-        "RINGS_MODELS",
-        dataclasses.replace(
-            RINGS_MODELS,
-            directory=path,
-            required=("TEST_FAKE_OTHER.pt", "TEST_FAKE_DEFAULT.pt"),
-        ),
-    )
-    monkeypatch.setattr(
-        _rings_layer_editor, "DEFAULT_RINGS_MODEL", "TEST_FAKE_DEFAULT.pt"
-    )
-    return path
+from napari_roxas_ai._edition._tools import (
+    DELETE,
+    UNDO,
+    VECTOR,
+    VERTEX_LASSO,
+    SHAPES_TOOLS,
+)
 
 
 def _add_rings_layer(viewer):
@@ -59,25 +40,58 @@ def _add_rings_layer(viewer):
     )
 
 
-def test_model_choices_filtered_and_default_selected(
-    make_napari_viewer, models_path
-):
-    viewer = make_napari_viewer()
-    widget = RingsLayerEditorWidget(viewer)
-
-    # The manifest must not be offered as a model
-    assert set(widget._rings_model_weights_file.choices) == {
-        "TEST_FAKE_OTHER.pt",
-        "TEST_FAKE_DEFAULT_v2.0.pt",
-    }
-    # A version of the default, not the first one listed
-    assert (
-        widget._rings_model_weights_file.value
-        == "TEST_FAKE_DEFAULT_v2.0.pt"
-    )
+def _toolbar(widget):
+    return widget._edit_tools.tools(VECTOR).toolbar
 
 
-def test_ui_visibility_idle_and_editing(make_napari_viewer, models_path):
+def _undo_enabled(widget):
+    """Whether the toolbar's Undo button is enabled."""
+    return _toolbar(widget)._buttons[UNDO].isEnabled()
+
+
+class FakeMouseEvent:
+    def __init__(self, position, modifiers=()):
+        self.type = "mouse_press"
+        self.button = 1
+        self.position = position
+        self.modifiers = list(modifiers)
+
+
+def _mouse_drag(layer, positions, modifiers=()):
+    """A left-button drag through ``positions`` (world coordinates), with
+    the first drag callback of ``layer`` (the active tool's)."""
+    event = FakeMouseEvent(positions[0], modifiers)
+    drag = layer.mouse_drag_callbacks[0](layer, event)
+    next(drag)
+    for position in positions[1:]:
+        event.type = "mouse_move"
+        event.position = position
+        next(drag)
+    event.type = "mouse_release"
+    with pytest.raises(StopIteration):
+        next(drag)
+
+
+def _keymap(layer):
+    return {str(key): func for key, func in layer.keymap.items()}
+
+
+def _lasso_vertices(widget, polygon, modifiers=()):
+    """Pick the vertex lasso and lasso the vertices inside ``polygon``."""
+    _toolbar(widget)._buttons[VERTEX_LASSO].click()
+    edit_layer = widget._viewer.layers["Rings Modification"]
+    _mouse_drag(edit_layer, [list(map(float, p)) for p in polygon], modifiers)
+    return widget._vertex_lasso.mirror
+
+
+def _lasso_delete(widget, polygon):
+    """Lasso the vertices inside ``polygon``, then the toolbar's Delete."""
+    _lasso_vertices(widget, polygon)
+    widget._edit_tools.tools(VECTOR).update_actions()
+    _toolbar(widget)._buttons[DELETE].click()
+
+
+def test_ui_visibility_idle_and_editing(make_napari_viewer):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
     widget = RingsLayerEditorWidget(viewer)
@@ -89,11 +103,7 @@ def test_ui_visibility_idle_and_editing(make_napari_viewer, models_path):
     assert widget._save_all_layers_button.visible
     assert widget._visual_crossdating_button.visible
     assert not widget._apply_rings_geometries_button.visible
-    assert not widget._undo_button.visible
-    assert not widget._rerun_separator.visible
-    assert not widget._rerun_year_row.visible
-    assert not widget._rerun_model_row.visible
-    assert not widget._rerun_model_button.visible
+    assert not widget._edit_tools.visible
 
     # Editing mode
     widget._edit_rings_geometries()
@@ -102,26 +112,19 @@ def test_ui_visibility_idle_and_editing(make_napari_viewer, models_path):
     assert not widget._visual_crossdating_button.visible
     assert widget._cancel_rings_geometries_button.visible
     assert widget._apply_rings_geometries_button.visible
-    assert widget._undo_button.visible
-    assert not widget._undo_button.enabled  # nothing to undo yet
-    assert widget._lasso_container.visible
-    assert widget._rerun_separator.visible
-    assert widget._rerun_year_row.visible
-    assert widget._rerun_model_row.visible
-    assert widget._rerun_model_button.visible
+    # Apply and Cancel side by side, above the tools
+    assert widget._session_buttons.visible
+    assert widget._edit_tools.visible
+    assert not _undo_enabled(widget)  # nothing to undo yet
 
     # Back to idle mode
     widget._cancel_rings_geometries()
     assert widget._save_all_layers_button.visible
     assert widget._visual_crossdating_button.visible
-    assert not widget._undo_button.visible
-    assert not widget._rerun_separator.visible
-    assert not widget._rerun_year_row.visible
-    assert not widget._rerun_model_row.visible
-    assert not widget._rerun_model_button.visible
+    assert not widget._edit_tools.visible
 
 
-def test_undo_lasso_deletion(make_napari_viewer, qtbot, models_path):
+def test_undo_lasso_deletion(make_napari_viewer, qtbot):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
     widget = RingsLayerEditorWidget(viewer)
@@ -133,15 +136,11 @@ def test_undo_lasso_deletion(make_napari_viewer, qtbot, models_path):
     original_data = [d.copy() for d in edit_layer.data]
 
     # Delete all vertices of the middle boundary with a lasso
-    widget._lasso_selection_checkbox.value = True
-    viewer.layers["Lasso Selection"].data = [
-        np.array([[25, -5], [25, 55], [35, 55], [35, -5]], dtype=float)
-    ]
-    widget._execute_lasso_deletion()
+    _lasso_delete(widget, np.array([[25, -5], [25, 55], [35, 55], [35, -5]], dtype=float))
 
     assert len(edit_layer.data) == 2
     assert len(widget._undo_stack) == 1
-    assert widget._undo_button.enabled
+    assert _undo_enabled(widget)
 
     widget._undo_last_change()
 
@@ -149,11 +148,11 @@ def test_undo_lasso_deletion(make_napari_viewer, qtbot, models_path):
     for restored, original in zip(edit_layer.data, original_data):
         np.testing.assert_array_equal(restored, original)
     assert edit_layer.features["YEAR"].tolist() == [2000, 2001, 2002]
-    assert not widget._undo_button.enabled
+    assert not _undo_enabled(widget)
 
 
 def test_lasso_deletion_overlapping_boundaries(
-    make_napari_viewer, qtbot, models_path
+    make_napari_viewer, qtbot
 ):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
@@ -174,11 +173,7 @@ def test_lasso_deletion_overlapping_boundaries(
     assert len(edit_layer.data) == 4
 
     # Lasso over middle vertex (35, 25)
-    widget._lasso_selection_checkbox.value = True
-    viewer.layers["Lasso Selection"].data = [
-        np.array([[32, 20], [32, 30], [38, 30], [38, 20]], dtype=float)
-    ]
-    widget._execute_lasso_deletion()
+    _lasso_delete(widget, np.array([[32, 20], [32, 30], [38, 30], [38, 20]], dtype=float))
 
     # The bottom boundary (index 1) should retain all 3 vertices
     np.testing.assert_array_equal(
@@ -193,7 +188,7 @@ def test_lasso_deletion_overlapping_boundaries(
 
 
 def test_lasso_deletion_multiple_non_overlapping_boundaries(
-    make_napari_viewer, qtbot, models_path
+    make_napari_viewer, qtbot
 ):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
@@ -209,11 +204,7 @@ def test_lasso_deletion_multiple_non_overlapping_boundaries(
     ]
 
     # Lasso over middle vertices at x=25 for both boundary 0 (15, 25) and boundary 1 (35, 25)
-    widget._lasso_selection_checkbox.value = True
-    viewer.layers["Lasso Selection"].data = [
-        np.array([[12, 20], [12, 30], [38, 30], [38, 20]], dtype=float)
-    ]
-    widget._execute_lasso_deletion()
+    _lasso_delete(widget, np.array([[12, 20], [12, 30], [38, 30], [38, 20]], dtype=float))
 
     # Both boundary 0 and boundary 1 should have their middle vertex deleted
     np.testing.assert_array_equal(
@@ -232,7 +223,7 @@ def test_lasso_deletion_multiple_non_overlapping_boundaries(
 
 
 def test_lasso_deletion_clears_interaction_state_and_allows_direct_editing(
-    make_napari_viewer, qtbot, models_path
+    make_napari_viewer, qtbot
 ):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
@@ -251,19 +242,13 @@ def test_lasso_deletion_clears_interaction_state_and_allows_direct_editing(
     edit_layer._value = (0, 4)
 
     # Lasso over vertices 3 and 4
-    widget._lasso_selection_checkbox.value = True
-    viewer.layers["Lasso Selection"].data = [
-        np.array([[15.0, 25.0], [15.0, 45.0], [20.0, 45.0], [20.0, 25.0]], dtype=float)
-    ]
-    widget._execute_lasso_deletion()
+    _lasso_delete(widget, np.array([[15.0, 25.0], [15.0, 45.0], [20.0, 45.0], [20.0, 25.0]], dtype=float))
 
     # Verify vertices were reduced from 5 to 3
     assert len(edit_layer.data[0]) == 3
-    # Verify interaction states were sanitized
-    assert edit_layer._selected_vertex is None
+    # Verify interaction states were reset
     assert edit_layer._value == (None, None)
     assert edit_layer.selected_data == set()
-    assert len(edit_layer._mouse_drag_gen) == 0
 
     # Test adding a new vertex onto the edited layer in direct mode does not raise IndexError
     edit_layer.mode = "direct"
@@ -273,7 +258,7 @@ def test_lasso_deletion_clears_interaction_state_and_allows_direct_editing(
 
 
 def test_lasso_deletion_rearranges_coordinates_left_to_right(
-    make_napari_viewer, qtbot, models_path
+    make_napari_viewer, qtbot
 ):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
@@ -289,11 +274,7 @@ def test_lasso_deletion_rearranges_coordinates_left_to_right(
     edit_layer.mode = "direct"
 
     # Lasso over the left-side vertices (x=0, x=10)
-    widget._lasso_selection_checkbox.value = True
-    viewer.layers["Lasso Selection"].data = [
-        np.array([[8.0, -5.0], [8.0, 15.0], [15.0, 15.0], [15.0, -5.0]], dtype=float)
-    ]
-    widget._execute_lasso_deletion()
+    _lasso_delete(widget, np.array([[8.0, -5.0], [8.0, 15.0], [15.0, 15.0], [15.0, -5.0]], dtype=float))
 
     # Remaining vertices should be rearranged from left to right (x ascending)
     remaining_shape = edit_layer.data[0]
@@ -304,7 +285,7 @@ def test_lasso_deletion_rearranges_coordinates_left_to_right(
 
 
 def test_vertex_removal_and_middle_insertion_maintains_local_proximity(
-    make_napari_viewer, qtbot, models_path
+    make_napari_viewer, qtbot
 ):
     import napari.layers.shapes._shapes_mouse_bindings as smb
 
@@ -366,7 +347,7 @@ def test_vertex_removal_and_middle_insertion_maintains_local_proximity(
 
 
 def test_mode_switching_restores_direct_and_add_path_behaviors(
-    make_napari_viewer, qtbot, models_path
+    make_napari_viewer, qtbot
 ):
     import napari.layers.shapes._shapes_mouse_bindings as smb
     from napari.layers.shapes._shapes_mouse_bindings import select as napari_select
@@ -422,7 +403,7 @@ def test_mode_switching_restores_direct_and_add_path_behaviors(
 
 
 def test_undo_restores_user_edits_in_reverse_order(
-    make_napari_viewer, models_path
+    make_napari_viewer
 ):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
@@ -455,7 +436,7 @@ def test_undo_restores_user_edits_in_reverse_order(
 
 
 def test_open_visual_crossdating_again_shows_the_same_popup(
-    make_napari_viewer, models_path, qtbot
+    make_napari_viewer, qtbot
 ):
     viewer = make_napari_viewer()
     widget = RingsLayerEditorWidget(viewer)
@@ -476,7 +457,7 @@ def test_open_visual_crossdating_again_shows_the_same_popup(
 
 
 def test_save_all_layers_without_layers_reenables_buttons(
-    make_napari_viewer, models_path, monkeypatch
+    make_napari_viewer, monkeypatch
 ):
     viewer = make_napari_viewer()
     widget = RingsLayerEditorWidget(viewer)
@@ -493,83 +474,8 @@ def test_save_all_layers_without_layers_reenables_buttons(
     assert messages == ["No rings or cells layers to save"]
 
 
-class _FakeRingsModel:
-    """Stand-in for the packaged rings model, returning one new boundary."""
-
-    def __init__(self):
-        self.received_start_boundary = None
-
-    def to(self, device):
-        return self
-
-    def infer(self, img, start_boundary=None):
-        self.received_start_boundary = start_boundary
-        return None, [[[40.0, 0.0], [40.0, 25.0], [40.0, 50.0]]]
-
-
-def test_rerun_runs_in_worker_and_is_undoable(
-    make_napari_viewer, qtbot, models_path, monkeypatch
-):
-    import threading
-
-    import torch.package
-
-    viewer = make_napari_viewer()
-    _add_rings_layer(viewer)
-    viewer.add_image(np.zeros((60, 50), dtype=np.uint8), name="sample.scan")
-    widget = RingsLayerEditorWidget(viewer)
-    widget._edit_rings_geometries()
-    edit_layer = viewer.layers["Rings Modification"]
-
-    fake_model = _FakeRingsModel()
-    infer_threads = []
-    original_infer = fake_model.infer
-
-    def tracking_infer(img, start_boundary=None):
-        infer_threads.append(threading.current_thread())
-        return original_infer(img, start_boundary=start_boundary)
-
-    fake_model.infer = tracking_infer
-
-    class _FakeImporter:
-        def __init__(self, path):
-            pass
-
-        def load_pickle(self, package, resource):
-            return fake_model
-
-    monkeypatch.setattr(torch.package, "PackageImporter", _FakeImporter)
-
-    # Rerun from the first complete year: the boundaries after it are replaced
-    widget._rerun_model_year_spinbox.value = 2001
-    widget._rerun_model_from_year()
-
-    # The edit session controls are locked and a spinner is shown while the worker runs
-    assert not widget._rerun_model_button.enabled
-    assert not widget._apply_rings_geometries_button.enabled
-    assert widget._rerun_model_button.text.startswith("Rerunning Ring Segmentation")
-    assert widget._spinner_timer.isActive()
-
-    qtbot.wait_until(lambda: widget._rerun_model_button.enabled, timeout=5000)
-
-    assert infer_threads and infer_threads[0] is not threading.main_thread()
-    assert fake_model.received_start_boundary is not None
-    assert widget._apply_rings_geometries_button.enabled
-    assert widget._cancel_rings_geometries_button.enabled
-    assert widget._rerun_model_button.text == "Rerun Ring Segmentation"
-    assert not widget._spinner_timer.isActive()
-    # 2000 and 2001 kept, 2002 replaced by the new boundary
-    assert len(edit_layer.data) == 3
-    np.testing.assert_array_equal(edit_layer.data[2][:, 0], 40.0)
-
-    # The whole rerun is a single undo step
-    assert len(widget._undo_stack) == 1
-    widget._undo_last_change()
-    np.testing.assert_array_equal(edit_layer.data[2][:, 0], 50.0)
-
-
 def test_save_all_layers_shows_hint_when_completed(
-    make_napari_viewer, qtbot, models_path, monkeypatch, tmp_path
+    make_napari_viewer, qtbot, monkeypatch, tmp_path
 ):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
@@ -609,7 +515,7 @@ def test_save_all_layers_shows_hint_when_completed(
 
 
 def test_update_layer_year_redraws_annotated_image_and_marks_dirty(
-    make_napari_viewer, models_path, monkeypatch
+    make_napari_viewer, monkeypatch
 ):
     viewer = make_napari_viewer()
     layer = _add_rings_layer(viewer)
@@ -631,7 +537,7 @@ def test_update_layer_year_redraws_annotated_image_and_marks_dirty(
     assert annotated_calls == [(viewer.layers, "sample")]
 
 
-def test_undo_history_keeps_only_last_edits(make_napari_viewer, qtbot, models_path):
+def test_undo_history_keeps_only_last_edits(make_napari_viewer, qtbot):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
     widget = RingsLayerEditorWidget(viewer)
@@ -648,72 +554,8 @@ def test_undo_history_keeps_only_last_edits(make_napari_viewer, qtbot, models_pa
     assert widget._undo_stack[0]["data"][0][0, 0] == 5
 
 
-def test_transform_tool_affine_applied_to_rings_layer(
-    make_napari_viewer, models_path
-):
-    from napari.utils.transforms import Affine
-
-    viewer = make_napari_viewer()
-    rings = _add_rings_layer(viewer)
-    # Set non-unit scale (e.g. 2.0 um/px, spatial_resolution = 0.5 px/um)
-    rings.scale = [2.0, 2.0]
-    widget = RingsLayerEditorWidget(viewer)
-    widget.show()
-    widget._edit_rings_geometries()
-
-    edit_layer = viewer.layers["Rings Modification"]
-    assert np.allclose(edit_layer.scale, [2.0, 2.0])
-    original_coords = [np.array(d, copy=True) for d in edit_layer.data]
-
-    # Apply world affine translation (+10 in Y / row world direction -> +5 in pixel space)
-    edit_layer.affine = Affine(translate=[10.0, 0.0])
-
-    widget._apply_rings_geometries()
-
-    rings_layer = viewer.layers["sample.rings"]
-    applied_rbxy = rings_layer.features["RBXY"].tolist()
-
-    # Verify that the applied ring boundary coordinates reflect the +5 pixel translation
-    assert len(applied_rbxy) == len(original_coords)
-    for orig, applied in zip(original_coords, applied_rbxy):
-        applied_arr = np.array(applied)
-        # Check interior coordinates shifted by 5 pixels in row direction
-        orig_y = orig[:, 0] + 5.0
-        # Compare row coordinates for columns within original range
-        assert np.all(applied_arr[:, 0] >= 5.0)
-
-
-def test_transform_tool_undo_restores_affine(
-    make_napari_viewer, qtbot, models_path
-):
-    from napari.utils.transforms import Affine
-
-    viewer = make_napari_viewer()
-    _add_rings_layer(viewer)
-    widget = RingsLayerEditorWidget(viewer)
-    widget.show()
-    widget._edit_rings_geometries()
-
-    edit_layer = viewer.layers["Rings Modification"]
-    initial_affine = np.array(edit_layer.affine.affine_matrix, copy=True)
-
-    # Apply affine transform and record undo step
-    edit_layer.affine = Affine(translate=[10.0, 5.0])
-    widget._record_undo_step()
-
-    assert widget._undo_button.enabled
-    assert not np.allclose(
-        edit_layer.affine.affine_matrix, initial_affine
-    )
-
-    widget._undo_last_change()
-
-    assert np.allclose(edit_layer.affine.affine_matrix, initial_affine)
-    assert not widget._undo_button.enabled
-
-
 def test_nudge_selected_rings_fine_and_fast(
-    make_napari_viewer, qtbot, models_path
+    make_napari_viewer, qtbot
 ):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
@@ -729,7 +571,7 @@ def test_nudge_selected_rings_fine_and_fast(
     edit_layer.selected_data = set()
     widget._nudge_selected_rings(1.0, 0.0)
     assert np.allclose(edit_layer.data[0], orig_shape_0)
-    assert not widget._undo_button.enabled
+    assert not _undo_enabled(widget)
 
     # Select only shape 0
     edit_layer.selected_data = {0}
@@ -738,7 +580,7 @@ def test_nudge_selected_rings_fine_and_fast(
     widget._nudge_selected_rings(-1.0, 0.0)
     assert np.allclose(edit_layer.data[0], orig_shape_0 + [-1.0, 0.0])
     assert np.allclose(edit_layer.data[1], orig_shape_1)
-    assert widget._undo_button.enabled
+    assert _undo_enabled(widget)
 
     # Nudge fast (+10 px X) -> Control-Shift-Right
     widget._nudge_selected_rings(0.0, 10.0)
@@ -752,11 +594,11 @@ def test_nudge_selected_rings_fine_and_fast(
     # Undo fine nudge
     widget._undo_last_change()
     assert np.allclose(edit_layer.data[0], orig_shape_0)
-    assert not widget._undo_button.enabled
+    assert not _undo_enabled(widget)
 
 
 def test_nudge_multiple_selected_rings(
-    make_napari_viewer, qtbot, models_path
+    make_napari_viewer, qtbot
 ):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
@@ -776,80 +618,13 @@ def test_nudge_multiple_selected_rings(
     assert np.allclose(edit_layer.data[0], orig_shape_0 + [1.0, 10.0])
     assert np.allclose(edit_layer.data[1], orig_shape_1 + [1.0, 10.0])
     assert edit_layer.selected_data == {0, 1}
-    assert widget._undo_button.enabled
+    assert _undo_enabled(widget)
 
     # Undo restores both shapes
     widget._undo_last_change()
     assert np.allclose(edit_layer.data[0], orig_shape_0)
     assert np.allclose(edit_layer.data[1], orig_shape_1)
-    assert not widget._undo_button.enabled
-
-
-def test_nudge_in_transform_mode(
-    make_napari_viewer, qtbot, models_path
-):
-    from napari.utils.transforms import Affine
-
-    viewer = make_napari_viewer()
-    _add_rings_layer(viewer)
-    widget = RingsLayerEditorWidget(viewer)
-    widget.show()
-    widget._edit_rings_geometries()
-
-    edit_layer = viewer.layers["Rings Modification"]
-    initial_translate = np.array(edit_layer.affine.translate, copy=True)
-
-    # Switch to transform mode
-    edit_layer.mode = "transform"
-
-    # Nudge fine (+1 px Y) -> Control-Down
-    widget._nudge_selected_rings(1.0, 0.0)
-    assert np.allclose(
-        edit_layer.affine.translate, initial_translate + [1.0, 0.0]
-    )
-
-    # Nudge fast (+10 px X) -> Control-Shift-Right
-    widget._nudge_selected_rings(0.0, 10.0)
-    assert np.allclose(
-        edit_layer.affine.translate, initial_translate + [1.0, 10.0]
-    )
-
-    # Wait for the affine debounce timer (250 ms) to trigger undo recording
-    qtbot.wait(300)
-    assert widget._undo_button.enabled
-
-    # Undo restores affine translation
-    widget._undo_last_change()
-    assert np.allclose(edit_layer.affine.translate, initial_translate)
-    assert not widget._undo_button.enabled
-
-
-def test_nudge_in_transform_mode_and_apply(
-    make_napari_viewer, qtbot, models_path
-):
-    viewer = make_napari_viewer()
-    _add_rings_layer(viewer)
-    widget = RingsLayerEditorWidget(viewer)
-    widget.show()
-    widget._edit_rings_geometries()
-
-    edit_layer = viewer.layers["Rings Modification"]
-    original_coords = [np.array(d, copy=True) for d in edit_layer.data]
-
-    # Switch to transform mode and nudge by 5 pixels in Y
-    edit_layer.mode = "transform"
-    widget._nudge_selected_rings(5.0, 0.0)
-
-    widget._apply_rings_geometries()
-
-    rings_layer = viewer.layers["sample.rings"]
-    applied_rbxy = rings_layer.features["RBXY"].tolist()
-
-    assert len(applied_rbxy) == len(original_coords)
-    for orig, applied in zip(original_coords, applied_rbxy):
-        applied_arr = np.array(applied)
-        # Verify 5 pixel shift in Y
-        assert np.all(applied_arr[:, 0] >= 5.0)
+    assert not _undo_enabled(widget)
 
 
 def test_rearrange_coordinates():
@@ -878,7 +653,7 @@ def test_rearrange_coordinates():
 
 @pytest.mark.parametrize("removed", ["sample.rings", "Rings Modification"])
 def test_removing_session_layer_cancels_edit_session(
-    make_napari_viewer, qtbot, models_path, removed
+    make_napari_viewer, qtbot, removed
 ):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
@@ -894,10 +669,10 @@ def test_removing_session_layer_cancels_edit_session(
     assert "Rings Modification" not in viewer.layers
     assert widget._edit_rings_geometries_button.visible
     assert not widget._apply_rings_geometries_button.visible
-    assert not widget._undo_button.visible
+    assert not widget._edit_tools.visible
 
 
-def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot, models_path):
+def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
     widget = RingsLayerEditorWidget(viewer)
@@ -911,3 +686,300 @@ def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot, mode
     assert "Rings Modification" not in viewer.layers
     assert not widget._is_editing
     assert widget._edit_rings_geometries_button.visible
+
+
+# -- The tools panel of the ring editor --
+
+
+# 3 vertices per ring (straight rings are simplified to 2 when edited)
+BENT_RINGS = [
+    np.array([[10.0, 0.0], [15.0, 25.0], [10.0, 50.0]]),
+    np.array([[30.0, 0.0], [35.0, 25.0], [30.0, 50.0]]),
+    np.array([[50.0, 0.0], [55.0, 25.0], [50.0, 50.0]]),
+]
+
+
+def _editing(make_napari_viewer):
+    """An edit session on BENT_RINGS (the start of its undo history)."""
+    viewer = make_napari_viewer()
+    _add_rings_layer(viewer)
+    widget = RingsLayerEditorWidget(viewer)
+    widget.show()
+    widget._edit_rings_geometries()
+    edit_layer = viewer.layers["Rings Modification"]
+    edit_layer.data = [ring.copy() for ring in BENT_RINGS]
+    widget._reset_undo_history(edit_layer)
+    return viewer, widget, edit_layer
+
+
+def test_ring_toolbar_offers_only_path_tools(make_napari_viewer):
+    viewer, widget, edit_layer = _editing(make_napari_viewer)
+
+    offered = _toolbar(widget).tools - {VERTEX_LASSO}
+    assert offered == {
+        "pan_zoom",
+        "select",
+        "direct",
+        "vertex_insert",
+        "vertex_remove",
+        "add_path",
+        "add_polyline",
+    }
+    assert offered <= set(SHAPES_TOOLS)
+
+    # Modes not offered (e.g. picked with napari's shortcuts) are switched back
+    _toolbar(widget)._buttons["direct"].click()
+    for mode in ("transform", "add_polygon", "add_rectangle"):
+        edit_layer.mode = mode
+        assert edit_layer.mode == "direct"
+
+
+def test_vertex_lasso_selects_vertices_of_the_active_rings(
+    make_napari_viewer, qtbot
+):
+    viewer, widget, edit_layer = _editing(make_napari_viewer)
+    mirror = widget._vertex_lasso.mirror
+    # Shown only while the vertex lasso is in use
+    assert not mirror.visible
+
+    # The rings stay the active layer (their shortcuts and controls)
+    _lasso_vertices(widget, [[32, 20], [32, 30], [38, 30], [38, 20]])
+    assert mirror.visible
+    # One point per ring vertex, which knows its vertex
+    assert len(mirror.layer.data) == sum(len(d) for d in edit_layer.data)
+    assert mirror.layer.features["shape"].tolist() == [0, 0, 0, 1, 1, 1, 2, 2, 2]
+    assert viewer.layers.selection.active is edit_layer
+    assert mirror.selected == {4}  # (35, 25) of the middle ring
+    assert edit_layer.selected_data == set()
+    assert _toolbar(widget).checked == VERTEX_LASSO
+    qtbot.wait(10)  # the tool stays checked once the active layer settled
+    assert _toolbar(widget).checked == VERTEX_LASSO
+
+    # Shift adds to the selection
+    _mouse_drag(
+        edit_layer, [[52, 20], [52, 30], [58, 30], [58, 20]], ["Shift"]
+    )
+    assert mirror.selected == {4, 7}
+
+    # Another tool: the vertices hidden, their selection cleared
+    _toolbar(widget)._buttons["direct"].click()
+    assert mirror.selected == set()
+    assert not mirror.visible
+
+
+def test_shortcuts_work_while_the_vertex_lasso_is_in_use(make_napari_viewer):
+    viewer, widget, edit_layer = _editing(make_napari_viewer)
+    mirror = _lasso_vertices(widget, [[32, 20], [32, 30], [38, 30], [38, 20]])
+
+    # napari's Shapes shortcuts (the rings are active): e.g. 4 for direct
+    edit_layer.mode = "direct"
+    assert _toolbar(widget).checked == "direct"
+    assert not mirror.visible
+
+    # The lasso's own key, bound on the rings
+    _keymap(edit_layer)["S"](edit_layer)
+    assert _toolbar(widget).checked == VERTEX_LASSO
+    assert mirror.visible
+
+
+@pytest.mark.parametrize("key", ["3", "Delete", "Backspace"])
+def test_delete_keys_delete_the_lassoed_vertices(make_napari_viewer, key):
+    viewer, widget, edit_layer = _editing(make_napari_viewer)
+    mirror = _lasso_vertices(widget, [[32, 20], [32, 30], [38, 30], [38, 20]])
+
+    _keymap(edit_layer)[key](edit_layer)
+
+    assert len(edit_layer.data) == 3  # the rings stay
+    np.testing.assert_array_equal(edit_layer.data[1], [[30, 0], [30, 50]])
+    assert mirror.selected == set()
+    assert len(widget._undo_stack) == 1
+
+    # Not bound once the lasso is put away (napari's delete of rings again)
+    _toolbar(widget)._buttons["select"].click()
+    assert key not in _keymap(edit_layer)
+
+
+
+def test_delete_keys_follow_napari_preferences(make_napari_viewer):
+    from napari.settings import get_settings
+
+    shortcuts = get_settings().shortcuts
+    previous = dict(shortcuts.shortcuts)
+    try:
+        shortcuts.shortcuts = {
+            **previous,
+            "napari:delete_selected_shapes": ["K"],
+        }
+        viewer, widget, edit_layer = _editing(make_napari_viewer)
+        mirror = _lasso_vertices(
+            widget, [[32, 20], [32, 30], [38, 30], [38, 20]]
+        )
+        keymap = _keymap(edit_layer)
+        assert "3" not in keymap
+
+        keymap["K"](edit_layer)
+
+        np.testing.assert_array_equal(edit_layer.data[1], [[30, 0], [30, 50]])
+        assert mirror.selected == set()
+
+        _toolbar(widget)._buttons["select"].click()
+        assert "K" not in _keymap(edit_layer)
+    finally:
+        shortcuts.shortcuts = previous
+
+def test_dragging_lassoed_vertices_moves_the_ring_vertices(make_napari_viewer):
+    viewer, widget, edit_layer = _editing(make_napari_viewer)
+    mirror = _lasso_vertices(widget, [[25, 20], [25, 55], [58, 55], [58, 20]])
+    assert mirror.selected == {4, 5, 7, 8}
+
+    # A drag from a selected vertex: written live, one undo step
+    event = FakeMouseEvent([35.0, 25.0])
+    drag = edit_layer.mouse_drag_callbacks[0](edit_layer, event)
+    next(drag)
+    event.type = "mouse_move"
+    event.position = [37.0, 24.0]
+    next(drag)
+    np.testing.assert_allclose(edit_layer.data[1][1], [37, 24])
+    assert len(widget._undo_stack) == 0  # the drag is in progress
+    event.position = [38.0, 23.0]
+    next(drag)
+    event.type = "mouse_release"
+    with pytest.raises(StopIteration):
+        next(drag)
+
+    np.testing.assert_allclose(edit_layer.data[1][1:], [[38, 23], [33, 48]])
+    np.testing.assert_allclose(edit_layer.data[2][1:], [[58, 23], [53, 48]])
+    np.testing.assert_array_equal(edit_layer.data[0], BENT_RINGS[0])
+    # The selection stays, the drag is one undo step
+    assert mirror.selected == {4, 5, 7, 8}
+    assert edit_layer.mode == "select"
+    assert len(widget._undo_stack) == 1
+
+    widget._undo_last_change()
+    np.testing.assert_array_equal(edit_layer.data[1], BENT_RINGS[1])
+    np.testing.assert_array_equal(edit_layer.data[2], BENT_RINGS[2])
+    # The mirror follows the restored rings
+    np.testing.assert_array_equal(mirror.layer.data[4], [35, 25])
+
+
+def test_lasso_deleting_a_whole_ring_drops_its_row(make_napari_viewer):
+    viewer, widget, edit_layer = _editing(make_napari_viewer)
+    _lasso_delete(widget, [[25, -5], [25, 55], [38, 55], [38, -5]])
+
+    assert len(edit_layer.data) == 2
+    assert edit_layer.features["YEAR"].tolist() == [2000, 2002]
+    # The mirror is rebuilt for the remaining rings
+    mirror = widget._vertex_lasso.mirror.layer
+    assert mirror.features["shape"].tolist() == [0, 0, 0, 1, 1, 1]
+
+
+@pytest.mark.parametrize("end", ["_apply_rings_geometries", "_cancel_rings_geometries"])
+def test_session_end_removes_the_session_layers(make_napari_viewer, end):
+    viewer, widget, edit_layer = _editing(make_napari_viewer)
+    outline = viewer.layers["[Rings Modification] - overlay"]
+    session_layers = [widget._vertex_lasso.mirror.layer, outline]
+    assert all(layer in viewer.layers for layer in session_layers)
+    assert widget._edit_tools.visible
+
+    getattr(widget, end)()
+
+    assert not any(layer in viewer.layers for layer in session_layers)
+    assert widget._vertex_lasso.mirror is None
+    assert not widget._edit_tools.visible
+
+
+def test_vertex_removed_by_napari_after_the_lasso(make_napari_viewer):
+    viewer, widget, edit_layer = _editing(make_napari_viewer)
+    mirror = _lasso_vertices(widget, [[32, 20], [32, 30], [38, 30], [38, 20]])
+    _toolbar(widget)._buttons["vertex_remove"].click()
+    assert not mirror.visible
+
+    # A vertex removed with napari's tool: the hidden vertices (fewer now)
+    # don't break napari, and are shown up to date with the lasso again
+    edit_layer.data = [BENT_RINGS[0], BENT_RINGS[1][[0, 2]], BENT_RINGS[2]]
+    _toolbar(widget)._buttons[VERTEX_LASSO].click()
+    assert len(mirror.layer.data) == 8
+    assert mirror.layer.features["shape"].tolist() == [0, 0, 0, 1, 1, 2, 2, 2]
+
+
+@pytest.mark.parametrize("remove", ["remove", "remove_selected"])
+def test_removing_the_session_layer_removes_its_overlays(
+    make_napari_viewer, qtbot, remove
+):
+    viewer, widget, edit_layer = _editing(make_napari_viewer)
+    _toolbar(widget)._buttons[VERTEX_LASSO].click()
+    overlays = [
+        viewer.layers["[Rings Modification] - overlay"],
+        viewer.layers["[Rings Modification] - vertices"],
+    ]
+
+    if remove == "remove":
+        viewer.layers.remove(edit_layer)
+    else:
+        viewer.layers.selection = {edit_layer}
+        viewer.layers.remove_selected()
+
+    qtbot.wait_until(
+        lambda: not any(layer in viewer.layers for layer in overlays),
+        timeout=2000,
+    )
+    assert not widget._is_editing
+
+
+@pytest.mark.parametrize(
+    ("tool", "selected"),
+    [
+        ("vertex_insert", {1, 2}),
+        ("vertex_remove", {1, 2}),
+        ("direct", {1, 2}),
+        ("select", {1, 2}),
+        ("add_path", set()),  # napari clears it for its drawing modes
+    ],
+)
+def test_lassoed_rings_stay_selected_in_the_next_tool(
+    make_napari_viewer, tool, selected
+):
+    viewer, widget, edit_layer = _editing(make_napari_viewer)
+    _lasso_vertices(widget, [[32, 20], [32, 30], [58, 30], [58, 20]])
+    assert widget._vertex_lasso.mirror.selected == {4, 7}
+
+    _toolbar(widget)._buttons[tool].click()
+
+    assert edit_layer.mode == tool
+    assert edit_layer.selected_data == selected
+
+
+def test_lassoed_rings_stay_selected_after_napari_shortcuts(make_napari_viewer):
+    viewer, widget, edit_layer = _editing(make_napari_viewer)
+    _lasso_vertices(widget, [[32, 20], [32, 30], [38, 30], [38, 20]])
+
+    edit_layer.mode = "vertex_remove"  # e.g. napari's 1
+
+    assert edit_layer.selected_data == {1}
+
+
+def test_rings_of_deleted_vertices_stay_selected_in_the_next_tool(
+    make_napari_viewer,
+):
+    viewer, widget, edit_layer = _editing(make_napari_viewer)
+    # The whole first ring and a vertex of the third: the first is dropped,
+    # the third is the second ring now
+    _lasso_delete(widget, [[5, -5], [5, 55], [18, 55], [18, -5]])
+    _mouse_drag(edit_layer, [[52.0, 20.0], [52.0, 30.0], [58.0, 30.0], [58.0, 20.0]])
+    _keymap(edit_layer)["Delete"](edit_layer)
+    assert len(edit_layer.data) == 2
+    assert widget._vertex_lasso.mirror.selected == set()
+
+    _toolbar(widget)._buttons["vertex_insert"].click()
+
+    assert edit_layer.selected_data == {1}
+
+
+def test_deleted_rings_are_forgotten_once_changed_elsewhere(make_napari_viewer):
+    viewer, widget, edit_layer = _editing(make_napari_viewer)
+    _lasso_delete(widget, [[32, 20], [32, 30], [38, 30], [38, 20]])
+
+    widget._undo_last_change()
+    _toolbar(widget)._buttons["vertex_insert"].click()
+
+    assert edit_layer.selected_data == set()

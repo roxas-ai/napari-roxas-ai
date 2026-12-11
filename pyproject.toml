@@ -30,6 +30,8 @@ requires-python = ">=3.10"
 dependencies = [
     "magicgui==0.10.1",
     "napari[all]==0.7.1",
+    # Qt 6.12.0 squeezes magicgui slider readouts to 1 px (fixed in 6.12.1)
+    "pyqt6-qt6!=6.12.0",
     "numpy>=2.0.2,<=2.1.3",
     "opencv-contrib-python-headless==4.13.0.92",
     "qtpy==2.4.3",
@@ -105,7 +107,7 @@ include-package-data = true
 where = ["src"]
 
 [tool.setuptools.package-data]
-"*" = ["*.yaml", "*.json", "*.tif", "*.png", "*.pth"]
+"*" = ["*.yaml", "*.json", "*.tif", "*.png", "*.pth", "*.svg"]
 
 
 [tool.setuptools.dynamic]

@@ -24,7 +24,6 @@ class JobTag(Enum):
     SEGMENTATION = "segmentation"
     MEASUREMENTS = "measurements"
     VECTORIZATION = "vectorization"
-    RINGS_RERUN = "rings_rerun"
     ASSETS_DOWNLOAD = "assets_download"
 
 
