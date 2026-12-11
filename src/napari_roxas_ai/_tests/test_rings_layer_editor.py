@@ -911,3 +911,52 @@ def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot, mode
     assert "Rings Modification" not in viewer.layers
     assert not widget._is_editing
     assert widget._edit_rings_geometries_button.visible
+
+
+def test_consecutive_edit_apply_cycles_rings(
+    make_napari_viewer, qtbot, models_path
+):
+    viewer = make_napari_viewer()
+    rings_layer = _add_rings_layer(viewer)
+    widget = RingsLayerEditorWidget(viewer)
+    widget.show()
+
+    # --- Cycle 1: Edit -> Nudge / Modify -> Apply ---
+    widget._edit_rings_geometries()
+    assert widget._is_editing
+    assert "Rings Modification" in viewer.layers
+    edit_layer_1 = viewer.layers["Rings Modification"]
+    assert len(edit_layer_1.data) == 3
+
+    # Nudge first ring boundary by +5 pixels in Y
+    edit_layer_1.selected_data = {0}
+    widget._nudge_selected_rings(5.0, 0.0)
+
+    widget._apply_rings_geometries()
+    assert not widget._is_editing
+    assert not widget._is_updating
+    assert "Rings Modification" not in viewer.layers
+
+    applied_rbxy_1 = rings_layer.features["RBXY"].tolist()
+    assert len(applied_rbxy_1) == 3
+    assert np.all(np.array(applied_rbxy_1[0])[:, 0] >= 15.0)
+
+    # --- Cycle 2: Edit again -> Delete ring -> Apply ---
+    widget._edit_rings_geometries()
+    assert widget._is_editing
+    assert "Rings Modification" in viewer.layers
+    edit_layer_2 = viewer.layers["Rings Modification"]
+    assert len(edit_layer_2.data) == 3
+
+    # Delete the last ring
+    edit_layer_2.selected_data = {2}
+    edit_layer_2.remove_selected()
+    assert len(edit_layer_2.data) == 2
+
+    widget._apply_rings_geometries()
+    assert not widget._is_editing
+    assert not widget._is_updating
+    assert "Rings Modification" not in viewer.layers
+
+    applied_rbxy_2 = rings_layer.features["RBXY"].tolist()
+    assert len(applied_rbxy_2) == 2

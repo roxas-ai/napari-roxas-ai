@@ -902,3 +902,105 @@ def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot):
     assert len(viewer.layers) == 0
     assert widget._edit_cells_geometries_button.visible
     assert not widget._apply_cells_geometries_button.visible
+
+
+def test_consecutive_edit_apply_cycles_vector(make_napari_viewer, qtbot):
+    viewer = make_napari_viewer()
+    data = np.zeros((60, 60), dtype=np.uint8)
+    data[10:20, 10:20] = 1
+    data[30:40, 30:40] = 1
+    cells_layer = viewer.add_labels(data, name="sample.cells")
+
+    widget = CellsLayerEditorWidget(viewer)
+    widget.show()
+    widget._edition_mode_combo.value = "Vector"
+
+    # --- Cycle 1: Edit -> Add/Modify -> Apply ---
+    widget._edit_cells_geometries()
+    qtbot.wait_until(
+        lambda: "Cells Modification" in viewer.layers
+        and isinstance(viewer.layers["Cells Modification"], Shapes),
+        timeout=5000,
+    )
+    edit_layer_1 = viewer.layers["Cells Modification"]
+    assert len(edit_layer_1.data) == 2
+
+    # Add a third cell polygon
+    new_poly = np.array([[45, 45], [45, 55], [55, 55], [55, 45]], dtype=float)
+    edit_layer_1.add_polygons([new_poly])
+    assert len(edit_layer_1.data) == 3
+
+    widget._apply_cells_geometries()
+    assert "Cells Modification" not in viewer.layers
+    assert not widget._is_editing
+    assert not widget._is_updating
+    assert np.any(cells_layer.data[45:55, 45:55] > 0)
+
+    # --- Cycle 2: Edit again -> Delete polygon near [10:20, 10:20] -> Apply ---
+    widget._edit_cells_geometries()
+    qtbot.wait_until(
+        lambda: "Cells Modification" in viewer.layers
+        and isinstance(viewer.layers["Cells Modification"], Shapes),
+        timeout=5000,
+    )
+    edit_layer_2 = viewer.layers["Cells Modification"]
+    assert len(edit_layer_2.data) == 3
+
+    # Find the polygon near [10:20, 10:20] to delete
+    delete_idx = None
+    for idx, poly in enumerate(edit_layer_2.data):
+        mean_coord = np.mean(poly, axis=0)
+        if np.all(mean_coord < 25):
+            delete_idx = idx
+            break
+    assert delete_idx is not None
+    edit_layer_2.selected_data = {delete_idx}
+    edit_layer_2.remove_selected()
+    assert len(edit_layer_2.data) == 2
+
+    widget._apply_cells_geometries()
+    assert "Cells Modification" not in viewer.layers
+    assert not widget._is_editing
+    assert not widget._is_updating
+    assert np.all(cells_layer.data[10:20, 10:20] == 0)
+    assert np.any(cells_layer.data[30:40, 30:40] > 0)
+    assert np.any(cells_layer.data[45:55, 45:55] > 0)
+
+
+def test_consecutive_edit_apply_cycles_raster(make_napari_viewer, qtbot):
+    viewer = make_napari_viewer()
+    data = np.zeros((50, 50), dtype=np.uint8)
+    data[5:15, 5:15] = 1
+    cells_layer = viewer.add_labels(data, name="sample.cells")
+
+    widget = CellsLayerEditorWidget(viewer)
+    widget.show()
+    widget._edition_mode_combo.value = "Raster"
+
+    # --- Cycle 1: Edit -> Paint new cell -> Apply ---
+    widget._edit_cells_geometries()
+    assert "Cells Modification" in viewer.layers
+    edit_layer_1 = viewer.layers["Cells Modification"]
+    assert isinstance(edit_layer_1, Labels)
+
+    edit_layer_1.data[25:35, 25:35] = 1
+    widget._apply_cells_geometries()
+    assert "Cells Modification" not in viewer.layers
+    assert not widget._is_editing
+    assert not widget._is_updating
+    assert np.any(cells_layer.data[5:15, 5:15] > 0)
+    assert np.any(cells_layer.data[25:35, 25:35] > 0)
+
+    # --- Cycle 2: Edit again -> Erase first cell -> Apply ---
+    widget._edit_cells_geometries()
+    assert "Cells Modification" in viewer.layers
+    edit_layer_2 = viewer.layers["Cells Modification"]
+    assert isinstance(edit_layer_2, Labels)
+
+    edit_layer_2.data[5:15, 5:15] = 0
+    widget._apply_cells_geometries()
+    assert "Cells Modification" not in viewer.layers
+    assert not widget._is_editing
+    assert not widget._is_updating
+    assert np.all(cells_layer.data[5:15, 5:15] == 0)
+    assert np.any(cells_layer.data[25:35, 25:35] > 0)
