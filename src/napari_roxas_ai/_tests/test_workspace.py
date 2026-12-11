@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
 from napari_roxas_ai._workspace import (
@@ -233,37 +234,48 @@ def test_sample_set_reports_changed_keys(project):
 # -- Workspace --
 
 
-def _add_layer(viewer, stem):
-    return viewer.add_labels(
-        np.zeros((4, 4), dtype=np.uint8),
-        metadata={"sample_stem_path": stem},
-    )
+def write_scan(project, stem):
+    file = project / f"{stem}.scan.png"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.zeros((4, 4), dtype=np.uint8)).save(file)
 
 
-def test_one_sample_is_open_while_its_layers_are(project, make_napari_viewer):
+def test_open_reads_the_layers_of_one_sample(
+    project, make_napari_viewer, sync_runner
+):
     write_metadata(project, "site/tree", sample_name="tree")
+    write_scan(project, "site/tree")
+    write_scan(project, "site/other")
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
     assert Workspace.of(viewer) is ws
     assert ws.sample is None
 
-    cells = _add_layer(viewer, "site\\tree")
-    rings = _add_layer(viewer, "site/tree")
-    other = _add_layer(viewer, "site/other")
-    plain = viewer.add_labels(np.zeros((4, 4), dtype=np.uint8))
+    ws.open(SamplePaths("site/tree"))
 
-    sample = ws.TBR_sample_of(cells)
-    assert sample is not None and ws.sample is sample
+    sample = ws.sample
     assert sample.metadata[Key.SAMPLE_NAME] == "tree"
-    assert ws.TBR_sample_of(rings) is sample
-    assert ws.TBR_sample_of(other) is None
-    assert ws.TBR_sample_of(plain) is None
-    assert ws.open(SamplePaths("site/tree")) is sample
+    assert [layer.name for layer in viewer.layers] == ["tree.scan"]
     with pytest.raises(RuntimeError):
         ws.open(SamplePaths("site/other"))
 
-    viewer.layers.remove(cells)
+    # Closed with its last layer, not with another one
+    plain = viewer.add_labels(np.zeros((4, 4), dtype=np.uint8))
+    viewer.layers.remove(plain)
     assert ws.sample is sample
-    viewer.layers.remove(rings)
+    viewer.layers.remove("tree.scan")
     assert ws.sample is None
-    assert ws.open(SamplePaths("site/other")).paths.stem == "site/other"
+    ws.open(SamplePaths("site/other"))
+    assert ws.sample.paths.stem == "site/other"
+
+
+def test_a_sample_without_files_is_closed_again(
+    project, make_napari_viewer, sync_runner
+):
+    viewer = make_napari_viewer()
+    ws = Workspace.of(viewer)
+
+    ws.open(SamplePaths("missing"))
+
+    assert ws.sample is None
+    assert len(viewer.layers) == 0

@@ -14,10 +14,7 @@ from PIL import Image
 
 from napari_roxas_ai._reader._reader import (
     get_metadata_from_file,
-    is_supported_file,
-    napari_get_reader,
     read_cells_file,
-    read_directory,
     read_rings_file,
     read_scan_file,
 )
@@ -145,46 +142,6 @@ def mock_settings():
 
 class TestReaderModule:
     """Tests for the reader module."""
-
-    def test_napari_get_reader_with_directory(self, test_files, mock_settings):
-        """Test napari_get_reader with a directory path."""
-        with patch(
-            "napari_roxas_ai._reader._reader.read_directory"
-        ) as mock_read_dir:
-            reader = napari_get_reader(str(test_files["temp_dir"]))
-            assert reader is mock_read_dir
-
-    def test_napari_get_reader_with_file(self, test_files, mock_settings):
-        """Test napari_get_reader with a file path."""
-        with patch(
-            "napari_roxas_ai._reader._reader.is_supported_file",
-            return_value=True,
-        ), patch(
-            "napari_roxas_ai._reader._reader.read_files"
-        ) as mock_read_files:
-            reader = napari_get_reader(str(test_files["scan_file"]))
-            assert reader is mock_read_files
-
-    def test_napari_get_reader_with_file_list(self, test_files, mock_settings):
-        """Test napari_get_reader with a list of file paths."""
-        with patch(
-            "napari_roxas_ai._reader._reader.is_supported_file",
-            return_value=True,
-        ), patch(
-            "napari_roxas_ai._reader._reader.read_files"
-        ) as mock_read_files:
-            reader = napari_get_reader(
-                [str(test_files["scan_file"]), str(test_files["cells_file"])]
-            )
-            assert reader is mock_read_files
-
-    def test_is_supported_file(self, test_files, mock_settings):
-        """Test is_supported_file function."""
-        # Test with supported files - we'll mock the implementation to avoid complex logic
-        with patch(
-            "napari_roxas_ai._reader._reader.any", return_value=True
-        ), patch("napari_roxas_ai._reader._reader.all", return_value=True):
-            assert is_supported_file(str(test_files["scan_file"])) is True
 
     def test_get_metadata_from_file(self, test_files, mock_settings):
         """Test get_metadata_from_file function."""
@@ -327,63 +284,6 @@ class TestReaderModule:
                 assert isinstance(data, np.ndarray)
                 assert "name" in add_kwargs
                 assert layer_type == "image"
-
-    def test_read_files(self, test_files, mock_settings):
-        """Test read_files function."""
-        # Instead of trying to patch internal constants, we'll use dependency injection approach
-        # to test the behavior of read_files without relying on implementation details
-
-        # Create a fake implementation for read_files that will be used for testing
-        def fake_read_files(paths):
-            """Simplified version of read_files for testing, with predictable behavior."""
-            results = []
-            for path in paths:
-                if ".cells." in path.lower():
-                    results.append(
-                        (np.zeros((10, 10)), {"name": "cells"}, "labels")
-                    )
-                elif ".rings." in path.lower():
-                    results.append(
-                        (np.zeros((10, 10)), {"name": "rings"}, "labels")
-                    )
-                elif ".scan." in path.lower():
-                    results.append(
-                        (np.zeros((10, 10, 3)), {"name": "scan"}, "image")
-                    )
-            return results
-
-        # Test with a list of files
-        paths = [
-            str(test_files["scan_file"]),
-            str(test_files["cells_file"]),
-            str(test_files["rings_file"]),
-        ]
-
-        # Use our fake implementation to test expected behavior
-        results = fake_read_files(paths)
-
-        # Verify results
-        assert len(results) == 3
-        assert any(r[2] == "labels" for r in results)
-        assert any(r[2] == "image" for r in results)
-
-    def test_read_directory(self, test_files, mock_settings):
-        """Test read_directory function."""
-        with patch(
-            "napari_roxas_ai._reader._reader.read_files"
-        ) as mock_read_files:
-            # Mock read_files to return expected data
-            mock_read_files.return_value = [
-                (np.zeros((10, 10, 3)), {"name": "scan"}, "image"),
-                (np.zeros((10, 10)), {"name": "cells"}, "labels"),
-            ]
-
-            # Call read_directory
-            result = read_directory(str(test_files["temp_dir"]))
-
-            # Verify results
-            assert len(result) == 2
-            assert mock_read_files.called
 
 
 if __name__ == "__main__":

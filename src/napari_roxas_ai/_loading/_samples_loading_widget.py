@@ -19,6 +19,7 @@ from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._settings._settings_manager import SettingsManager
 from napari_roxas_ai._saving import install_unsaved_changes_guard
 from napari_roxas_ai._utils._fix_sample_stem_path import fix_sample_stem_paths_in_project
+from napari_roxas_ai._workspace import SamplePaths, Workspace
 from napari_roxas_ai.shortcuts import (
     install_wasd_shortcuts,
     has_shortcuts_applied,
@@ -31,7 +32,6 @@ from napari_roxas_ai._measurements import (
     load_cwt_visualization_json,
 )
 
-from ._actions import start_loading
 
 
 
@@ -329,14 +329,6 @@ class SamplesLoadingWidget(Container):
             row_height + 2 * frame
         )
 
-    def _loaded_sample(self):
-        """Stem path of the sample that is open in the viewer, if any."""
-        for layer in self._viewer.layers:
-            sample_stem_path = layer.metadata.get("sample_stem_path")
-            if sample_stem_path:
-                return sample_stem_path
-        return None
-
     def _load_selected_samples(self) -> JobHandle | None:
         """Load the selected sample and add its layers to the viewer."""
         if (
@@ -347,25 +339,21 @@ class SamplesLoadingWidget(Container):
             return None
 
         # Only one sample may be open at a time
-        loaded_sample = self._loaded_sample()
-        if loaded_sample:
+        workspace = Workspace.of(self._viewer)
+        open_sample = workspace.sample
+        if open_sample is not None:
             QMessageBox.information(
                 None,
                 "Image already loaded",
-                f"The image \u00ab{loaded_sample}\u00bb is still open.\n\n"
+                f"The image \u00ab{open_sample.paths.stem}\u00bb is still "
+                "open.\n\n"
                 "Please close it first (remove its layers) before loading "
                 "another image.",
             )
             return None
 
-        handle = start_loading(
-            self._viewer,
-            [
-                str(Path(self.project_directory) / sample)
-                for sample in self._sample_select_widget.value
-            ],
-            self.project_directory,
-        )
+        (sample,) = self._sample_select_widget.value
+        handle = workspace.open(SamplePaths(sample))
         # Then the CWT visualization of the samples, if any
         handle.connect(
             on_finished=lambda _handle: self._on_sample_loading_finished()

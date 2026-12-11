@@ -5,7 +5,7 @@ Reader plugin for ROXAS AI-specific file formats.
 import ast
 import json
 from pathlib import Path
-from typing import Any, Callable, List, Optional, Tuple, Union
+from typing import Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -28,90 +28,6 @@ Image.MAX_IMAGE_PIXELS = None
 # Get file extensions from settings
 settings = SettingsManager()
 
-
-def napari_get_reader(path: Union[str, List[str]]) -> Optional[Callable]:
-    """
-    Return a reader function if the path is recognized by this reader plugin.
-
-    Parameters
-    ----------
-    path : str or list of str
-        Path to file, or list of paths.
-
-    Returns
-    -------
-    function or None
-        If the path is a recognized format, return a function that accepts the
-        same path or list of paths, and returns a list of layer data tuples.
-    """
-    # Handle the case where a single path is provided as a string
-    if isinstance(path, str):
-        # Check if the path is a directory
-        if Path(path).is_dir():
-            return read_directory
-
-        # Check if the path is a file that can be read
-        if is_supported_file(path):
-            return read_files
-
-    # Handle the case where a list of paths is provided
-    elif isinstance(path, list):
-        # Check if any file in the list is one we can read
-        if any(is_supported_file(p) for p in path if isinstance(p, str)):
-            return read_files
-
-    # If we can't read the file, return None
-    return None
-
-
-def is_supported_file(path: str) -> bool:
-    """
-    Check if a file is supported by this reader.
-
-    Parameters
-    ----------
-    path : str
-        Path to the file
-
-    Returns
-    -------
-    bool
-        True if the file is supported, False otherwise
-    """
-    path_lower = path.lower()
-
-    # Get file extension settings and join the parts
-    scan_content_ext = settings.get("file_extensions.scan_file_extension")[0]
-    cells_content_ext = settings.get("file_extensions.cells_file_extension")[0]
-    rings_content_ext = settings.get("file_extensions.rings_file_extension")[0]
-
-    cells_table_content_ext = settings.get(
-        "file_extensions.cells_table_file_extension"
-    )[0]
-    rings_table_content_ext = settings.get(
-        "file_extensions.rings_table_file_extension"
-    )[0]
-
-    # Check for all supported file types with a single endswith call
-    return all(
-        (
-            any(
-                ext in path_lower
-                for ext in [
-                    scan_content_ext,
-                    cells_content_ext,
-                    rings_content_ext,
-                ]
-            ),
-            all(
-                ext not in path_lower
-                for ext in [
-                    cells_table_content_ext,
-                    rings_table_content_ext,
-                ]
-            ),
-        )
-    )
 
 def _map_sample_stem_path(
     meta: dict,
@@ -491,73 +407,3 @@ def read_scan_file(path: str) -> Tuple[np.ndarray, dict, str]:
     add_kwargs["metadata"]["path"] = path
 
     return data, add_kwargs, "image"
-
-
-def read_files(paths: Union[str, List[str]]) -> List[Tuple[Any, dict, str]]:
-    """
-    Read supported files and return layer data.
-
-    Parameters
-    ----------
-    paths : str or list of str
-        Path(s) to file(s)
-
-    Returns
-    -------
-    list of tuples
-        List of (data, add_kwargs, layer_type) tuples
-    """
-    # Ensure paths is a list
-    if isinstance(paths, str):
-        paths = [paths]
-
-    # Initialize return list
-    layers = []
-
-    # Get file extension settings and join the parts
-    # Get file extension settings and join the parts
-    scan_content_ext = settings.get("file_extensions.scan_file_extension")[0]
-    cells_content_ext = settings.get("file_extensions.cells_file_extension")[0]
-    rings_content_ext = settings.get("file_extensions.rings_file_extension")[0]
-
-    # Process each path
-    for path in paths:
-        # Skip unsupported files
-        if not is_supported_file(path):
-            continue
-
-        # Process based on file type
-        if cells_content_ext in path.lower():
-            layers.append(read_cells_file(path))
-        elif rings_content_ext in path.lower():
-            layers.append(read_rings_file(path))
-        elif scan_content_ext in path.lower():
-            layers.append(read_scan_file(path))
-
-    return layers
-
-
-def read_directory(path: str) -> List[Tuple[Any, dict, str]]:
-    """
-    Read all supported files from a directory and its subdirectories.
-
-    Parameters
-    ----------
-    path : str
-        Path to directory
-
-    Returns
-    -------
-    list of tuples
-        List of (data, add_kwargs, layer_type) tuples
-    """
-    # List to store all found files
-    files = []
-
-    # Walk through the directory and its subdirectories using pathlib
-    for file_path in Path(path).rglob("*"):
-        if file_path.is_file():
-            files.append(str(file_path))
-
-    # Use the existing read_files function to process the files
-    return read_files(files)

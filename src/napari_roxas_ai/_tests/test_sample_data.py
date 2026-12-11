@@ -1,47 +1,40 @@
 import numpy as np
 
 from napari_roxas_ai._sample_data import load_sample_data
+from napari_roxas_ai._workspace import Workspace
 
 
-def test_load_sample_data(qapp):
-    # Downloads the sample data if missing, waiting in a Qt event loop
-    # Call the function to load sample data
-    sample_data = load_sample_data()
+def test_load_sample_data_opens_the_sample(
+    make_napari_viewer, sync_runner, sample_data_dir
+):
+    viewer = make_napari_viewer()
 
-    # Ensure we get a list with three elements
-    assert isinstance(sample_data, list), "Sample data should be a list"
-    assert len(sample_data) == 3, "Sample data should contain three elements"
+    # The workspace adds the layers, napari gets none
+    assert load_sample_data() == []
 
-    # Ensure each entry has the correct format: (data, metadata, layer_type)
-    for entry in sample_data:
-        assert (
-            isinstance(entry, tuple) and len(entry) == 3
-        ), "Each entry should be a tuple of (data, metadata, layer_type)"
+    sample = Workspace.of(viewer).sample
+    assert sample is not None and sample.name == "conifer_sample"
+    # From bottom to top: scan -> cells -> rings
+    assert [layer.name for layer in viewer.layers] == [
+        "conifer_sample.scan",
+        "conifer_sample.cells",
+        "conifer_sample.rings",
+    ]
+    for layer in viewer.layers:
+        assert isinstance(layer.data, np.ndarray) and layer.data.size > 0
 
-        data, metadata, layer_type = entry
 
-        # Check data is a NumPy array and not empty
-        assert isinstance(
-            data, np.ndarray
-        ), "Image data should be a NumPy array"
-        assert data.size > 0, "Image data should not be empty"
+def test_load_sample_data_while_an_image_is_open_does_nothing(
+    make_napari_viewer, sync_runner, sample_data_dir
+):
+    viewer = make_napari_viewer()
+    load_sample_data()
+    sample = Workspace.of(viewer).sample
 
-        # Check metadata is a dictionary with a "name" key
-        assert isinstance(metadata, dict), "Metadata should be a dictionary"
-        assert "name" in metadata, "Metadata should contain a 'name' key"
+    assert load_sample_data() == []
 
-        # Ensure layer type is either "image" or "labels"
-        assert layer_type in {
-            "image",
-            "labels",
-        }, "Layer type should be 'image' or 'labels'"
-
-    # Ensure layer order from bottom to top: scan -> cells -> rings
-    assert sample_data[0][2] == "image" and "scan" in sample_data[0][1]["name"].lower()
-    assert sample_data[1][2] == "labels" and "cells" in sample_data[1][1]["name"].lower()
-    assert sample_data[2][2] == "labels" and "rings" in sample_data[2][1]["name"].lower()
-
-    print("All sample data tests passed!")
+    assert Workspace.of(viewer).sample is sample
+    assert len(viewer.layers) == 3
 
 
 def test_load_sample_data_without_download_loads_nothing(monkeypatch):

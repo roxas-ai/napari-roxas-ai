@@ -9,6 +9,7 @@ from napari_roxas_ai._measurements._sample_measurer import (
     load_cwt_visualization_json,
 )
 from napari_roxas_ai._settings import SettingsManager
+from napari_roxas_ai._workspace import Sample, SamplePaths, Workspace
 
 
 @pytest.fixture
@@ -296,6 +297,10 @@ def test_single_sample_measurements_cwt_layer_and_json(
 
     cells_file = tmp_path / "tree1.cells.png"
     cells_file.touch()
+    (tmp_path / "tree1.metadata.json").write_text(
+        '{"spatial_resolution": 1.0, "sample_type": "conifer"}'
+    )
+    Workspace.of(viewer).sample = Sample(SamplePaths("tree1"))
 
     viewer.add_labels(
         np.zeros((50, 50), dtype=np.uint8),
@@ -303,6 +308,7 @@ def test_single_sample_measurements_cwt_layer_and_json(
         metadata={
             "file_path": str(cells_file),
             "sample_name": "tree1",
+            "sample_stem_path": "tree1",
             "spatial_resolution": 1.0,
             "sample_type": "conifer",
         },
@@ -410,6 +416,10 @@ def test_single_sample_measurements_cwt_layer_disabled(
 
     cells_file = tmp_path / "tree2.cells.png"
     cells_file.touch()
+    (tmp_path / "tree2.metadata.json").write_text(
+        '{"spatial_resolution": 1.0, "sample_type": "conifer"}'
+    )
+    Workspace.of(viewer).sample = Sample(SamplePaths("tree2"))
 
     viewer.add_labels(
         np.zeros((50, 50), dtype=np.uint8),
@@ -417,6 +427,7 @@ def test_single_sample_measurements_cwt_layer_disabled(
         metadata={
             "file_path": str(cells_file),
             "sample_name": "tree2",
+            "sample_stem_path": "tree2",
             "spatial_resolution": 1.0,
             "sample_type": "conifer",
         },

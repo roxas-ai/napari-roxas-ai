@@ -2,41 +2,39 @@
 This module provides sample data to experiment with the plugin
 """
 
+import napari
+from napari.utils.notifications import show_warning
 from PIL import Image
 
 from napari_roxas_ai._assets_files import SAMPLE_DATA, wait_for_assets
-from napari_roxas_ai._reader import read_directory
+from napari_roxas_ai._workspace import SamplePaths, Workspace
 
 # Disable DecompressionBomb warnings for large images
 Image.MAX_IMAGE_PIXELS = None
 
 
-def _layer_order_key(layer_tuple):
-    """Sort key to ensure layers are loaded from bottom to top: scan -> cells -> rings."""
-    _, add_kwargs, layer_type = layer_tuple
-    name = str(add_kwargs.get("name", "")).lower() if isinstance(add_kwargs, dict) else ""
-    if layer_type == "image" or "scan" in name:
-        return 0
-    if "cells" in name:
-        return 1
-    if "rings" in name:
-        return 2
-    return 3
-
-
 def load_sample_data():
     """
-    Load the sample data for the conifer dataset.
-    This function reads the sample data files from the specified directory
-    and returns a list of layer data tuples ordered from bottom to top:
-    input image (scan) -> cells -> rings.
+    Open the conifer sample in the current viewer, like the loading widget
+    opens an image.
 
-    The sample data is downloaded first if missing; nothing is loaded if
-    the download is cancelled or fails.
+    The sample data is downloaded first if missing; nothing is opened if the
+    download is cancelled or fails, or while another image is open. The
+    layers are added by the workspace, so napari's sample data hook gets
+    none.
     """
-    # napari's sample data hook must return the layers: wait for them
     if not wait_for_assets([SAMPLE_DATA]):
         return []
-    layers = read_directory(str(SAMPLE_DATA.directory))
-    return sorted(layers, key=_layer_order_key)
-
+    viewer = napari.current_viewer()
+    if viewer is None:
+        return []
+    workspace = Workspace.of(viewer)
+    if workspace.sample is not None:
+        show_warning(
+            "Please close the open image (remove its layers) before loading "
+            "the sample data."
+        )
+        return []
+    stem = SAMPLE_DATA.directory / "conifer_sample" / "conifer_sample"
+    workspace.open(SamplePaths(stem.as_posix()))
+    return []

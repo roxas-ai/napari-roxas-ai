@@ -4,11 +4,12 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
+from PIL import Image
 from qtpy.QtWidgets import QAbstractItemView
 
 from napari_roxas_ai._job_runner import JobHandle, _runner
 from napari_roxas_ai._jobs import Job, Progress
-from napari_roxas_ai._loading import _actions, _samples_loading_widget
+from napari_roxas_ai._loading import _samples_loading_widget
 from napari_roxas_ai._loading._samples_loading_widget import (
     MAX_PROJECT_DIRECTORY_CHARS,
     MAX_VISIBLE_IMAGE_ROWS,
@@ -17,6 +18,7 @@ from napari_roxas_ai._loading._samples_loading_widget import (
     _elide_path,
 )
 from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
+from napari_roxas_ai._workspace import Workspace, workspace
 
 
 @pytest.fixture
@@ -33,11 +35,14 @@ def settings(tmp_path, monkeypatch):
 
 @pytest.fixture
 def project(tmp_path):
-    """A project directory with two prepared samples."""
+    """A project directory with two prepared samples (a scan each)."""
     directory = tmp_path / "project"
     directory.mkdir()
     for name in ("sample_1", "sample_2"):
         (directory / f"{name}.metadata.json").write_text("{}")
+        Image.fromarray(np.zeros((5, 5), dtype=np.uint8)).save(
+            directory / f"{name}.scan.png"
+        )
     return directory
 
 
@@ -188,56 +193,66 @@ def test_only_one_image_can_be_selected(widget):
     )
 
 
-def test_loading_is_refused_while_an_image_is_open(widget):
-    widget._viewer.add_image(
-        np.zeros((5, 5)), metadata={"sample_stem_path": "sample_1"}
-    )
+def test_loading_is_refused_while_an_image_is_open(widget, sync_runner):
+    widget._sample_select_widget.value = "sample_1"
+    widget._load_samples_button.press()
     widget._sample_select_widget.value = "sample_2"
 
     with patch.object(
         _samples_loading_widget.QMessageBox, "information"
-    ) as mock_info, patch.object(
-        _samples_loading_widget, "start_loading"
-    ) as mock_start:
+    ) as mock_info, patch.object(Workspace, "open") as mock_open:
         widget._load_samples_button.press()
 
     mock_info.assert_called_once()
     assert "sample_1" in mock_info.call_args.args[2]
-    mock_start.assert_not_called()
+    mock_open.assert_not_called()
+
+
+def test_loading_is_allowed_once_the_open_image_is_closed(
+    widget, sync_runner
+):
+    widget._sample_select_widget.value = "sample_1"
+    widget._load_samples_button.press()
+    widget._viewer.layers.clear()
+    widget._sample_select_widget.value = "sample_2"
+
+    widget._load_samples_button.press()
+
+    assert Workspace.of(widget._viewer).sample.paths.stem == "sample_2"
+    assert [layer.name for layer in widget._viewer.layers] == [
+        "sample_2.scan"
+    ]
 
 
 def test_loading_without_selection_does_nothing(widget):
-    with patch.object(_samples_loading_widget, "start_loading") as mock_start:
+    with patch.object(Workspace, "open") as mock_open:
         widget._load_samples_button.press()
 
-    mock_start.assert_not_called()
+    mock_open.assert_not_called()
 
 
 def test_double_click_loads_the_image(widget):
     widget._sample_select_widget.value = "sample_1"  # selected by the click
     list_widget = widget._sample_select_widget.native
     with patch.object(
-        _samples_loading_widget,
-        "start_loading",
+        Workspace,
+        "open",
         return_value=JobHandle(Job("Loading", lambda: None)),
-    ) as mock_start:
+    ) as mock_open:
         list_widget.itemDoubleClicked.emit(list_widget.item(0))
 
-    mock_start.assert_called_once()
+    mock_open.assert_called_once()
 
 
 def test_double_click_while_loading_does_not_load_again(widget):
     loading = JobHandle(Job("Loading", lambda: None))  # still running
     widget._sample_select_widget.value = "sample_1"  # selected by the click
     list_widget = widget._sample_select_widget.native
-    with patch.object(
-        _samples_loading_widget, "start_loading", return_value=loading
-    ) as mock_start:
+    with patch.object(Workspace, "open", return_value=loading) as mock_open:
         list_widget.itemDoubleClicked.emit(list_widget.item(0))
         list_widget.itemDoubleClicked.emit(list_widget.item(0))
 
-    mock_start.assert_called_once()
-
+    mock_open.assert_called_once()
 
 
 def test_loading_adds_the_sample_layers(
@@ -254,17 +269,18 @@ def test_loading_adds_the_sample_layers(
     names = [layer.name for layer in widget._viewer.layers]
     for kind in ("scan", "cells", "rings"):
         assert f"conifer_sample.{kind}" in names
+    assert Workspace.of(widget._viewer).sample.name == "conifer_sample"
     assert widget._load_samples_button.enabled
 
 
 def test_failed_loading_reports_and_leaves_the_widget_usable(
     widget, sync_runner, monkeypatch
 ):
-    def failing_load_samples(sample_stem_paths, project_directory):
+    def failing_read_layers(paths):
         yield Progress(0, 3)
         raise OSError("damaged file")
 
-    monkeypatch.setattr(_actions, "load_samples", failing_load_samples)
+    monkeypatch.setattr(workspace, "read_layers", failing_read_layers)
     errors = []
     monkeypatch.setattr(_runner, "show_error", errors.append)
     widget._sample_select_widget.value = "sample_1"
@@ -272,6 +288,8 @@ def test_failed_loading_reports_and_leaves_the_widget_usable(
     widget._load_samples_button.press()
 
     assert errors == ["Loading failed: damaged file"]
+    # Nothing was read: the sample is closed again
+    assert Workspace.of(widget._viewer).sample is None
     assert widget._load_samples_button.enabled
 
 

@@ -14,6 +14,7 @@ from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._settings._settings_widget import SettingsWidget
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
+from napari_roxas_ai._workspace import Key, Workspace
 from ._actions import start_measuring
 from ._operations import MeasurementResult
 
@@ -538,10 +539,21 @@ class SingleSampleMeasurementsWidget(Container):
         else:
             measurement = "rings"
 
-        # Scale and sample type: from the cells layer when measuring cells
-        reference_layer = cells_layer if measure_cells else rings_layer
+        # Scale and sample type: from the open sample
+        sample = Workspace.of(self._viewer).sample
+        if sample is None:
+            show_info("No image is open. Please load one first.")
+            return None
+        spatial_resolution = sample.metadata.get(Key.SPATIAL_RESOLUTION)
+        sample_type = sample.metadata.get(Key.SAMPLE_TYPE)
+        if spatial_resolution is None or sample_type is None:
+            show_info(
+                f"The metadata of {sample.name} has no spatial resolution "
+                "or sample type."
+            )
+            return None
         config = {
-            "pixels_per_um": reference_layer.metadata["spatial_resolution"],
+            "pixels_per_um": spatial_resolution,
             "cluster_dbl_cwt_threshold": settings.get(
                 "measurements.cluster_dbl_cwt_threshold"
             ),
@@ -572,7 +584,7 @@ class SingleSampleMeasurementsWidget(Container):
             "sample_interval": settings.get(
                 "cwt_visualization.sample_interval", 25
             ),
-            "sample_type": reference_layer.metadata["sample_type"],
+            "sample_type": sample_type,
         }
 
         handle = start_measuring(
