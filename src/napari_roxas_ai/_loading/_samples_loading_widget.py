@@ -17,7 +17,7 @@ from qtpy.QtWidgets import (
 
 from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._settings._settings_manager import SettingsManager
-from napari_roxas_ai._workspace import Kind, SamplePaths, Workspace
+from napari_roxas_ai._workspace import SamplePaths, Workspace
 from napari_roxas_ai.shortcuts import (
     install_wasd_shortcuts,
     has_shortcuts_applied,
@@ -26,7 +26,7 @@ from napari_roxas_ai.shortcuts import (
 )
 from napari_roxas_ai._edition._rings_layer_editor import RingsLayerEditorWidget
 from napari_roxas_ai._measurements import (
-    create_or_update_cwt_circles_layer,
+    show_cwt_circles,
 )
 
 
@@ -358,12 +358,10 @@ class SamplesLoadingWidget(Container):
         if cwt_enabled is None:
             cwt_enabled = True
         sample = Workspace.of(self._viewer).sample
-        if not cwt_enabled or sample is None or sample.cwt is None:
+        if not cwt_enabled or sample is None:
             return
-        cells_layer = Workspace.of(self._viewer).find(Kind.CELLS)
-        create_or_update_cwt_circles_layer(
-            self._viewer,
-            sample,
-            scale=getattr(cells_layer, "scale", None),
-        )
-        show_info(f"Loaded CWT visualization from {sample.paths.cwt.name}")
+        show_cwt_circles(self._viewer, sample)
+        if sample.measurements.cwt is not None:
+            show_info(
+                f"Loaded CWT visualization from {sample.paths.cwt.name}"
+            )

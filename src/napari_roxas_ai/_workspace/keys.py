@@ -1,7 +1,7 @@
 """
 The kinds of the plugin's layers (``Kind``, in their metadata under
-``LayerKey``) and the keys of a sample's metadata
-(``<sample>.metadata.json``).
+``LayerKey``), the keys of a sample's metadata (``<sample>.metadata.json``),
+and what of a sample can be unsaved (``Part``) or stale (``Output``).
 
 ``SPEC`` holds the type of each key's values and the decimals floats are
 written with. User-defined fields (``samples_metadata.fields`` in the
@@ -152,5 +152,42 @@ SPEC: dict[Key, KeySpec] = {
 
 # The stored reference series meaning "none selected"
 NO_REFERENCE_SERIES = "NA"
+
+
+class Part(Enum):
+    """What of a sample can be unsaved."""
+
+    CELLS = "cells"
+    RINGS = "rings"
+    METADATA = "metadata"
+    # The cells table, rings table and CWT data
+    MEASUREMENTS = "measurements"
+
+
+class Output(Enum):
+    """What is drawn from a sample when it is saved."""
+
+    ANNOTATED_IMAGE = "annotated_image"
+    REFERENCE_PLOT = "reference_plot"
+
+
+# What each output is drawn from: a change to one of its parts or keys
+# makes it stale
+OUTPUT_INPUTS: dict[Output, tuple[frozenset[Part], frozenset[Key]]] = {
+    Output.ANNOTATED_IMAGE: (
+        frozenset({Part.CELLS, Part.RINGS}),
+        frozenset({Key.RINGS_OUTMOST_COMPLETE_YEAR}),
+    ),
+    Output.REFERENCE_PLOT: (
+        frozenset({Part.RINGS}),
+        frozenset(
+            {
+                Key.RINGS_OUTMOST_COMPLETE_YEAR,
+                Key.REFERENCE_SERIES,
+                Key.SPATIAL_RESOLUTION,
+            }
+        ),
+    ),
+}
 
 assert set(SPEC) == set(Key), "every Key needs a KeySpec"

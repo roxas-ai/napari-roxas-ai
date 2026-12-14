@@ -1,27 +1,19 @@
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from napari_roxas_ai._jobs import Progress
-from napari_roxas_ai._saving._operations import (
-    LayerSnapshot,
-    save_layers,
-    snapshot_paths,
-)
-from napari_roxas_ai._workspace import Key, SamplePaths
-from napari_roxas_ai._writer import write_cells_table, write_rings_table
-from napari_roxas_ai._writer.annotated import save_sample_annotated_image
+from napari_roxas_ai._workspace import Key
 
 from .._utils._metadata_keys import MEASUREMENT_PARAMETER_KEYS
 from .._utils._version_utils import (
     get_measurement_operator,
     get_software_version,
 )
-from ._sample_measurer import SampleAnalyzer, save_cwt_visualization_json
+from ._sample_measurer import SampleAnalyzer
 
 
 def measure_sample(
@@ -62,159 +54,67 @@ def measure_sample(
 
 
 @dataclass
-class MeasuredLayer:
-    """What changes on a measured layer: applied to it once saved."""
-
-    features: pd.DataFrame
-    metadata: dict
-    data: np.ndarray | None = None  # replaced cells data, if any
-
-
-@dataclass
 class MeasurementResult:
-    cells: MeasuredLayer | None = None
-    rings: MeasuredLayer | None = None
-    annotated_path: Path | None = None
-    # The CWT visualisation data of the measured cells
+    """What measuring gives, for the sample."""
+
+    # The cells table, rings table and CWT data measured (None: not
+    # measured)
+    cells: pd.DataFrame | None = None
+    rings: pd.DataFrame | None = None
     cwt: dict | None = None
+    # The cleaned cells, in the type of the measured data (None: unchanged)
+    cells_data: np.ndarray | None = None
     # The sample's metadata values of the run
     values: dict[Key, Any] = field(default_factory=dict)
 
 
-def measure_and_save(
+def measure(
     config: dict[str, Any],
     measurement: str,
-    cells_layer: LayerSnapshot | None,
-    rings_layer: LayerSnapshot | None,
-    cells_array: np.ndarray,
+    cells_data: np.ndarray,
     rings_table: pd.DataFrame | None,
-    project_dir: str,
+    sample_name: str,
 ):
     """
-    Measure a sample, write the measured layers and the annotated image.
-    Returns a MeasurementResult, that should be applied to the layers by
-    the caller.
+    Measure a sample ("both", "cells" or "rings"; the rings need a cells
+    array of the sample's shape only). Writes nothing: returns a
+    MeasurementResult.
     """
-    # Steps: measuring, saving, drawing the annotated image (with rings)
-    loaded_rings = rings_layer.kwargs.get("features") if rings_layer else None
-    has_rings = measurement in ("both", "rings") or (
-        loaded_rings is not None and not loaded_rings.empty
-    )
-    total = 2 + int(has_rings)
-
-    yield Progress(0, total, "Measuring…")
+    yield Progress(0, 1, "Measuring…")
     cells_table, rings_table, cleaned_cells_array, cwt_vis_data = (
         measure_sample(
-        config,
-        measurement,
-        cells_array.astype("uint8") * 255,
-        rings_table,
+            config, measurement, cells_data.astype("uint8") * 255, rings_table
         )
     )
 
-    # One timestamp per measurement run: cells and rings carry the same value
-    run_metadata = {
-        "meas_created_at": datetime.now().isoformat(),
-        "sw_version": get_software_version(),
-        "meas_by": get_measurement_operator(),
-    }
-    project_path = Path(project_dir)
+    # One timestamp per measurement run
     result = MeasurementResult(
-        values={Key(key): value for key, value in run_metadata.items()}
+        values={
+            Key.MEAS_CREATED_AT: datetime.now().isoformat(),
+            Key.SW_VERSION: get_software_version(),
+            Key.MEAS_BY: get_measurement_operator(),
+        }
     )
-    to_save = []
-
     if not cells_table.empty:
-        data = cells_layer.data
+        result.cells = cells_table
         if cleaned_cells_array is not None:
-            data = _cells_layer_data(cells_layer.data, cleaned_cells_array)
+            result.cells_data = _cells_layer_data(
+                cells_data, cleaned_cells_array
+            )
+        if cwt_vis_data is not None:
+            result.cwt = {**cwt_vis_data, "sample_name": sample_name}
         # Cells-only parameters, recorded so the run can be reproduced
-        parameters = {
-            key: float(config[key])
-            for key in MEASUREMENT_PARAMETER_KEYS
-            if key in config
-        }
         result.values.update(
-            {Key(key): value for key, value in parameters.items()}
+            {
+                Key(key): float(config[key])
+                for key in MEASUREMENT_PARAMETER_KEYS
+                if key in config
+            }
         )
-        metadata = {
-            **cells_layer.kwargs["metadata"],
-            **run_metadata,
-            **parameters,
-        }
-        _default_file_path(
-            metadata, cells_layer.name, project_path, ".cells.png"
-        )
-        result.cells = MeasuredLayer(
-            features=cells_table,
-            metadata=metadata,
-            data=data if cleaned_cells_array is not None else None,
-        )
-        cells_saved = _snapshot(cells_layer.name, data, metadata, cells_table)
-        to_save.append(cells_saved)
-
     if not rings_table.empty:
-        metadata = {**rings_layer.kwargs["metadata"], **run_metadata}
-        _default_file_path(
-            metadata, rings_layer.name, project_path, ".rings.png"
-        )
-        result.rings = MeasuredLayer(features=rings_table, metadata=metadata)
-        rings_saved = _snapshot(
-            rings_layer.name, rings_layer.data, metadata, rings_table
-        )
-        to_save.append(rings_saved)
-
-    # Annotated image, next to the sample: with the new rings, or the
-    # loaded ones when only the cells were measured
-    rings_features = rings_table
-    if rings_features.empty and rings_layer is not None:
-        rings_features = rings_layer.kwargs.get("features", pd.DataFrame())
-    measured = result.rings or result.cells
-    sample_metadata = (
-        measured.metadata
-        if measured is not None
-        else (rings_layer or cells_layer).kwargs["metadata"]
-    )
-    sample_path = _sample_path(sample_metadata, project_path)
-    draw_annotated = (
-        sample_path is not None
-        and rings_features is not None
-        and not rings_features.empty
-    )
-
-    # Saving is one step: its own progress (per layer) is not shown
-    total = 2 + int(draw_annotated)
-    yield Progress(1, total, "Saving…")
-    for _event in save_layers(to_save):
-        pass
-    # Only measuring writes the measurement tables
-    if result.cells is not None:
-        write_cells_table(snapshot_paths(cells_saved), cells_table)
-    if result.rings is not None:
-        write_rings_table(snapshot_paths(rings_saved), rings_table)
-    if result.cells is not None and cwt_vis_data is not None:
-        # The CWT circles, in the sample's CWT file
-        paths = snapshot_paths(cells_saved)
-        cwt_vis_data["sample_name"] = (
-            cells_saved.kwargs["metadata"].get("sample_name") or paths.name
-        )
-        save_cwt_visualization_json(paths.cwt, cwt_vis_data)
-        result.cwt = cwt_vis_data
-
-    if draw_annotated:
-        yield Progress(2, total, "Drawing the annotated image…")
-        result.annotated_path = save_sample_annotated_image(
-            SamplePaths(sample_path.as_posix()), rings_features
-        )
+        result.rings = rings_table
+    yield Progress(1, 1)
     return result
-
-
-def _snapshot(name, data, metadata, features) -> LayerSnapshot:
-    return LayerSnapshot(
-        name=name,
-        data=data,
-        kwargs={"name": name, "metadata": metadata, "features": features},
-    )
 
 
 def _cells_layer_data(original: np.ndarray, cleaned: np.ndarray) -> np.ndarray:
@@ -226,24 +126,3 @@ def _cells_layer_data(original: np.ndarray, cleaned: np.ndarray) -> np.ndarray:
             return (cleaned > 0).astype(original.dtype)
         return cleaned.astype(original.dtype)
     return (cleaned > 0).astype(original.dtype)
-
-
-def _default_file_path(metadata, layer_name, project_path, extension) -> None:
-    """Layers without a file path are written to the project root."""
-    if metadata.get("file_path") is None:
-        sample_name = metadata.get("sample_name", layer_name)
-        metadata["file_path"] = str(project_path / f"{sample_name}{extension}")
-
-
-def _sample_path(metadata: dict, project_path: Path) -> Path | None:
-    """The sample stem of a layer, as the writer computes it."""
-    stem = metadata.get("sample_stem_path")
-    if isinstance(stem, str) and stem.strip():
-        return (project_path / stem).resolve()
-    if not metadata.get("file_path"):
-        return None
-    file_path = Path(metadata["file_path"])
-    sample_name = metadata.get("sample_name")
-    if not isinstance(sample_name, str) or not sample_name.strip():
-        sample_name = Path(file_path.stem).stem
-    return file_path.parent / sample_name

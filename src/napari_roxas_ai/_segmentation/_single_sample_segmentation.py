@@ -27,9 +27,6 @@ from napari_roxas_ai._jobs import Job, JobTag
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._utils import make_binary_labels_colormap
 from napari_roxas_ai._workspace import Key, Kind, Sample, Workspace
-from napari_roxas_ai._writer.annotated import (
-    TBR_save_layers_annotated_image,
-)
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from .._utils._metadata_keys import SAMPLE_METADATA_PREFIXES
@@ -101,8 +98,6 @@ def apply_segmentation_results_to_viewer(
             )
 
         cells_layer.scale = input_scale
-        # New segmentation, not yet written to disk
-        cells_layer.metadata["_is_dirty"] = True
 
     # --- RINGS ---
     if "rings" in results:
@@ -143,49 +138,45 @@ def apply_segmentation_results_to_viewer(
             )
 
         rings_layer.scale = input_scale
-        # New segmentation, not yet written to disk
-        rings_layer.metadata["_is_dirty"] = True
 
         # Apply / merge features
         new_df = rings.get("features", None)
 
-        with rings_layer.events.blocker():
-            if new_df is not None and not new_df.empty:
-                df = new_df.copy()
+        if new_df is not None and not new_df.empty:
+            df = new_df.copy()
 
-                # Normalize YEAR
-                if "YEAR" not in df.columns:
-                    if "ring_year" in df.columns:
-                        df = df.rename(columns={"ring_year": "YEAR"})
-                    else:
-                        # Pre-fill YEAR based on last_year and number of boundaries
-                        n = len(df)
-                        df["YEAR"] = list(range(last_year - n + 1, last_year + 1))
+            # Normalize YEAR
+            if "YEAR" not in df.columns:
+                if "ring_year" in df.columns:
+                    df = df.rename(columns={"ring_year": "YEAR"})
+                else:
+                    # Pre-fill YEAR based on last_year and number of boundaries
+                    n = len(df)
+                    df["YEAR"] = list(range(last_year - n + 1, last_year + 1))
 
-                # Ensure enabled exists
-                if "enabled" not in df.columns:
-                    df["enabled"] = True
-                    if len(df) > 0:
-                        df.loc[df.index[0], "enabled"] = False
+            # Ensure enabled exists
+            if "enabled" not in df.columns:
+                df["enabled"] = True
+                if len(df) > 0:
+                    df.loc[df.index[0], "enabled"] = False
 
-                # Replace existing features: the new boundaries (with the dummy
-                # top boundary) don't map row by row onto the old table, and
-                # YEAR / enabled are recomputed by update_rings_geometries
-                rings_layer.features = df
+            # Replaces the existing features: the new boundaries (with the
+            # dummy top boundary) don't map row by row onto the old table,
+            # and YEAR / enabled are recomputed by update_rings_geometries
+        elif not rings_layer.features.empty:
+            df = rings_layer.features
+        else:
+            df = pd.DataFrame({"RBXY": [], "YEAR": [], "enabled": []})
 
-            # Ensure rings_layer.features exists before update_rings_geometries
-            if getattr(rings_layer, "features", None) is None or rings_layer.features.empty:
-                rings_layer.features = pd.DataFrame({"RBXY": [], "YEAR": [], "enabled": []})
-
-            new_rings_table, new_rings_raster, new_colormap = update_rings_geometries(
-                rings_table=rings_layer.features,
-                last_year=last_year,
-                image_shape=rings_layer.data.shape,
-            )
-
-            rings_layer.features = new_rings_table
-            rings_layer.data = new_rings_raster
-            rings_layer.colormap = new_colormap
+        new_rings_table, new_rings_raster, new_colormap = update_rings_geometries(
+            rings_table=df,
+            last_year=last_year,
+            image_shape=rings_layer.data.shape,
+        )
+        # Assigned, not blocked: the sample hears of the new boundaries
+        rings_layer.features = new_rings_table
+        rings_layer.data = new_rings_raster
+        rings_layer.colormap = new_colormap
 
     sample.set(values)
 
@@ -507,8 +498,4 @@ class SingleSampleSegmentationWidget(Container):
             rings_model_file=self.rings_model_file,
             decay_model_file=self.decay_model_file,
         )
-
-        # Write the annotated image for an immediate check of the segmentation,
-        # drawn from the scan and masks in memory
-        TBR_save_layers_annotated_image(self._viewer.layers, stem)
 

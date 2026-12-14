@@ -12,6 +12,8 @@ from napari_roxas_ai._workspace import (
     NO_REFERENCE_SERIES,
     Key,
     Kind,
+    Output,
+    Part,
     Sample,
     SamplePaths,
     Workspace,
@@ -280,11 +282,10 @@ def test_applying_dates_the_sample_and_records_the_series(crossdating):
 
     assert sample.metadata[Key.RINGS_OUTMOST_COMPLETE_YEAR] == 2060
     assert sample.metadata[Key.REFERENCE_SERIES] == "RAL16A"
-    # Mirrored into the layer, whose save writes them
-    assert layer.metadata["rings_outmost_complete_year"] == 2060
-    assert layer.metadata["reference_series"] == "RAL16A"
     assert list(layer.features["YEAR"]) == list(range(2051, 2061))
-    assert layer.metadata["_is_dirty"] is True
+    # Unsaved: the dating and the outputs drawn from it
+    assert {Part.METADATA, Part.RINGS} <= sample.dirty
+    assert sample.stale == set(Output)
     # The series stays where it is, now without an offset, and so does the view
     assert widget.timeline.offset == 0
     assert _sample_years(widget) == (2051, 2060)

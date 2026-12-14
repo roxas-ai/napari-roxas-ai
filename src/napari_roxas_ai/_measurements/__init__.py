@@ -7,6 +7,7 @@ from ._sample_measurer import (
 from ._single_sample_measurements import (
     SingleSampleMeasurementsWidget,
     create_or_update_cwt_circles_layer,
+    show_cwt_circles,
     on_cwt_mouse_move,
 )
 
@@ -17,5 +18,6 @@ __all__ = (
     "save_cwt_visualization_json",
     "load_cwt_visualization_json",
     "create_or_update_cwt_circles_layer",
+    "show_cwt_circles",
     "on_cwt_mouse_move",
 )

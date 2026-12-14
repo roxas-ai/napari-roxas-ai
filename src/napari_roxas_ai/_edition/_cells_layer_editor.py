@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, Optional
 import cv2
 import napari.layers
 import numpy as np
-import pandas as pd
 from magicgui.widgets import (
     Container,
     PushButton,
@@ -336,8 +335,7 @@ class CellsLayerEditorWidget(Container):
             can_undo = layer is not None and bool(self._undo_stack)
         self._edit_tools.set_undo_enabled(can_undo)
         # Lets the unsaved changes guard know whether the session has edits
-        if layer is not None:
-            layer.metadata["_is_dirty"] = can_undo
+        self._workspace.editing = layer if can_undo else None
 
     def _undo_last_change(self) -> None:
         """Restore the edit layer to the state before the last change."""
@@ -455,7 +453,7 @@ class CellsLayerEditorWidget(Container):
 
     def _save_all_layers(self) -> JobHandle | None:
         """Save the unsaved layers; editing is locked meanwhile."""
-        handle = start_saving(self._viewer.layers, only_unsaved=True)
+        handle = start_saving(self._viewer)
         if handle is None:
             return None  # nothing to save (reported to the user)
 
@@ -668,15 +666,8 @@ class CellsLayerEditorWidget(Container):
 
         self._reset_undo_history()
 
-        # Remove any cwt_circles layers from viewer since cell shapes changed
-        for cwt_l in self._workspace.find_all(Kind.CWT_CIRCLES):
-            self._viewer.layers.remove(cwt_l)
-            self._layer_visibility_states.pop(cwt_l, None)
-
-        # Update the cells layer with the new geometries
+        # The new cells: their measurements (and CWT circles) are cleared
         self.input_layer.data = new_cells_raster
-        self.input_layer.features = pd.DataFrame()
-        self.input_layer.metadata["_is_dirty"] = True
 
         # Reset the button visibility
         self._edition_mode_choice.visible = True

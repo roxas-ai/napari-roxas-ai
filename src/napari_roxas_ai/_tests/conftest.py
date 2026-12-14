@@ -1,6 +1,24 @@
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def no_unanswered_dialogs(monkeypatch):
+    """
+    A message box no test answers would wait for a click and hang the run:
+    it fails the test instead. Tests expecting one patch it themselves.
+    """
+    from qtpy.QtWidgets import QMessageBox
+
+    def unanswered(*args, **kwargs):
+        texts = [a for a in args if isinstance(a, str)]
+        if args and isinstance(args[0], QMessageBox):
+            texts.append(args[0].text())
+        pytest.fail(f"Unanswered message box: {texts}", pytrace=False)
+
+    for name in ("exec", "warning", "information", "question", "critical"):
+        monkeypatch.setattr(QMessageBox, name, unanswered)
+
+
 @pytest.fixture
 def sync_runner(monkeypatch):
     """

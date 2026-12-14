@@ -94,8 +94,8 @@ For a complete reference of all available keyboard and mouse shortcuts, see the 
 | **5 - Edit cells** | Interactive curation of cell lumens (raster brush/eraser, vector polygons, lasso) | <kbd>Ctrl</kbd>+Wheel (Brush size), <kbd>Ctrl</kbd>+DblClick (Switch tool), <kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo) *(Scope: `5 - Edit cells`)* | `.cells` layer | Refined `.cells` layer |
 | **6 - Edit rings** | Interactive curation of tree-ring boundaries, nudging, wedging rings, re-runs | <kbd>Ctrl</kbd>+Arrows (1 px Nudge), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+Arrows (10 px Nudge), <kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo) *(Scope: `6 - Edit rings`)* | `.rings` layer | Refined `.rings` layer & ring years |
 | **7 - Visual crossdating** | Synchronize sample ring-width series against master reference chronologies | — | `.rings` layer & crossdating file | Synchronized ring years & reference plots |
-| **8 - Save cells & rings editing** | Persist manual edits, masks, annotated scan images, and metadata to disk | — | Active ROXAS AI layers | `.cells.png`, `.rings.tif`, `_annotated.jpg`, `.metadata.json` |
-| **9A - Measure cells & rings (individual image)** | Extract anatomical and tree-ring traits for active sample; generate CWT QA circles layer; update annotated image | Check Settings button *(Scope: `9A - Measure cells & rings`)* | `.cells` & `.rings` layers | `.cells_table.csv`, `.rings_table.csv`, `.cwt.json`, `_annotated.jpg` |
+| **8 - Save cells & rings editing** | Save the open image: its changes, measurements, metadata, annotated image and reference plot | — | The open image | `.cells.png`, `.rings.svg`, `.metadata.json`, measurement tables, `.cwt.json`, `_annotated.jpg`, `_ReferenceSeries.jpg` |
+| **9A - Measure cells & rings (individual image)** | Extract anatomical and tree-ring traits for the open image; show the CWT QA circles layer | Check Settings button *(Scope: `9A - Measure cells & rings`)* | `.cells` & `.rings` layers | Nothing until saved (8) |
 | **9B - Batch measure & update** | Batch measurement extraction, `.cwt.json` export, annotated image generation, and reference plot updates | Part of Batch Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) | Project directory / selected files | Synchronized measurement tables, `.cwt.json` files, annotated images, and reference plots |
 | **ZZ - Settings** | Preferences for hardware acceleration, visualization, tolerances, and measurements | Floating dialog via widgets or menu | User configuration | `settings.json` file |
 
@@ -272,9 +272,7 @@ The **Single Sample Segmentation Widget** performs automated deep-learning infer
 
 ### Files and Layers Saved
 - **In-Memory Layers Created / Updated**: Adds or updates the `<sample>.cells` layer (Labels), `<sample>.rings` layer (Labels), and `Rings Years` text overlay layer in the active napari viewer.
-- **Annotated Overview Image**: Automatically generates and saves the `<sample>_annotated.jpg` overview scan in the sample directory, overlaid with detected ring boundaries and calendar year labels (and optional semi-transparent cell overlays).
-- **Metadata**: Updates `<sample>.metadata.json` with detected ring count (`rings_count`) and outermost complete year (`rings_outmost_complete_year`).
-- *Note on Label Files on Disk*: The raw segmentation label rasters (`.cells.png` and `.rings.tif`) are held in memory as viewer layers ready for manual inspection/editing; they are persisted to disk when clicking **Save All Layers** (or via [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)).
+- **Nothing is written**: the new layers, the segmentation metadata and the annotated image are saved with the image ([8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)). Measurements of the replaced cells or rings no longer match them: saving removes their tables.
 
 ### Key Controls & Options
 - **Cell Segmentation Checkbox & Model Dropdown**: Checkbox to enable cell lumen detection, alongside a dropdown list to choose the trained cell model (`.pt`). Unchecking disables cell detection, the model dropdown and the decay analysis.
@@ -342,12 +340,12 @@ The **Cells Layer Editor Widget** provides interactive manual editing tools to c
     - **Edit As Vector**: Converts cell outlines into editable polygon shapes for precise vertex editing, shape adjustment, and deletion (individual shapes can be selected directly using napari's shape selection tool or via freehand lasso loops).
 - **Lasso Selection & Union (OR) Behavior**: In Vector editing mode, drawing lasso loops encloses cells. Multiple overlapping lasso polygons combine (union / OR logic) rather than toggling/canceling, allowing seamless regional selection.
 - **Undo Mechanism**: Supports a 50-step history stack (<kbd>Ctrl</kbd>+<kbd>Z</kbd> or **Undo Last Change** button) that snapshots polygon coordinates and shape types in Vector mode, and triggers napari's label brush history in Raster mode.
-- When applied, rasterizes vectors back to label masks, marks the `.cells` layer as modified (triggering unsaved change tracking), resets layer feature tables for fresh re-measurement, restores ring layer visibility, and preserves layer metadata.
+- When applied, rasterizes vectors back to label masks and updates the `.cells` layer: the image has unsaved changes, and the cell measurements and CWT circles of the old cells are dropped (measure again).
 - **Customizable Tolerances & Colors**: Polygon smoothing tolerances, line widths, and display colors can be customized in [ZZ - Settings](#zz-settings) (see [Technical Reference: Visualization Settings](../reference/technical_reference.md#3-visualization-vectorization-rasterization)).
 
 ### Files and Layers Saved
 - **In-Memory Modifications**: Changes made using Vector or Raster tools are committed to the in-memory `<sample>.cells` layer upon clicking **Apply Cell Changes**.
-- **Saving to Disk**: Clicking **Save All Layers** (or using [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)) writes the updated `<sample>.cells.png` raster directly to disk and updates `<sample>.metadata.json`. Manual saving does not redraw `<sample>_annotated.jpg` (keeping saves fast); the annotated image is automatically updated at major workflow checkpoints (segmentation, year updates, cross-dating, measurements).
+- **Saving to Disk**: **Save All Layers** saves the image (see [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)): `<sample>.cells.png`, the annotated image, and the removal of the cells table and `<sample>.cwt.json` of the old cells.
 
 ### Key Controls & Options
 - **Editing Mode**: Switch between `Vector` and `Raster` editing modes.
@@ -357,7 +355,7 @@ The **Cells Layer Editor Widget** provides interactive manual editing tools to c
 - **Undo Last Change**: Reverts the most recent edit (brush/eraser stroke, shape edit or lasso deletion) made during the active editing session (also available with <kbd>Ctrl</kbd>+<kbd>Z</kbd>).
 - **Apply Cell Changes**: Commits edits, updates the `.cells` layer, restores layer visibility, and exits editing mode.
 - **Cancel Cell Changes**: Discards pending modifications, removes the working layer, restores original layer visibility, and exits editing mode.
-- **Save All Layers**: Persists all modified sample layers, metadata, and the annotated overview image directly to disk (see [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)).
+- **Save All Layers**: Saves the image (see [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)).
 
 ### Dedicated Shortcuts
 For a complete summary of all shortcuts across the application, see the [Shortcuts Reference](../reference/shortcuts.md).
@@ -420,13 +418,12 @@ The **Rings Layer Editor Widget** enables precise curation of annual tree-ring b
 
 ### Files and Layers Saved
 - **In-Memory Modifications**: Adding, deleting, or nudging ring boundaries updates the `<sample>.rings` labels layer and `Rings Years` text overlay upon clicking **Apply Ring Changes**, marking the `.rings` layer as modified.
-- **Annotated Overview Image (`<sample>_annotated.jpg`)**: Automatically re-drawn and saved directly to disk whenever **Update Year** is clicked, reflecting the new ring year labels and boundary positions.
-- **Ring Table Synchronization (`<sample>.rings_table.csv`)**: When ring changes or year updates are applied, existing ring tables are updated to keep ring numbers and years consistent.
-- **Saving to Disk**: Clicking **Save All Layers** (or using [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)) writes the updated `<sample>.rings.tif` mask and `<sample>.metadata.json` (outermost year `rings_outmost_complete_year`, ring count `rings_count`) to disk. Manual saves do not redraw `<sample>_annotated.jpg` to keep saving instantaneous.
+- **Measurement Tables**: A new outermost year renumbers the years of the measured rings and cells; changed ring boundaries drop the ring measurements (measure again).
+- **Saving to Disk**: Nothing is written until the image is saved (see [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)): `<sample>.rings.svg`, `<sample>.metadata.json`, the tables, and the annotated image and reference plot redrawn with the new years.
 
 ### Key Controls & Options
 - **Last Complete Ring Year (SpinBox)**: Specifies the calendar year of the outermost complete annual ring. Supports calendar years from **`-100,000`** (prehistoric/BCE dates) up to **`9,999`** (CE).
-- **Update Year**: Updates the calendar year metadata, recalculates ring year labels in the viewer, and redraws the annotated overview image (`<sample>_annotated.jpg`) with the new ring years.
+- **Update Year**: Sets the outermost year of the image and recalculates the ring year labels in the viewer (saved with the image).
 - **Edit Ring Boundaries**: Enters vector polyline editing mode and displays boundary lines.
 - **Lasso Select**: Checkbox activating lasso-based vertex selection.
 - **Delete Selected Ring Vertices**: Removes all boundary vertices enclosed by the lasso selection (deleting from the topmost boundary when layers overlap).
@@ -439,9 +436,9 @@ The **Rings Layer Editor Widget** enables precise curation of annual tree-ring b
     4. **Re-enter Editing & Set Year**: Click **Edit Ring Boundaries** again and set **Rerun From Year:** to the calendar year of the manually added or corrected ring boundary.
     5. **Select Model & Re-run**: In the **Model:** dropdown, choose the ring model checkpoint (e.g., `linear_rings_conifers_v1.0.pt`) and click **Rerun Ring Segmentation**.
     6. **Iterative Re-detection**: All ring boundaries below the manually corrected ring boundary are automatically re-detected and reconstructed based on the corrected boundary geometry.
-- **Apply Ring Changes**: Validates topology, updates `.rings` labels, updates `.rings_table.csv`, and saves year metadata.
+- **Apply Ring Changes**: Validates topology and updates the `.rings` layer (saved with the image).
 - **Cancel Ring Changes**: Reverts to original ring boundaries and restores previous layer states.
-- **Save All Layers**: Persists all modified sample layers, metadata, and the annotated overview image directly to disk (see [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)).
+- **Save All Layers**: Saves the image (see [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)).
 
 ### Dedicated Shortcuts
 For a complete summary of all shortcuts across the application, see the [Shortcuts Reference](../reference/shortcuts.md).
@@ -498,7 +495,7 @@ The plot works like a video editor's timeline:
 - **Partial Overlap**: The sample may extend beyond either end of the reference (e.g., extra rings near the bark or pith that the reference lacks), as long as at least $\max(5, \lceil \frac{2}{3} \cdot N_{\text{sample}} \rceil)$ of its years overlap with it. $r$ and GLK are computed over the overlapping years.
 
 #### Exported Reference Plot
-- Reference plot images (`<sample>_ReferenceSeries.jpg`) are written by batch measurement runs in [9B - Batch Measure & Update](#9b-batch-measure-update). Applying a dating writes no files.
+- Reference plot images (`<sample>_ReferenceSeries.jpg`) are drawn when the image is saved ([8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)) and by batch measurement runs in [9B - Batch Measure & Update](#9b-batch-measure-update). Applying a dating writes no files.
 - They are 800 pixels high with a constant scale of **70 pixels per year**, spanning the whole (shifted) sample with a ±10-year margin, so rings outside the reference stay visible.
 - The legend shows the full year span of the sample (`RXS: <sample> (<start_year>-<end_year>)`), including years beyond the reference.
 
@@ -532,10 +529,8 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
     - Because traversal stops at the first directory containing matches, a cross-dating file located in a sample's local subfolder takes precedence over a cross-dating file located in parent or root directories.
 
 ### Files and Layers Saved
-- **Nothing is written on Apply**: Clicking **Apply Year** (or **Apply & Close**) sets the sample's new outermost year and its reference series, updates the year labels on the `Rings Years` text overlay, shifts the `.rings` label indices, and marks the `.rings` layer as modified.
-- **Metadata (`<sample>.metadata.json`)**: Saving the `.rings` layer writes the outermost year (`rings_outmost_complete_year`) and the reference series column (`reference_series`). The cross-dating file path itself is not stored, enabling portable directory hierarchies.
-- **Annotated Overview Image and Reference Series Plot** (`<sample>_annotated.jpg`, `<sample>_ReferenceSeries.jpg`): not written by cross-dating; batch measurement updates them ([9B - Batch Measure & Update](#9b-batch-measure-update)).
-- **Rings Table (`<sample>.rings_table.csv`)**: Written by measuring only: its `YEAR` column follows the new dating once the sample is measured again.
+- **Nothing is written on Apply**: Clicking **Apply Year** (or **Apply & Close**) sets the sample's new outermost year and its reference series, updates the year labels on the `Rings Years` text overlay and shifts the `.rings` label indices. The image then has unsaved changes.
+- **Saved with the image** ([8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)): the outermost year (`rings_outmost_complete_year`) and reference series (`reference_series`) in `<sample>.metadata.json`, the measurement tables with their years renumbered, and the annotated image and reference plot redrawn. The cross-dating file path itself is not stored, enabling portable directory hierarchies.
 
 ### Key Controls & Options
 - **File Dropdown**: Selects among the cross-dating files found for the sample.
@@ -546,43 +541,33 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
 - **Detail View / Arrow Keys**: Drag in the plot or press the left/right arrow keys to shift the sample.
 - **Timeline Window**: Selects the years shown: drag its edges to resize it, drag inside it to move it, click beside it to center it there, double-click the timeline to center it on the sample.
 - **Width Strip Window**: Selects the ring widths (µm) shown; double-click the strip to fit them to the data again.
-- **Apply Year Button**: Confirms the new dating: updates the ring years, shifts the `.rings` layer labels and sets the sample's outermost year (`rings_outmost_complete_year`) and reference series (`reference_series`), to be saved with the `.rings` layer.
+- **Apply Year Button**: Confirms the new dating: updates the ring years, shifts the `.rings` layer labels and sets the sample's outermost year (`rings_outmost_complete_year`) and reference series (`reference_series`), saved with the image.
 - **Apply & Close Button**: Does what **Apply Year** does, then closes the cross-dating window.
 
 ---
 
 ## 8 - Save Cells & Rings Editing
 
-The **Samples Saving Widget** writes modified cell masks, ring boundaries, and updated sample metadata from napari back to their respective files on disk.
+The **Samples Saving Widget** saves the open image: everything changed since it was opened or last saved, and the overview images drawn from it.
 
 ![Screenshot: Samples Saving Widget](../assets/user_guide/08_samples_saving_widget.png)
 
 *Figure 10: Samples saving widget interface.*
 
 ### How It Works
-- Gathers data, layer parameters, and metadata from active napari layers.
-- Formats and writes `.cells.png` (8-bit or 16-bit label rasters) and `.rings.tif` to disk.
-- **Unsaved Changes Tracking**: Layers loaded from disk start out unmodified. Manual edits (vector/raster cell modifications, adding/moving/deleting rings, changing outermost ring year, applying cross-dating offsets) and freshly run AI segmentations mark the corresponding layers as modified (`layer.metadata["is_modified"] = True`).
-- **Targeted Saving**: **Save All Layers** checks which layers have unsaved edits and saves only those modified layers to disk, skipping unmodified files.
-- **Explicit Save Status Notifications**: Reports exactly what was written:
-    - `"Saved cells layer."` (when only `.cells` was modified)
-    - `"Saved rings layer."` (when only `.rings` was modified)
-    - `"Saved cells and rings layers."` (when both were modified)
-    - `"No unsaved changes in cells or rings layers."` (when no changes were pending)
-- **Fast Saving Decoupled from Overview Rendering**: Manual layer saving does **not** redraw the annotated overview image (`<sample>_annotated.jpg`), ensuring saves complete in milliseconds without disk or CPU overhead. The annotated overview image is automatically regenerated at key workflow checkpoints instead: AI segmentation (3A/3B), **Update Year** (6), **Apply Year** / **Apply & Close** in cross-dating (7), and trait measurement (9A/9B).
-- Updates `<sample>.metadata.json` with updated ring counts, outermost year, and timestamps.
-- Operates in a non-blocking background worker thread.
+- **Everything is kept in memory until saved**: segmentation, edits, year changes, cross-dating and measurements change the open image only. An image loaded from disk starts saved.
+- **Only what changed is written**, in a non-blocking background worker thread, then the overview images drawn from what changed are redrawn (an overview image missing on disk is drawn on the first save).
+- Removing the image's layers with unsaved changes, or an editing layer with edits not applied, asks whether to save, discard or cancel.
 
 ### Files and Layers Saved
-- **Cell Masks (`<sample>.cells.png`)**: Written to disk if `.cells` has unsaved changes.
-- **Ring Masks (`<sample>.rings.tif`)**: Written to disk if `.rings` has unsaved changes.
-- **Metadata (`<sample>.metadata.json`)**: Synchronized with layer metadata parameters (outermost ring year `rings_outmost_complete_year`, ring count `rings_count`, layer timestamps).
-- *Overview Image Note*: `<sample>_annotated.jpg` is **not** overwritten on manual save, keeping layer saving instantaneous.
+- **Cell Masks (`<sample>.cells.png`)** and **Ring Boundaries (`<sample>.rings.svg`)**: when changed.
+- **Metadata (`<sample>.metadata.json`)**: when changed (outermost year, reference series, segmentation and measurement runs).
+- **Measurements** (`<sample>.cells_table.csv`, `<sample>.rings_table.csv`, `<sample>.cwt.json`): as the image has them: written when measured, removed when the cells or ring boundaries changed since.
+- **Annotated Overview Image (`<sample>_annotated.jpg`)**: redrawn when the cells, rings or year changed.
+- **Reference Series Plot (`<sample>_ReferenceSeries.jpg`)**: redrawn when the rings, year or reference series changed, against the image's reference series (else the best matching series of the cross-dating file, which is then recorded).
 
 ### Key Controls
-- **Save Selected Layers**: Saves only the layers currently highlighted in the napari layer list.
-- **Save All Layers**: Saves only the `.cells` and `.rings` layers with unsaved changes and reports what was written ("Saved cells layer.", "Saved rings layer.", or "Saved cells and rings layers."). Without changes, nothing is written and "No unsaved changes in cells or rings layers." is shown.
-- **Progress Bar**: Shows disk write progress, scaled to the number of layers actually saved.
+- **Save**: Saves the open image and reports "Saved <sample>." ("Nothing to save." when nothing changed).
 
 ---
 
@@ -603,16 +588,11 @@ The **Single Sample Measurements Widget** computes the full suite of Quantitativ
     - **Cell-Level Metrics**: Lumen dimensions, conduit hydraulic diameter, theoretical conductance, and cell wall thickness. See [Cell-Level Output (`.cells_table.csv`)](../reference/technical_reference.md#cell-level-output-cells_tablecsv) for complete variable definitions.
     - **Ring-Level Aggregates**: Mean ring width, cell count, cell density, conductive area percentage, Mork's index, and anatomical density. See [Ring-Level Output (`.rings_table.csv`)](../reference/technical_reference.md#ring-level-output-rings_tablecsv) for complete variable definitions.
     - **CWT Quality Control & QA Layer**: Applies multi-stage outlier and ray-artifact filtering (see [CWT Quality Control & Filtering](../reference/technical_reference.md#cell-wall-thickness-cwt-quality-control-filtering)) and generates a non-destructive `[<sample>] CWT Circles` Shapes layer with color-coded circles and interactive hover tooltips (displaying Cell ID, sector, thickness, status, and filter reasons) for visual quality control.
-- Outputs semicolon-delimited CSV tables (`<sample>.cells_table.csv`, `<sample>.rings_table.csv`) and the CWT quality assurance dataset (`<sample>.cwt.json`).
-- **Always Re-creates Annotated Image**: Re-creates and saves an updated annotated overview image (`<sample>_annotated.jpg`) overlaid with ring boundaries and years whenever measurements are performed, ensuring the annotated image remains strictly in line with the measurements.
+- **Nothing is written**: the measurements are kept with the open image until it is saved ([8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)).
 
 ### Files and Layers Saved
-- **Cell Measurement Table (`<sample>.cells_table.csv`)**: Saved directly to disk with comprehensive lumen and cell wall thickness metrics per detected cell instance (when **Measure Cells** is enabled).
-- **Ring Measurement Table (`<sample>.rings_table.csv`)**: Saved directly to disk with ring-width and ring-level aggregate anatomical traits per calendar year (when **Measure Rings** is enabled).
-- **CWT Visualization Data (`<sample>.cwt.json`)**: Saved directly to disk with circle coordinates, thickness values, filter statuses, and exclusion reasons.
-- **CWT Circles Shapes Layer (`[<sample>] CWT Circles`)**: Added to the napari viewer for interactive visual quality control.
-- **Annotated Overview Image (`<sample>_annotated.jpg`)**: Automatically re-generated and saved to disk with synchronized ring boundaries, calendar years, and cell lumen overlays.
-- **Layer Feature Tables (In-Viewer Inspection)**: In-memory feature tables on `.cells` and `.rings` layers are updated, allowing interactive sorting, filtering, and inspection of all measured properties directly within napari without opening external spreadsheet software.
+- **Saved with the image**: the cell table (`<sample>.cells_table.csv`, when **Measure Cells** is enabled), the ring table (`<sample>.rings_table.csv`, when **Measure Rings** is enabled), the CWT visualization data (`<sample>.cwt.json`) and the measurement run in `<sample>.metadata.json`. Measuring only the cells keeps the existing ring table, and the other way round.
+- **CWT Circles Shapes Layer (`[<sample>] CWT Circles`)**: Added to the napari viewer for interactive visual quality control; removed when the cells change.
 
 ??? tip "Opening measurement CSVs in Microsoft Excel or spreadsheet software?"
     ROXAS AI exports measurement CSVs using a globally invariant scientific standard (semicolon delimiter with period decimal separator) for universal reproducibility. If you are opening files in spreadsheet software with comma-decimal settings (where numbers might otherwise display with thousands-grouping like `XXX.XXX.XXX`) or wish to permanently configure Windows/Excel for automatic double-click opening, see the step-by-step guide in [CSV Table Formatting & Regional Settings](../reference/technical_reference.md#csv-table-formatting-regional-settings).
@@ -620,7 +600,7 @@ The **Single Sample Measurements Widget** computes the full suite of Quantitativ
 ### Key Controls
 - **Measure Cells / Measure Rings**: Checkboxes selecting whether to measure cell anatomical metrics, tree-ring boundary metrics, or both.
 - **Check Settings Button**: Launches the Settings window (see [ZZ - Settings](#zz-settings)) as a floating widget that appears maximized with a comfortable margin on top of napari, automatically expanding and scrolling to the measurement parameters.
-- **Measure Button**: Launches analysis in a background worker with an animated processing spinner (`Processing | / - \`), writes measurement tables, `.cwt.json`, and the updated annotated image, cleans non-measured edge artefacts from the cell mask, attaches measurements to layer properties for interactive table inspection, and marks layers as saved (`_is_dirty = False`).
+- **Measure Button**: Launches analysis in a background worker with an animated processing spinner and cleans non-measured edge artefacts from the cell mask. The results are unsaved until the image is saved.
 
 ---
 

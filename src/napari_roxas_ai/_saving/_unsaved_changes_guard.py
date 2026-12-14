@@ -1,22 +1,28 @@
 """
-Ask for confirmation before layers with unsaved cells/rings changes are removed.
+Ask for confirmation before removing layers loses unsaved changes.
 
 napari offers no cancellable hook before layers are removed, but every removal
 from the UI (delete button, Delete key, shortcut) goes through
 ``viewer.layers.remove_selected()``, so that method is guarded per viewer.
+
+Changes are lost when the cells or rings layer of an unsaved change goes, when
+the last data layer goes (the sample closes), or when the editors' working
+layer, or what its edits would be applied to, goes with edits not applied.
 """
 from typing import TYPE_CHECKING
 
+from napari.utils.notifications import show_error
 from qtpy.QtWidgets import QMessageBox
 
-from napari_roxas_ai._saving._operations import LayerSnapshot, save_layers
-from napari_roxas_ai._workspace.keys import Kind, kind_in
+from napari_roxas_ai._jobs import Job, JobStatus, run_job_sync
+from napari_roxas_ai._workspace import DATA, Kind, Part, Workspace, kind_of
+
+from ._operations import save_sample
 
 if TYPE_CHECKING:
     import napari
 
-# The editors' working layers: their edits are lost unless applied
-EDIT_SESSION_KINDS = (Kind.CELLS_EDIT, Kind.RINGS_EDIT)
+_LAYER_PARTS = {Kind.CELLS: Part.CELLS, Kind.RINGS: Part.RINGS}
 
 
 def install_unsaved_changes_guard(viewer: "napari.viewer.Viewer") -> None:
@@ -35,31 +41,49 @@ def install_unsaved_changes_guard(viewer: "napari.viewer.Viewer") -> None:
     layers.remove_selected = guarded_remove_selected
 
 
+def _lost_changes(viewer, removed_layers) -> tuple[list[str], list[str]]:
+    """What removing the layers loses: unsaved changes, edits not
+    applied."""
+    workspace = Workspace.of(viewer)
+    sample = workspace.sample
+    removed_data = [
+        layer for layer in removed_layers if kind_of(layer) in DATA
+    ]
+    unsaved = []
+    if sample is not None and removed_data:
+        closes = all(
+            layer in removed_layers
+            for layer in viewer.layers
+            if kind_of(layer) in DATA
+        )
+        if closes:
+            if sample.is_unsaved:
+                unsaved.append(sample.name)
+        else:
+            unsaved += [
+                layer.name
+                for layer in removed_data
+                if _LAYER_PARTS.get(kind_of(layer)) in sample.dirty
+            ]
+    editing = workspace.editing
+    not_applied = (
+        [editing.name]
+        if editing is not None
+        and editing in viewer.layers
+        and (removed_data or editing in removed_layers)
+        else []
+    )
+    return unsaved, not_applied
+
+
 def _confirm_removal(viewer, removed_layers) -> bool:
     """Return True if the layers may be removed, saving them if requested."""
-    removed_samples = [
-        l
-        for l in removed_layers
-        if kind_in(l.metadata) in (Kind.CELLS, Kind.RINGS)
-    ]
-    dirty_layers = [
-        l for l in removed_samples if l.metadata.get("_is_dirty", False)
-    ]
-    # Unapplied edits are lost when the edit session's working layer or the
-    # cells/rings layers they would be applied to are removed. The editors
-    # flag the working layer as dirty once the session contains edits.
-    active_sessions = [
-        layer.name
-        for layer in viewer.layers
-        if kind_in(layer.metadata) in EDIT_SESSION_KINDS
-        and layer.metadata.get("_is_dirty", False)
-        and (removed_samples or layer in removed_layers)
-    ]
-    if not dirty_layers and not active_sessions:
+    unsaved, not_applied = _lost_changes(viewer, removed_layers)
+    if not unsaved and not not_applied:
         return True
 
-    lines = [f"• {l.name} (not saved)" for l in dirty_layers]
-    lines += [f"• {name} (edits not applied)" for name in active_sessions]
+    lines = [f"• {name} (not saved)" for name in unsaved]
+    lines += [f"• {name} (edits not applied)" for name in not_applied]
     box = QMessageBox(
         QMessageBox.Icon.Warning,
         "Unsaved changes",
@@ -68,7 +92,7 @@ def _confirm_removal(viewer, removed_layers) -> bool:
     # Unapplied edits cannot be saved: they must be applied in the editor first
     save_button = (
         box.addButton("Save Changes", QMessageBox.ButtonRole.AcceptRole)
-        if dirty_layers and not active_sessions
+        if unsaved and not not_applied
         else None
     )
     discard_button = box.addButton(
@@ -79,12 +103,13 @@ def _confirm_removal(viewer, removed_layers) -> bool:
 
     clicked = box.clickedButton()
     if save_button is not None and clicked is save_button:
-        # Saved synchronously: the layers must be written before removal
-        for _event in save_layers(
-            [LayerSnapshot.of(layer) for layer in dirty_layers]
-        ):
-            pass
-        for layer in dirty_layers:
-            layer.metadata["_is_dirty"] = False
+        # Saved synchronously: the sample must be written before removal
+        workspace = Workspace.of(viewer)
+        snapshot = workspace.snapshot()
+        outcome = run_job_sync(Job("Saving", save_sample, args=(snapshot,)))
+        if outcome.status is not JobStatus.SUCCEEDED:
+            show_error(f"Saving failed: {outcome.error}")
+            return False
+        workspace.sample.saved(snapshot, outcome.result)
         return True
     return clicked is discard_button

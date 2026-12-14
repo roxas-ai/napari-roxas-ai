@@ -20,7 +20,8 @@ from napari_roxas_ai._edition._tools import (
 
 def _add_rings_layer(viewer):
     """Add a rings layer with three horizontal ring boundaries, of the open
-    sample (opened with the outmost year 2002 if none is)."""
+    sample (opened with the outmost year 2002 if none is), as if loaded: the
+    sample is saved."""
     from napari_roxas_ai._workspace import (
         Key,
         Kind,
@@ -48,7 +49,7 @@ def _add_rings_layer(viewer):
             "enabled": [False, True, True],
         }
     )
-    return workspace.add_labels(
+    layer = workspace.add_labels(
         Kind.RINGS,
         np.zeros(shape, dtype=np.int32),
         name="sample.rings",
@@ -58,6 +59,9 @@ def _add_rings_layer(viewer):
             "sample_stem_path": workspace.sample.paths.stem,
         },
     )
+    # As loaded: saved
+    workspace.sample.dirty.clear()
+    return layer
 
 
 def _toolbar(widget):
@@ -491,7 +495,7 @@ def test_save_all_layers_without_layers_reenables_buttons(
 
     assert widget._save_all_layers_button.enabled
     assert widget._edit_rings_geometries_button.enabled
-    assert messages == ["No rings or cells layers to save"]
+    assert messages == ["No image is open."]
 
 
 def test_save_all_layers_shows_hint_when_completed(
@@ -501,17 +505,16 @@ def test_save_all_layers_shows_hint_when_completed(
     _add_rings_layer(viewer)
     widget = RingsLayerEditorWidget(viewer)
 
-    written = []
-    monkeypatch.setattr(
-        "napari_roxas_ai._saving._operations.write_layer",
-        lambda paths, name, data, features: written.append(name) or [],
-    )
-    monkeypatch.setattr(
-        "napari_roxas_ai._saving._operations.TBR_write_layer_metadata",
-        lambda *args: None,
-    )
+    saved = []
+
+    def fake_save_sample(snapshot):
+        saved.append(snapshot.dirty)
+        return {}
+        yield
+
     from napari_roxas_ai._saving import _actions
 
+    monkeypatch.setattr(_actions, "save_sample", fake_save_sample)
     messages = []
     monkeypatch.setattr(_actions, "show_info", messages.append)
 
@@ -520,36 +523,31 @@ def test_save_all_layers_shows_hint_when_completed(
         lambda: not widget._save_all_layers_button.is_busy, timeout=20000
     )
 
-    assert len(written) == 1
-    assert messages == ["Saved rings layer."]
+    assert len(saved) == 1
+    assert messages == ["Saved sample."]
 
     # Saved: nothing left to save
     widget._save_all_layers()
-    assert len(written) == 1
-    assert messages == ["Saved rings layer.", "No unsaved changes in cells or rings layers."]
+    assert len(saved) == 1
+    assert messages == ["Saved sample.", "Nothing to save."]
 
 
-def test_update_layer_year_redraws_annotated_image_and_marks_dirty(
-    make_napari_viewer, monkeypatch
-):
+def test_update_layer_year_leaves_the_sample_unsaved(make_napari_viewer):
+    """The new years and the outputs drawn from them are saved by Save."""
+    from napari_roxas_ai._workspace import Output, Part, Workspace
+
     viewer = make_napari_viewer()
-    layer = _add_rings_layer(viewer)
-    layer.metadata["sample_stem_path"] = "sample"
-    layer.metadata["_is_dirty"] = False
+    _add_rings_layer(viewer)
+    sample = Workspace.of(viewer).sample
+    sample.dirty.clear()
+    sample.stale.clear()
     widget = RingsLayerEditorWidget(viewer)
-
-    annotated_calls = []
-    monkeypatch.setattr(
-        _rings_layer_editor,
-        "TBR_save_layers_annotated_image",
-        lambda layers, stem: annotated_calls.append((layers, stem)),
-    )
 
     widget._last_year_spinbox.value = 2010
     widget._update_layer_year()
 
-    assert layer.metadata["_is_dirty"] is True
-    assert annotated_calls == [(viewer.layers, "sample")]
+    assert sample.dirty == {Part.METADATA, Part.RINGS}
+    assert sample.stale == set(Output)
 
 
 def test_undo_history_keeps_only_last_edits(make_napari_viewer, qtbot):
@@ -1011,11 +1009,6 @@ def test_update_layer_year_sets_the_year_on_the_sample(
     layer = _add_rings_layer(viewer)
     layer.metadata["sample_stem_path"] = paths.stem
     widget = RingsLayerEditorWidget(viewer)
-    monkeypatch.setattr(
-        _rings_layer_editor,
-        "TBR_save_layers_annotated_image",
-        lambda layers, stem: None,
-    )
 
     widget._last_year_spinbox.value = 2010
     widget._update_layer_year()

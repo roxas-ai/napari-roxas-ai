@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 from PIL import Image
 
@@ -9,6 +10,9 @@ from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
 from napari_roxas_ai._workspace import (
     Key,
     Kind,
+    Measurements,
+    Output,
+    Part,
     Sample,
     SampleMetadata,
     SamplePaths,
@@ -212,25 +216,107 @@ def test_sample_set_reports_changed_keys(project):
     write_metadata(project, "tree", rings_outmost_complete_year=2000)
     sample = Sample(SamplePaths("tree"))
     assert sample.name == "tree"
-    assert not sample.TBR_dirty
+    sample.stale.clear()
     reported = []
-    sample.changed.connect(reported.append)
+    sample.changed.connect(lambda keys, part: reported.append((keys, part)))
 
     assert sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2000}) == frozenset()
-    assert not sample.TBR_dirty and reported == []
+    assert not sample.is_unsaved and reported == []
 
-    sample.set(
-        {Key.RINGS_OUTMOST_COMPLETE_YEAR: 2001, Key.SAMPLE_TYPE: "conifer"}
-    )
-    assert sample.TBR_dirty
+    sample.set({Key.SAMPLE_TYPE: "conifer"})
+    assert sample.dirty == {Part.METADATA}
+    assert sample.stale == set()  # no output is drawn from the sample type
+
+    sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2001})
+    assert sample.stale == {Output.ANNOTATED_IMAGE, Output.REFERENCE_PLOT}
     assert reported == [
-        frozenset({Key.RINGS_OUTMOST_COMPLETE_YEAR, Key.SAMPLE_TYPE})
+        (frozenset({Key.SAMPLE_TYPE}), Part.METADATA),
+        (frozenset({Key.RINGS_OUTMOST_COMPLETE_YEAR}), Part.METADATA),
     ]
-    sample.TBR_save_metadata()
-    assert not sample.TBR_dirty
-    assert SampleMetadata.load(sample.paths)[
-        Key.RINGS_OUTMOST_COMPLETE_YEAR
-    ] == 2001
+    assert sample.revision == 2
+
+
+def test_outputs_without_a_file_start_stale(project):
+    write_metadata(project, "tree")
+    assert Sample(SamplePaths("tree")).stale == {
+        Output.ANNOTATED_IMAGE,
+        Output.REFERENCE_PLOT,
+    }
+    (project / "tree_annotated.jpg").write_bytes(b"")
+    (project / "tree_ReferenceSeries.jpg").write_bytes(b"")
+    sample = Sample(SamplePaths("tree"))
+    assert sample.stale == set() and not sample.is_unsaved
+
+
+def measured_sample(project, year=2000):
+    """A sample with its three measurement files."""
+    write_metadata(project, "tree", rings_outmost_complete_year=year)
+    pd.DataFrame({"CID": [1, 2], "YEAR": [1999, 2000]}).to_csv(
+        project / "tree.cells_table.csv", sep=";", index=False
+    )
+    pd.DataFrame({"ID": ["tree"] * 2, "YEAR": [1999, 2000]}).to_csv(
+        project / "tree.rings_table.csv", sep=";", index=False
+    )
+    (project / "tree.cwt.json").write_text(json.dumps({"circles": []}))
+    return Sample(SamplePaths("tree"))
+
+
+def test_measurements_are_read_with_the_sample(project):
+    sample = measured_sample(project)
+    assert list(sample.measurements.cells["CID"]) == [1, 2]
+    assert list(sample.measurements.rings["YEAR"]) == [1999, 2000]
+    assert sample.measurements.cwt == {"circles": []}
+    assert Sample(SamplePaths("other")).measurements == Measurements()
+
+
+def test_a_new_outmost_year_renumbers_the_measured_years(project):
+    sample = measured_sample(project)
+
+    sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2010})
+
+    assert list(sample.measurements.rings["YEAR"]) == [2009, 2010]
+    assert list(sample.measurements.cells["YEAR"]) == [2009, 2010]
+    assert sample.measurements.cwt == {"circles": []}
+    assert sample.dirty == {Part.METADATA, Part.MEASUREMENTS}
+
+
+def test_changed_cells_or_ring_boundaries_clear_their_measurements(
+    project,
+):
+    sample = measured_sample(project)
+    rings = sample.measurements.rings
+
+    sample.layer_changed(Part.CELLS)
+    assert sample.measurements == Measurements(rings=rings)
+    assert sample.dirty == {Part.CELLS, Part.MEASUREMENTS}
+
+    # The same boundaries, other years: the rings table stays
+    sample.layer_changed(Part.RINGS, geometry_changed=False)
+    assert sample.measurements.rings is rings
+
+    sample.layer_changed(Part.RINGS)
+    assert sample.measurements == Measurements()
+    assert sample.dirty == {Part.CELLS, Part.RINGS, Part.MEASUREMENTS}
+
+
+def test_a_sample_is_saved_unless_it_changed_meanwhile(project):
+    write_metadata(project, "tree")
+    sample = Sample(SamplePaths("tree"))
+    sample.set({Key.SAMPLE_TYPE: "conifer"})
+    snapshot = sample.snapshot()
+
+    sample.set({Key.SAMPLE_TYPE: "broadleaf"})
+    sample.saved(snapshot)
+    assert sample.dirty == {Part.METADATA}
+
+    snapshot = sample.snapshot()
+    reported = []
+    sample.changed.connect(lambda keys, part: reported.append(keys))
+    # Found while saving: set, but not unsaved
+    sample.saved(snapshot, {Key.REFERENCE_SERIES: "RAL16A"})
+    assert not sample.is_unsaved and sample.stale == set()
+    assert sample.metadata[Key.REFERENCE_SERIES] == "RAL16A"
+    assert reported == [frozenset({Key.REFERENCE_SERIES})]
 
 
 # -- Workspace --
@@ -318,6 +404,71 @@ def test_closing_the_sample_removes_its_generated_layers(
 
     assert ws.sample is None
     assert list(viewer.layers) == [edit]
+
+
+def test_read_layers_start_saved_and_their_changes_are_the_samples(
+    project, make_napari_viewer, sync_runner
+):
+    measured_sample(project)
+    Image.fromarray(np.zeros((4, 4), dtype=np.uint8)).save(
+        project / "tree.cells.png"
+    )
+    viewer = make_napari_viewer()
+    ws = Workspace.of(viewer)
+    ws.open(SamplePaths("tree"))
+    sample = ws.sample
+    sample.stale.clear()
+    assert not ws.is_unsaved
+
+    cells = ws.find(Kind.CELLS)
+    cells.data = np.ones((4, 4), dtype=int)
+
+    assert sample.dirty == {Part.CELLS, Part.MEASUREMENTS}
+    assert sample.stale == {Output.ANNOTATED_IMAGE}
+    assert sample.measurements.cells is None
+    assert sample.measurements.cwt is None
+    assert sample.measurements.rings is not None
+
+
+def test_ring_years_keep_the_rings_table_their_boundaries_not(
+    project, make_napari_viewer
+):
+    viewer = make_napari_viewer()
+    ws = Workspace.of(viewer)
+    sample = ws.sample = measured_sample(project)
+    boundary = [[0.0, 0.0], [0.0, 3.0]]
+    rings = ws.add_labels(
+        Kind.RINGS,
+        np.zeros((4, 4), dtype=np.uint8),
+        features=pd.DataFrame({"RBXY": [boundary], "YEAR": [2000]}),
+    )
+    # New rings (e.g. segmented): unsaved, the old rings table is gone
+    assert Part.RINGS in sample.dirty
+    assert sample.measurements.rings is None
+
+    table = pd.DataFrame({"YEAR": [2000]})
+    sample.set_measurements(Measurements(rings=table))
+    rings.features = pd.DataFrame({"RBXY": [boundary], "YEAR": [2010]})
+    assert sample.measurements.rings is table
+
+    rings.features = pd.DataFrame(
+        {"RBXY": [[[1.0, 0.0], [1.0, 3.0]]], "YEAR": [2010]}
+    )
+    assert sample.measurements.rings is None
+
+
+def test_unapplied_edits_are_unsaved_until_their_layer_goes(
+    make_napari_viewer,
+):
+    viewer = make_napari_viewer()
+    ws = Workspace.of(viewer)
+    edit = ws.add_labels(Kind.CELLS_EDIT, np.zeros((4, 4), dtype=np.uint8))
+    ws.editing = edit
+    assert ws.is_unsaved
+
+    viewer.layers.remove(edit)
+
+    assert ws.editing is None and not ws.is_unsaved
 
 
 def test_view_only_layers_can_be_selected_but_not_edited(make_napari_viewer):

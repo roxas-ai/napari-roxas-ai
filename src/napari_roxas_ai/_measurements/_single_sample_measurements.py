@@ -1,5 +1,6 @@
+import weakref
 from typing import TYPE_CHECKING, Any, Dict, Optional
-from pathlib import Path
+from weakref import WeakKeyDictionary
 import napari.layers
 from magicgui.widgets import (
     CheckBox,
@@ -14,9 +15,8 @@ from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._settings._settings_widget import SettingsWidget
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
-from napari_roxas_ai._workspace import Key, Kind, Sample, Workspace
+from napari_roxas_ai._workspace import Key, Kind, Part, Sample, Workspace
 from ._actions import start_measuring
-from ._operations import MeasurementResult
 
 import numpy as np
 import pandas as pd
@@ -142,7 +142,7 @@ def on_cwt_mouse_move(viewer: "napari.viewer.Viewer", event: Any):
     min_dist = float("inf")
 
     sample = Workspace.of(viewer).sample
-    cwt = sample.cwt if sample is not None else None
+    cwt = sample.measurements.cwt if sample is not None else None
     circles = (cwt or {}).get("circles", [])
     for layer in cwt_layers if circles else []:
         try:
@@ -234,7 +234,7 @@ def create_or_update_cwt_circles_layer(
     scale: Any = None,
 ) -> Optional["napari.layers.Shapes"]:
     """Create or update a napari.layers.Shapes layer showing the CWT
-    measurement circles of the sample (``sample.cwt``).
+    measurement circles of the sample (its ``measurements.cwt``).
 
     Parameters
     ----------
@@ -255,7 +255,7 @@ def create_or_update_cwt_circles_layer(
         cwt_enabled = True
 
     sample_name = sample.name
-    cwt_vis_data = sample.cwt
+    cwt_vis_data = sample.measurements.cwt
     layer_name = f"{sample_name}.cwt_circles"
     existing_cwt_layer = Workspace.of(viewer).find(Kind.CWT_CIRCLES)
 
@@ -349,6 +349,37 @@ def create_or_update_cwt_circles_layer(
     return cwt_layer
 
 
+# The sample whose CWT circles a viewer shows
+_CWT_SHOWN: WeakKeyDictionary = WeakKeyDictionary()
+
+
+def show_cwt_circles(viewer: "napari.viewer.Viewer", sample: Sample) -> None:
+    """Show the CWT circles of the sample, redrawn whenever its measurements
+    change (removed when it has none)."""
+    if _CWT_SHOWN.get(viewer) is not sample:
+        viewer_ref = weakref.ref(viewer)
+
+        def redraw(_keys, part):
+            viewer = viewer_ref()
+            if (
+                viewer is not None
+                and part is Part.MEASUREMENTS
+                and Workspace.of(viewer).sample is sample
+            ):
+                _draw_cwt_circles(viewer, sample)
+
+        sample.changed.connect(redraw)
+        _CWT_SHOWN[viewer] = sample
+    _draw_cwt_circles(viewer, sample)
+
+
+def _draw_cwt_circles(viewer, sample: Sample) -> None:
+    cells_layer = Workspace.of(viewer).find(Kind.CELLS)
+    create_or_update_cwt_circles_layer(
+        viewer, sample, scale=getattr(cells_layer, "scale", None)
+    )
+
+
 class SingleSampleMeasurementsWidget(Container):
     def __init__(self, viewer: "napari.viewer.Viewer"):
         super().__init__()
@@ -426,33 +457,6 @@ class SingleSampleMeasurementsWidget(Container):
             )
             return None
 
-        # Ensure a target directory can be determined if any layer lacks a
-        # file_path
-        project_dir = settings.get("project_directory")
-        has_file_path = any(
-            layer is not None and layer.metadata.get("file_path")
-            for layer in (cells_layer, rings_layer, self._scan_layer)
-        )
-        if not project_dir and not has_file_path:
-            show_info(
-                "Project directory is not configured. Please define a project directory before running measurements."
-            )
-            return None
-        if not project_dir:
-            # Next to the measured layers' files
-            used_rings = measure_rings or (
-                rings_layer is not None and not rings_layer.features.empty
-            )
-            project_dir = next(
-                str(Path(layer.metadata["file_path"]).parent)
-                for layer in (
-                    cells_layer if measure_cells else None,
-                    rings_layer if used_rings else None,
-                    self._scan_layer,
-                )
-                if layer is not None and layer.metadata.get("file_path")
-            )
-
         if measure_cells and measure_rings:
             measurement = "both"
         elif measure_cells:
@@ -508,23 +512,8 @@ class SingleSampleMeasurementsWidget(Container):
             "sample_type": sample_type,
         }
 
-        handle = start_measuring(
-            measurement,
-            config,
-            cells_layer,
-            rings_layer,
-            project_dir,
+        # The circles of the new measurements are drawn once they are in
+        show_cwt_circles(self._viewer, sample)
+        return start_measuring(
+            measurement, config, cells_layer, rings_layer, sample
         )
-
-        def on_measured(result: MeasurementResult) -> None:
-            # The run's values and CWT circles belong to the sample
-            sample.set(result.values)
-            if result.cwt is None:
-                return
-            sample.cwt = result.cwt
-            create_or_update_cwt_circles_layer(
-                self._viewer, sample, scale=getattr(cells_layer, "scale", None)
-            )
-
-        handle.connect(on_result=on_measured)
-        return handle

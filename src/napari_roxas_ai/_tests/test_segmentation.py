@@ -14,7 +14,7 @@ import torch
 from PIL import Image
 
 from napari_roxas_ai._jobs import Job, JobStatus, Message, run_job_sync
-from napari_roxas_ai._workspace import Key, Kind, Workspace
+from napari_roxas_ai._workspace import Key, Kind, Part, Workspace
 
 
 # Helper function to create a test image
@@ -128,10 +128,9 @@ def sample_image_dir(temp_dir):
 class TestSingleSampleSegmentation:
     """Tests for single sample segmentation functionality."""
 
-    def test_add_result_layers_marks_dirty_and_writes_annotated_image(
-        self, make_napari_viewer
-    ):
-        """New segmentation layers are unsaved; the annotated image is drawn at once."""
+    def test_added_result_layers_are_unsaved(self, make_napari_viewer, tmp_path):
+        """New segmentation layers are unsaved, and so are the outputs drawn
+        from them; nothing is written."""
         from napari_roxas_ai._segmentation import _single_sample_segmentation
         from napari_roxas_ai._segmentation._single_sample_segmentation import (
             SingleSampleSegmentationWidget,
@@ -139,6 +138,8 @@ class TestSingleSampleSegmentation:
 
         from napari_roxas_ai._workspace import (
             Key,
+            Output,
+            Part,
             Sample,
             SampleMetadata,
             SamplePaths,
@@ -147,8 +148,9 @@ class TestSingleSampleSegmentation:
 
         viewer = make_napari_viewer()
         sample = Workspace.of(viewer).sample = Sample(
-            SamplePaths("sample_01"), SampleMetadata()
+            SamplePaths((tmp_path / "sample_01").as_posix()), SampleMetadata()
         )
+        sample.stale.clear()
         scan_layer = Workspace.of(viewer).add_image(Kind.SCAN, create_test_image(),
             name="sample_01.scan",
             metadata={"sample_name": "sample_01", "sample_stem_path": "sample_01"},
@@ -167,13 +169,11 @@ class TestSingleSampleSegmentation:
                 "name": "sample_01.cells",
             }
         }
-        with patch.object(
-            _single_sample_segmentation, "TBR_save_layers_annotated_image"
-        ) as mock_annotate:
-            SingleSampleSegmentationWidget._add_result_layers(dummy_self, results)
+        SingleSampleSegmentationWidget._add_result_layers(dummy_self, results)
 
-        assert viewer.layers["sample_01.cells"].metadata["_is_dirty"] is True
-        mock_annotate.assert_called_once_with(viewer.layers, "sample_01")
+        assert sample.dirty == {Part.CELLS, Part.METADATA}
+        assert sample.stale == {Output.ANNOTATED_IMAGE}
+        assert list(tmp_path.iterdir()) == []
         # The run's values are the sample's
         assert sample.metadata[Key.CELLS_SEGMENTATION_MODEL] == "TEST_FAKE_CELLS.pth"
         assert sample.metadata[Key.CELLS_SEGMENTATION_DATETIME]
@@ -462,8 +462,7 @@ def single_widget(make_napari_viewer, sync_runner):
         ),
     ):
         widget = SingleSampleSegmentationWidget(viewer)
-    with patch(f"{SINGLE}.TBR_save_layers_annotated_image"):
-        yield viewer, widget
+    yield viewer, widget
 
 
 class TestSingleSegmentationWidget:
@@ -472,7 +471,8 @@ class TestSingleSegmentationWidget:
 
         widget._run_segmentation_button.press()
 
-        assert viewer.layers["sample_01.cells"].metadata["_is_dirty"] is True
+        sample = Workspace.of(viewer).sample
+        assert {Part.CELLS, Part.RINGS} <= sample.dirty
         # Without the decay analysis
         assert viewer.layers["sample_01.cells"].metadata["cells_decay_model"] is None
         # The two found ring boundaries, dated from the sample's year

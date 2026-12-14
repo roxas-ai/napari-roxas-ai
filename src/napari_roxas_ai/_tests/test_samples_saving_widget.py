@@ -1,3 +1,6 @@
+import json
+from unittest.mock import patch
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -10,24 +13,20 @@ from napari_roxas_ai._saving import (
     _samples_saving_widget,
     start_saving,
 )
-from napari_roxas_ai._saving._operations import LayerSnapshot, save_layers
-from napari_roxas_ai._workspace import Kind, Workspace
+from napari_roxas_ai._saving._operations import save_sample
+from napari_roxas_ai._workspace import (
+    Key,
+    Kind,
+    Measurements,
+    Output,
+    Part,
+    Sample,
+    SamplePaths,
+    Workspace,
+)
 
 ACTIONS = "napari_roxas_ai._saving._actions"
-
-
-@pytest.fixture
-def saved(monkeypatch):
-    """Replace the save job: record the names of the layers it would save."""
-    names = []
-
-    def fake_save_layers(snapshots):
-        names.extend(snapshot.name for snapshot in snapshots)
-        yield Progress(len(snapshots), len(snapshots))
-        return len(snapshots)
-
-    monkeypatch.setattr(f"{ACTIONS}.save_layers", fake_save_layers)
-    return names
+BOUNDARY = [[5.0, 0.0], [5.0, 9.0]]
 
 
 @pytest.fixture
@@ -42,117 +41,183 @@ def viewer(make_napari_viewer):
     return make_napari_viewer()
 
 
-def add_labels(viewer, name, **metadata):
-    kind = Kind.CELLS if name.endswith(".cells") else Kind.RINGS
-    return Workspace.of(viewer).add_labels(
-        kind, np.zeros((10, 10), dtype=int), name=name, metadata=metadata
+@pytest.fixture
+def sample(tmp_path):
+    """A saved sample, nothing stale."""
+    sample = Sample(SamplePaths((tmp_path / "s1").as_posix()))
+    sample.stale.clear()
+    return sample
+
+
+def files_in(directory) -> list[str]:
+    return sorted(path.name for path in directory.iterdir())
+
+
+def rings_features(years=(2022,)):
+    return pd.DataFrame(
+        {
+            "RBXY": [BOUNDARY] * len(years),
+            "YEAR": list(years),
+            "cells_above": [50] * len(years),
+        }
     )
 
 
-# -- start_saving --
-
-
-def test_only_cells_and_rings_layers_are_saved(viewer, sync_runner, saved):
-    Workspace.of(viewer).add_image(Kind.SCAN, np.zeros((10, 10)), name="sample1.scan")
-    add_labels(viewer, "sample1.cells")
-    add_labels(viewer, "sample1.rings")
-    viewer.add_shapes(name="sample1.vectorization_preview")
-
-    start_saving(viewer.layers, only_unsaved=False)
-    assert saved == ["sample1.cells", "sample1.rings"]
-
-
-def test_nothing_to_save_is_reported(viewer, sync_runner, messages, saved):
-    Workspace.of(viewer).add_image(Kind.SCAN, np.zeros((10, 10)), name="sample1.scan")
-
-    assert start_saving(viewer.layers, only_unsaved=False) is None
-    assert messages == ["No rings or cells layers to save"]
-    assert saved == []
-
-
-def test_only_unsaved_skips_saved_layers(viewer, sync_runner, messages, saved):
-    add_labels(viewer, "sample1.cells", _is_dirty=False)
-    add_labels(viewer, "sample1.rings", _is_dirty=True)
-
-    start_saving(viewer.layers, only_unsaved=True)
-    assert saved == ["sample1.rings"]
-
-
-def test_no_unsaved_changes_is_reported(viewer, sync_runner, messages, saved):
-    add_labels(viewer, "sample1.cells", _is_dirty=False)
-
-    assert start_saving(viewer.layers, only_unsaved=True) is None
-    assert messages == ["No unsaved changes in cells or rings layers."]
-    assert saved == []
-
-
-def test_saved_layers_are_marked_saved(viewer, sync_runner, messages, saved):
-    # Layers without the flag count as modified
-    cells = add_labels(viewer, "sample1.cells")
-    rings = add_labels(viewer, "sample1.rings")
-
-    handle = start_saving(viewer.layers, only_unsaved=True)
-    assert handle.status is JobStatus.SUCCEEDED
-    assert messages == ["Saved cells and rings layers."]
-    assert cells.metadata["_is_dirty"] is False
-    assert rings.metadata["_is_dirty"] is False
-
-
-def test_failed_save_is_reported_and_layers_stay_unsaved(
-    viewer, sync_runner, messages, monkeypatch
-):
-    rings = add_labels(viewer, "sample1.rings")
-
-    def failing_save_layers(snapshots):
-        yield Progress(0, 1)
-        raise OSError("disk full")
-
-    monkeypatch.setattr(f"{ACTIONS}.save_layers", failing_save_layers)
-    errors = []
-    monkeypatch.setattr(_runner, "show_error", errors.append)
-
-    handle = start_saving(viewer.layers, only_unsaved=True)
-    assert handle.status is JobStatus.FAILED
-    assert errors == ["Saving failed: disk full"]
-    assert messages == []  # no "Saved ..." message
-    assert rings.metadata.get("_is_dirty", True)
+def save(snapshot):
+    outcome = run_job_sync(Job("save", save_sample, args=(snapshot,)))
+    assert outcome.status is JobStatus.SUCCEEDED, outcome.error
+    return outcome.result
 
 
 # -- The saving job --
 
 
-def test_save_skips_the_annotated_image(viewer, tmp_path):
-    rings = add_labels(
-        viewer, "sample1.rings", sample_stem_path=(tmp_path / "s1").as_posix()
-    )
-    rings.features = pd.DataFrame(
-        {"YEAR": [2022], "RBXY": [[[5, 0], [5, 9]]], "cells_above": [50]}
-    )
+def test_only_the_unsaved_parts_are_written(sample, tmp_path):
+    cells = np.zeros((10, 10), dtype=np.uint8)
 
-    outcome = run_job_sync(
-        Job("save", save_layers, args=([LayerSnapshot.of(rings)],))
+    sample.layer_changed(Part.RINGS)
+    sample.stale.clear()
+    save(
+        sample.snapshot(
+            cells=cells, rings=rings_features(), image_shape=(10, 10)
+        )
     )
-    assert outcome.status is JobStatus.SUCCEEDED
-    assert sorted(p.name for p in tmp_path.iterdir()) == [
-        "s1.metadata.json",
-        "s1.rings.svg",
+    assert files_in(tmp_path) == ["s1.rings.svg"]
+
+    sample.dirty.clear()
+    sample.set({Key.SAMPLE_TYPE: "conifer"})
+    save(sample.snapshot(cells=cells))
+    assert files_in(tmp_path) == ["s1.metadata.json", "s1.rings.svg"]
+    saved = json.loads((tmp_path / "s1.metadata.json").read_text())
+    assert saved["sample_type"] == "conifer"
+
+
+def test_measurement_files_follow_the_sample(sample, tmp_path):
+    sample.set_measurements(
+        Measurements(
+            cells=pd.DataFrame({"CID": [1], "LA": [12.3]}),
+            rings=pd.DataFrame({"YEAR": [2022], "MRW": [1.5]}),
+            cwt={"circles": []},
+        )
+    )
+    snapshot = sample.snapshot()
+    save(snapshot)
+    sample.saved(snapshot)
+    assert files_in(tmp_path) == [
+        "s1.cells_table.csv",
+        "s1.cwt.json",
+        "s1.rings_table.csv",
     ]
+
+    # The cells changed: their measurements are gone, the rings' stay
+    (tmp_path / "s1.rings_table.csv").write_text("kept")
+    sample.layer_changed(Part.CELLS)
+    sample.stale.clear()
+    save(sample.snapshot(cells=np.zeros((10, 10), dtype=np.uint8)))
+    assert files_in(tmp_path) == ["s1.cells.png", "s1.rings_table.csv"]
+    # Not rewritten: unchanged since the last save
+    assert (tmp_path / "s1.rings_table.csv").read_text() == "kept"
+
+
+def test_stale_outputs_are_drawn_from_the_snapshot(sample):
+    scan = np.zeros((10, 10, 3), dtype=np.uint8)
+    cells = np.zeros((10, 10), dtype=np.uint8)
+    rings = rings_features()
+    sample.stale.update(Output)
+    with (
+        patch.object(_operations, "save_sample_annotated_image") as annotate,
+        patch.object(
+            _operations,
+            "render_reference_plot",
+            return_value=("RAL16A", "Reference plot (RAL16A, best match)"),
+        ) as plot,
+    ):
+        values = save(
+            sample.snapshot(
+                cells=cells, rings=rings, image_shape=(10, 10), scan=scan
+            )
+        )
+
+    args, kwargs = annotate.call_args
+    assert args[1] is rings
+    assert kwargs["cells_data"] is cells and kwargs["scan_data"] is scan
+    assert plot.call_args.args[2] == 10  # the image width
+    # The best matching series is stored with the plot
+    assert values == {Key.REFERENCE_SERIES: "RAL16A"}
+    saved = json.loads(sample.paths.metadata.read_text())
+    assert saved["reference_series"] == "RAL16A"
+
+
+def test_without_rings_no_output_is_drawn(sample, tmp_path):
+    sample.stale.update(Output)
+    with patch.object(_operations, "save_sample_annotated_image") as annotate:
+        assert save(sample.snapshot()) == {}
+    annotate.assert_not_called()
+    assert files_in(tmp_path) == []
+
+
+# -- start_saving --
+
+
+def test_without_a_sample_nothing_is_saved(viewer, messages):
+    assert start_saving(viewer) is None
+    assert messages == ["No image is open."]
+
+
+def test_nothing_to_save_is_reported(viewer, sample, messages):
+    Workspace.of(viewer).sample = sample
+    assert start_saving(viewer) is None
+    assert messages == ["Nothing to save."]
+
+
+def test_the_sample_is_saved(viewer, sample, sync_runner, messages, tmp_path):
+    ws = Workspace.of(viewer)
+    ws.sample = sample
+    ws.add_labels(Kind.CELLS, np.zeros((10, 10), dtype=np.uint8))
+    sample.stale.clear()
+
+    handle = start_saving(viewer)
+
+    assert handle.status is JobStatus.SUCCEEDED
+    assert messages == ["Saved s1."]
+    assert not sample.is_unsaved
+    assert files_in(tmp_path) == ["s1.cells.png"]
+
+
+def test_failed_save_is_reported_and_the_sample_stays_unsaved(
+    viewer, sample, sync_runner, messages, monkeypatch
+):
+    Workspace.of(viewer).sample = sample
+    sample.set({Key.SAMPLE_TYPE: "conifer"})
+
+    def failing_save(snapshot):
+        yield Progress(0, 1)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(f"{ACTIONS}.save_sample", failing_save)
+    errors = []
+    monkeypatch.setattr(_runner, "show_error", errors.append)
+
+    handle = start_saving(viewer)
+    assert handle.status is JobStatus.FAILED
+    assert errors == ["Saving failed: disk full"]
+    assert messages == []  # no "Saved ..." message
+    assert sample.dirty == {Part.METADATA}
 
 
 # -- The widget --
 
 
-def test_other_save_button_is_locked_while_saving(viewer, monkeypatch):
-    save = JobHandle(Job("Saving", lambda: None))  # finished by hand below
+def test_the_save_button_saves_the_sample(viewer, monkeypatch):
+    started = []
+    save = JobHandle(Job("Saving", lambda: None))
     monkeypatch.setattr(
-        _samples_saving_widget, "start_saving", lambda *a, **k: save
+        _samples_saving_widget,
+        "start_saving",
+        lambda viewer: started.append(viewer) or save,
     )
     widget = SamplesSavingWidget(viewer)
 
-    widget._save_all_layers_button._button.native.click()
-    assert not widget._save_selected_layers_button.enabled
+    widget._save_button._button.native.click()
 
-    save._on_succeeded(1)
-    save._on_finished()
-    assert widget._save_selected_layers_button.enabled
-    assert widget._save_all_layers_button.enabled
+    assert started == [viewer]

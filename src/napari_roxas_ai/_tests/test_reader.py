@@ -169,8 +169,6 @@ class TestReaderModule:
             "napari_roxas_ai._reader._reader.get_metadata_from_file"
         ) as mock_get_metadata, patch("PIL.Image.open") as mock_open, patch(
             "pathlib.Path.exists", return_value=True
-        ), patch(
-            "pandas.read_csv", return_value=pd.DataFrame()
         ):
 
             # Mock Image.open behavior
@@ -202,8 +200,8 @@ class TestReaderModule:
                 assert isinstance(data, np.ndarray)
                 assert "name" in add_kwargs
                 assert layer_type == "labels"
-                # Freshly loaded: nothing to save
-                assert add_kwargs["metadata"]["_is_dirty"] is False
+                # The measurements are the sample's, not the layer's
+                assert "features" not in add_kwargs
 
     def test_read_scan_file(self, test_files, mock_settings):
         """Test read_scan_file function."""
@@ -265,7 +263,6 @@ def test_read_rings_file_rasterizes_the_svg(tmp_path):
     assert data.shape == (20, 10)
     assert data[8, 5] == 2020  # between the boundaries: the complete ring
     assert data[2, 5] != 2019  # the first ring is incomplete
-    assert add_kwargs["metadata"]["_is_dirty"] is False
 
 
 def test_rings_svg_round_trip(tmp_path):

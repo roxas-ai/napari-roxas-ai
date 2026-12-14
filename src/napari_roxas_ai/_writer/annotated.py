@@ -2,7 +2,6 @@
 The annotated image of a sample: its cells and rings drawn onto its scan.
 """
 
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Optional
 
@@ -12,7 +11,6 @@ import pandas as pd
 from PIL import Image, ImageColor
 
 from napari_roxas_ai._settings import SettingsManager
-from napari_roxas_ai._workspace.keys import Kind, kind_in
 from napari_roxas_ai._workspace.paths import SamplePaths
 
 settings = SettingsManager()
@@ -362,39 +360,3 @@ def save_sample_annotated_image(
     except Exception as e:  # noqa: BLE001
         print(f"Annotated image export failed for {paths.name}: {e}")
         return None
-
-
-def TBR_save_layers_annotated_image(
-    layers: Sequence[Any], sample_stem_path: Optional[str]
-) -> Optional[Path]:
-    """
-    Draw the annotated image of a sample from its layers in the viewer (the
-    cells fall back to the sample's cells file).
-
-    ``sample_stem_path`` is the stem the layers of the sample carry in their
-    metadata.
-    """
-    if not isinstance(sample_stem_path, str) or not sample_stem_path.strip():
-        print("Annotated image export skipped: the sample stem is unknown")
-        return None
-
-    scan_data = None
-    cells_data = None
-    rings_features = pd.DataFrame()
-    for layer in layers:
-        kind = kind_in(getattr(layer, "metadata", None))
-        if kind is Kind.SCAN:
-            scan_data = layer.data
-        elif kind is Kind.CELLS:
-            cells_data = layer.data
-        elif kind is Kind.RINGS:
-            features = getattr(layer, "features", None)
-            if features is not None:
-                rings_features = features
-
-    return save_sample_annotated_image(
-        SamplePaths(sample_stem_path),
-        rings_features,
-        cells_data=cells_data,
-        scan_data=scan_data,
-    )

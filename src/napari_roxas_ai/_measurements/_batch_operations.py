@@ -6,24 +6,11 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from napari_roxas_ai._crossdating._analysis._series import ring_width_series
-from napari_roxas_ai._crossdating._reference._loader import (
-    ReferenceFile,
-    find_crossdating_files,
-)
-from napari_roxas_ai._crossdating._reference._plot_export import (
-    reference_plot_path,
-    save_crossdating_plot,
-)
+from napari_roxas_ai._crossdating._reference._loader import ReferenceFile
 from napari_roxas_ai._jobs import Message, Progress
 from napari_roxas_ai._reader import read_cells_file, read_rings_file
-from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
-from napari_roxas_ai._workspace import (
-    NO_REFERENCE_SERIES,
-    Key,
-    SampleMetadata,
-    SamplePaths,
-)
+from napari_roxas_ai._saving._outputs import render_reference_plot
+from napari_roxas_ai._workspace import Key, SampleMetadata, SamplePaths
 from napari_roxas_ai._writer import (
     write_cells,
     write_cells_table,
@@ -262,108 +249,24 @@ class BatchMeasurer:
         self, paths: SamplePaths, rings: Optional[Rings]
     ) -> str:
         """
-        Redraw the crossdating reference plot of a sample.
-
-        The sample is plotted as dated by the outmost complete ring year of its
-        metadata, against its stored reference series. A sample without one
-        ("NA") is plotted against the series that matches it best, as found by
-        the automatic alignment of the visual crossdating. Samples without a
-        crossdating file are skipped.
+        Redraw the crossdating reference plot of a sample (see
+        ``render_reference_plot``), storing the reference series it was
+        drawn against.
 
         Returns what was done (for the log).
         """
         features = self._rings_features(rings)
-        if (
-            features is None
-            or "YEAR" not in features.columns
-            or "cells_above" not in features.columns
-        ):
-            return "Reference plot skipped (no rings table)"
-
-        rings_data, _ = rings
-        metadata = SampleMetadata.load(paths)
-        resolution = metadata.get(Key.SPATIAL_RESOLUTION)
-        if resolution is None:
-            return "Reference plot skipped (no spatial resolution)"
-
-        stored = metadata.get(Key.REFERENCE_SERIES)
-        crossdating_files = find_crossdating_files(paths.base.parent)
-        if not crossdating_files:
-            if stored is None:
-                _store_reference_series(paths, NO_REFERENCE_SERIES)
-            return "Reference plot skipped (no crossdating file)"
-
-        width_series = ring_width_series(
+        image_width = rings[0].shape[1] if rings is not None else 0
+        reference_series, message = render_reference_plot(
+            paths,
             features,
-            metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
-            or UNDATED_OUTMOST_YEAR,
-            rings_data.shape[1],
-            resolution,
+            image_width,
+            SampleMetadata.load(paths),
+            reference_file=self._reference_file,
         )
-
-        plot = self._stored_reference_plot_df(
-            stored, crossdating_files, width_series
-        )
-        sample_name = metadata.get(Key.SAMPLE_NAME) or paths.name
-        best_match = plot is None
-        if best_match:
-            plot = self._best_matching_plot_df(
-                crossdating_files, sample_name, width_series
-            )
-        if plot is None:
-            if stored != NO_REFERENCE_SERIES:
-                _store_reference_series(paths, NO_REFERENCE_SERIES)
-            return "Reference plot skipped (no matching reference series)"
-
-        reference_name, plot_df = plot
-        if stored != reference_name:
-            _store_reference_series(paths, reference_name)
-
-        save_crossdating_plot(
-            plot_df,
-            reference_name,
-            sample_name,
-            reference_plot_path(paths.base.parent, sample_name),
-        )
-        if best_match:
-            return f"Reference plot ({reference_name}, best match)"
-        return f"Reference plot ({reference_name})"
-
-    def _stored_reference_plot_df(
-        self,
-        reference_series: Optional[str],
-        crossdating_files: list[Path],
-        width_series: pd.Series,
-    ) -> Optional[tuple[str, pd.DataFrame]]:
-        """Plot data against the stored reference series, if it is found."""
-        if (
-            not isinstance(reference_series, str)
-            or reference_series == NO_REFERENCE_SERIES
-        ):
-            return None
-        for path in crossdating_files:
-            reference_file = self._reference_file(path)
-            if reference_series in reference_file.series_names:
-                return reference_series, reference_file.plot_df(
-                    reference_series, width_series
-                )
-        return None
-
-    def _best_matching_plot_df(
-        self,
-        crossdating_files: list[Path],
-        sample_name: str,
-        width_series: pd.Series,
-    ) -> Optional[tuple[str, pd.DataFrame]]:
-        """
-        Plot data against the reference series whose name matches the sample name.
-        """
-        for path in crossdating_files:
-            reference_file = self._reference_file(path)
-            matching = reference_file.matching_series(sample_name)
-            if matching:
-                return matching[0], reference_file.plot_df(matching[0], width_series)
-        return None
+        if reference_series is not None:
+            _store_reference_series(paths, reference_series)
+        return message
 
 
 def _store_reference_series(paths: SamplePaths, name: str) -> None:

@@ -3,10 +3,8 @@ Tests for the writers: the sample's files, the annotated image and napari's
 writers.
 """
 
-import json
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -15,11 +13,9 @@ import pytest
 from PIL import Image
 
 from napari_roxas_ai._utils._rings_svg import read_rings_svg
-from napari_roxas_ai._saving._operations import LayerSnapshot, save_layers
 from napari_roxas_ai._workspace import SamplePaths
 from napari_roxas_ai._writer import annotated
 from napari_roxas_ai._writer.annotated import (
-    TBR_save_layers_annotated_image,
     interpolate_row_at_col,
     save_annotated_scan_image,
     save_sample_annotated_image,
@@ -35,9 +31,6 @@ from napari_roxas_ai._writer.files import (
 from napari_roxas_ai._writer.napari_writer import (
     write_multiple_layers,
     write_single_layer,
-)
-from napari_roxas_ai._writer.TBR_layer_metadata import (
-    TBR_update_metadata_file,
 )
 
 
@@ -78,58 +71,6 @@ def files_in(directory: Path) -> set[str]:
 
 class TestWriterModule:
     """Tests for the writer module."""
-
-    def test_update_metadata_file_new_file(self, temp_dir):
-        """Test TBR_update_metadata_file when file doesn't exist."""
-        # Setup test data
-        metadata_path = temp_dir / "test_sample.metadata.json"
-        metadata = create_test_metadata()
-
-        # Test creating a new metadata file
-        with patch("pathlib.Path.exists", return_value=False), patch(
-            "builtins.open", create=True
-        ), patch("json.dump") as mock_dump:
-
-            result = TBR_update_metadata_file(
-                str(metadata_path), metadata, "scan_"
-            )
-
-            # Verify results
-            assert result == str(metadata_path)
-            assert mock_dump.called
-
-    def test_update_metadata_file_existing_file(self, temp_dir):
-        """Test TBR_update_metadata_file when file already exists."""
-        # Setup test data
-        metadata_path = temp_dir / "test_sample.metadata.json"
-        original_metadata = {
-            "sample_name": "original_name",
-            "spatial_resolution": 1.0,
-        }
-
-        # Write an actual existing metadata file
-        with open(metadata_path, "w", encoding="utf-8") as f:
-            json.dump(original_metadata, f)
-
-        # New metadata to add
-        new_metadata = {"scan_date": "2023-01-01", "spatial_resolution": 2.5}
-
-        # Test updating an existing metadata file
-        result = TBR_update_metadata_file(
-            str(metadata_path), new_metadata, "scan_"
-        )
-
-        # Verify results
-        assert result == str(metadata_path)
-
-        # Read back and verify the file was updated
-        with open(metadata_path, "r", encoding="utf-8") as f:
-            saved_metadata = json.load(f)
-        # spatial_resolution is not updated because it doesn't match prefix "scan_"
-        assert saved_metadata["spatial_resolution"] == 1.0
-        assert saved_metadata["scan_date"] == "2023-01-01"
-        # sample_name is derived from filename when not in new_metadata
-        assert saved_metadata["sample_name"] == "test_sample"
 
     def test_save_image_without_rescale(self, temp_dir):
         """Test save_image function without rescaling."""
@@ -318,70 +259,6 @@ class TestWriterModule:
             str(temp_dir / "tree.cells.png"),
             str(temp_dir / "tree.rings.svg"),
         ]
-
-    def test_save_layers_writes_the_files_and_the_metadata(self, temp_dir):
-        stem = (temp_dir / "tree").as_posix()
-        (temp_dir / "tree.cwt.json").write_text("{}")
-        metadata = {
-            "sample_stem_path": stem,
-            "sample_name": "tree",
-            "rings_outmost_complete_year": 2022,
-        }
-        snapshots = [
-            LayerSnapshot(
-                "tree.cells",
-                np.zeros((5, 5), np.uint8),
-                {
-                    "features": pd.DataFrame(),
-                    "metadata": {**metadata, "roxas_kind": "cells"},
-                },
-            ),
-            LayerSnapshot(
-                "tree.rings",
-                np.zeros((100, 5), np.uint8),
-                {
-                    "features": rings_features(),
-                    "metadata": {**metadata, "roxas_kind": "rings"},
-                },
-            ),
-        ]
-
-        for _ in save_layers(snapshots):
-            pass
-
-        # Cells saved without measurements: their CWT file is gone
-        assert files_in(temp_dir) == {
-            "tree.cells.png",
-            "tree.rings.svg",
-            "tree.metadata.json",
-        }
-        saved = json.loads((temp_dir / "tree.metadata.json").read_text())
-        assert saved["rings_outmost_complete_year"] == 2022
-        assert "sample_stem_path" not in saved
-
-    def test_saving_rings_writes_their_reference_series(self, temp_dir):
-        """Crossdating sets it on the sample, mirrored into the rings layer:
-        saving the rings writes it to the existing metadata file."""
-        stem = (temp_dir / "tree").as_posix()
-        (temp_dir / "tree.metadata.json").write_text(
-            json.dumps({"sample_name": "tree", "reference_series": "NA"})
-        )
-        metadata = {
-            "sample_stem_path": stem,
-            "reference_series": "RAL16A",
-            "roxas_kind": "rings",
-        }
-        snapshot = LayerSnapshot(
-            "tree.rings",
-            np.zeros((100, 5), np.uint8),
-            {"features": rings_features(), "metadata": metadata},
-        )
-
-        for _ in save_layers([snapshot]):
-            pass
-
-        saved = json.loads((temp_dir / "tree.metadata.json").read_text())
-        assert saved["reference_series"] == "RAL16A"
 
     def test_round_column_sci(self):
         """Test round_column_sci formatting and handling of values."""
@@ -671,37 +548,6 @@ class TestWriterModule:
 
         assert not annotated_path.exists()
 
-    def test_save_layers_annotated_image_uses_the_sample_layers(self):
-        """The scan, cells and rings are taken from the layers, by kind."""
-        stem = "sub/sample_layers"
-        scan = np.full((100, 100, 3), 200, dtype=np.uint8)
-        cells = np.ones((100, 100), dtype=np.uint8)
-        features = rings_features()
-        layers = [
-            SimpleNamespace(data=scan, metadata={"roxas_kind": "scan"}),
-            SimpleNamespace(data=cells, metadata={"roxas_kind": "cells"}),
-            SimpleNamespace(
-                data=None, features=features, metadata={"roxas_kind": "rings"}
-            ),
-            SimpleNamespace(data=np.zeros((5, 5)), metadata={}),
-        ]
-
-        with patch.object(annotated, "save_sample_annotated_image") as save:
-            TBR_save_layers_annotated_image(layers, stem)
-
-        save.assert_called_once()
-        args, kwargs = save.call_args
-        assert args[0] == SamplePaths(stem)
-        assert args[1] is features
-        assert kwargs["cells_data"] is cells
-        assert kwargs["scan_data"] is scan
-
-    def test_save_layers_annotated_image_without_stem(self):
-        """Without a sample stem, nothing is written."""
-        with patch.object(annotated, "save_sample_annotated_image") as save:
-            assert TBR_save_layers_annotated_image([], None) is None
-        save.assert_not_called()
-
     def test_save_image_rescaling(self, temp_dir):
         """Test save_image rescaling behavior for binary, uniform, and arbitrary arrays."""
 
@@ -736,28 +582,3 @@ class TestWriterModule:
         with Image.open(p4) as im:
             loaded = np.array(im)
             assert np.array_equal(loaded, arr4)
-
-    def test_update_metadata_file_sanitizes_floats(self, temp_dir):
-        """Metadata float values with IEEE 754 precision artifacts are rounded."""
-        metadata_path = temp_dir / "float_sample.metadata.json"
-        metadata = {
-            "sample_name": "float_sample",
-            "spatial_resolution": 2.2675740000000003,
-            "opposite_cwt_percentile_exception": 0.7500000000000001,
-            "relwidth_cwt_integration": 0.7500000000000001,
-            "arbitrary_float": 1.23456789,
-        }
-
-        TBR_update_metadata_file(
-            str(metadata_path),
-            metadata,
-            ("sample_", "spatial_resolution", "opposite_cwt_", "relwidth_", "arbitrary_"),
-        )
-
-        with open(metadata_path, "r", encoding="utf-8") as f:
-            saved = json.load(f)
-
-        assert saved["spatial_resolution"] == 2.267574
-        assert saved["opposite_cwt_percentile_exception"] == 0.75
-        assert saved["relwidth_cwt_integration"] == 0.75
-        assert saved["arbitrary_float"] == 1.2346

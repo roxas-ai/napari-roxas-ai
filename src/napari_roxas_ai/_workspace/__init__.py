@@ -1,33 +1,42 @@
 """
 The sample being worked on: its files (``SamplePaths``), its metadata
-(``SampleMetadata``, typed by ``Key``) and its state (``Sample``), per viewer
-(``Workspace``).
+(``SampleMetadata``, typed by ``Key``), its measurements (``Measurements``)
+and its state (``Sample``), per viewer (``Workspace``).
 """
 
 from .keys import (
     DATA,
     GENERATED,
     NO_REFERENCE_SERIES,
+    OUTPUT_INPUTS,
     VIEW_ONLY,
     Key,
     Kind,
     LayerKey,
+    Output,
+    Part,
 )
+from .measurements import Measurements
 from .metadata import SampleMetadata
 from .paths import SamplePaths
-from .sample import Sample
+from .sample import Sample, SampleSnapshot
 from .workspace import Workspace, kind_of
 
 __all__ = [
     "DATA",
     "GENERATED",
     "NO_REFERENCE_SERIES",
+    "OUTPUT_INPUTS",
     "VIEW_ONLY",
     "Key",
     "Kind",
     "LayerKey",
+    "Measurements",
+    "Output",
+    "Part",
     "Sample",
     "SampleMetadata",
+    "SampleSnapshot",
     "SamplePaths",
     "Workspace",
     "kind_of",

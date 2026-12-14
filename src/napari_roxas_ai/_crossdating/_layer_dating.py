@@ -47,5 +47,4 @@ def shift_rings_layer_years(
         layer.data = new_rings_raster
         layer.features = new_rings_table
         layer.colormap = new_colormap
-    layer.metadata["_is_dirty"] = True
     return years

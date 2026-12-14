@@ -21,9 +21,6 @@ from napari_roxas_ai._utils._rings_geometry import (
     rearrange_coordinates,
     update_rings_geometries,
 )
-from napari_roxas_ai._writer.annotated import (
-    TBR_save_layers_annotated_image,
-)
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from ._tools import (
@@ -416,7 +413,7 @@ class RingsLayerEditorWidget(Container):
 
     def _save_all_layers(self) -> JobHandle | None:
         """Save the unsaved layers; editing is locked meanwhile."""
-        handle = start_saving(self._viewer.layers, only_unsaved=True)
+        handle = start_saving(self._viewer)
         if handle is None:
             return None  # nothing to save (reported to the user)
 
@@ -599,8 +596,8 @@ class RingsLayerEditorWidget(Container):
         )
         # Lets the unsaved changes guard know whether the session has edits
         layer = self._get_edit_layer()
-        if layer is not None:
-            layer.metadata["_is_dirty"] = bool(self._undo_stack)
+        has_edits = self._is_editing and bool(self._undo_stack)
+        self._workspace.editing = layer if has_edits else None
 
     def _undo_last_change(self) -> None:
         """Restore the edit layer to the state before the last change."""
@@ -824,12 +821,6 @@ class RingsLayerEditorWidget(Container):
             layer.data = new_rings_raster
             layer.features = new_rings_table
             layer.colormap = new_colormap
-        layer.metadata["_is_dirty"] = True
-
-        # Redraw the annotated image with the new ring years
-        TBR_save_layers_annotated_image(
-            self._viewer.layers, layer.metadata.get("sample_stem_path")
-        )
         show_info(f"Year successfully updated to {new_outmost_year}")
 
     def _edit_rings_geometries(self) -> None:
@@ -1163,7 +1154,6 @@ class RingsLayerEditorWidget(Container):
                 input_layer.data = new_rings_raster
                 input_layer.features = new_rings_table
                 input_layer.colormap = new_colormap
-                input_layer.metadata["_is_dirty"] = True
 
             # UI Update (outside pause)
             self._set_ui_editing_mode(False)

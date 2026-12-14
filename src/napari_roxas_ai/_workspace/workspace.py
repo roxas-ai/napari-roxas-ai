@@ -5,6 +5,11 @@ There is one sample at a time (``sample``). ``open`` opens it and reads its
 layers into the viewer; it is closed once none of its data layers (``DATA``)
 is left, and its generated layers are removed with it.
 
+The cells and rings layers report their changes to the sample (its parts
+``CELLS`` and ``RINGS`` are then unsaved): layers read by ``open`` start
+saved, layers added otherwise (e.g. a segmentation) unsaved. ``editing`` is
+the editors' working layer while it has edits not applied yet.
+
 The plugin's layers are added through ``add`` / ``add_labels`` / ...,
 which give them their ``Kind``; ``find`` finds them by it. Layers of a
 ``VIEW_ONLY`` kind can be selected (opacity, visibility, ...) but not edited:
@@ -23,19 +28,32 @@ and every test creates its own.
 from weakref import WeakKeyDictionary
 
 import napari.layers
+import numpy as np
 
 from napari_roxas_ai._job_runner import JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 
-from .keys import DATA, GENERATED, VIEW_ONLY, Key, Kind, LayerKey, kind_in
+from .keys import (
+    DATA,
+    GENERATED,
+    VIEW_ONLY,
+    Key,
+    Kind,
+    LayerKey,
+    Part,
+    kind_in,
+)
 from .operations import read_layers
 from .paths import SamplePaths
-from .sample import Sample
+from .sample import Sample, SampleSnapshot
 
 _WORKSPACES: WeakKeyDictionary = WeakKeyDictionary()
 
 # The mirror runs before the other listeners of ``Sample.changed``
 _TBR_MIRROR_PRIORITY = 100
+
+# The layers whose changes are the sample's
+_PARTS = {Kind.CELLS: Part.CELLS, Kind.RINGS: Part.RINGS}
 
 
 def kind_of(layer) -> Kind | None:
@@ -58,11 +76,26 @@ def _keep_view_only(layer) -> None:
     enforce()
 
 
+def _boundaries(layer) -> list:
+    features = layer.features
+    if "RBXY" not in features.columns:
+        return []
+    return [np.asarray(points) for points in features["RBXY"]]
+
+
+def _same_boundaries(a: list, b: list) -> bool:
+    return len(a) == len(b) and all(
+        np.array_equal(x, y) for x, y in zip(a, b, strict=True)
+    )
+
+
 class Workspace:
     def __init__(self, viewer):
         self._viewer = viewer
         self._sample: Sample | None = None
         self._loading: JobHandle | None = None
+        # The editors' working layer, while it has edits not applied
+        self.editing = None
         viewer.layers.events.removed.connect(self._on_removed)
         # Imported here: saving uses the workspace's keys
         from napari_roxas_ai._saving import install_unsaved_changes_guard
@@ -91,6 +124,25 @@ class Workspace:
                 self.TBR_mirror, priority=_TBR_MIRROR_PRIORITY
             )
 
+    @property
+    def is_unsaved(self) -> bool:
+        """Whether closing the sample would lose changes."""
+        return self.editing is not None or (
+            self._sample is not None and self._sample.is_unsaved
+        )
+
+    def snapshot(self) -> SampleSnapshot:
+        """What saving the open sample needs (see ``Sample.snapshot``)."""
+        cells, rings, scan = (
+            self.find(kind) for kind in (Kind.CELLS, Kind.RINGS, Kind.SCAN)
+        )
+        return self._sample.snapshot(
+            cells=None if cells is None else cells.data,
+            rings=None if rings is None else rings.features,
+            image_shape=None if rings is None else rings.data.shape,
+            scan=None if scan is None else scan.data,
+        )
+
     def TBR_mirror(self, keys: frozenset[Key]) -> None:
         """Copy the sample's values of ``keys`` into its data layers'
         metadata."""
@@ -104,7 +156,10 @@ class Workspace:
 
     def add(self, kind: Kind, layer, *, index: int | None = None):
         """Add ``layer`` as a layer of ``kind`` (at ``index`` of the layer
-        list, else on top); returns it."""
+        list, else on top); returns it. A cells or rings layer is unsaved."""
+        return self._add(kind, layer, index=index, unsaved=True)
+
+    def _add(self, kind: Kind, layer, *, index=None, unsaved: bool):
         layer.metadata[LayerKey.KIND.value] = kind.value
         if kind in VIEW_ONLY:
             _keep_view_only(layer)
@@ -112,7 +167,27 @@ class Workspace:
             self._viewer.add_layer(layer)
         else:
             self._viewer.layers.insert(index, layer)
+        if kind in _PARTS:
+            self._join(layer, _PARTS[kind])
+            if unsaved and self._sample is not None:
+                self._sample.layer_changed(_PARTS[kind])
         return layer
+
+    def _join(self, layer, part: Part) -> None:
+        """Report the changes of ``layer`` to the open sample."""
+        boundaries = [_boundaries(layer)]
+
+        def on_change(_event=None):
+            geometry_changed = True
+            if part is Part.RINGS:
+                new = _boundaries(layer)
+                geometry_changed = not _same_boundaries(new, boundaries[0])
+                boundaries[0] = new
+            if self._sample is not None and layer in self._viewer.layers:
+                self._sample.layer_changed(part, geometry_changed)
+
+        layer.events.data.connect(on_change)
+        layer.events.features.connect(on_change)
 
     def add_image(self, kind: Kind, data, **kwargs):
         return self.add(kind, napari.layers.Image(data, **kwargs))
@@ -160,12 +235,14 @@ class Workspace:
         path = add_kwargs["metadata"].get("path")
         if path:
             layer.metadata["file_path"] = path
-        self.add(kind, layer)
+        self._add(kind, layer, unsaved=False)
 
     def _on_loaded(self, _handle: JobHandle) -> None:
         self._close_without_layers()
 
     def _on_removed(self, _event=None) -> None:
+        if self.editing is not None and self.editing not in self._viewer.layers:
+            self.editing = None
         # While loading, the layers are still to come
         if self._loading is None or not self._loading.is_running:
             self._close_without_layers()
@@ -176,6 +253,7 @@ class Workspace:
         ):
             return
         self.sample = None
+        self.editing = None
         for layer in list(self._viewer.layers):
             if kind_of(layer) in GENERATED:
                 self._viewer.layers.remove(layer)

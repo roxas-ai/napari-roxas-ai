@@ -12,7 +12,13 @@ from napari_roxas_ai._measurements._sample_measurer import (
     load_cwt_visualization_json,
 )
 from napari_roxas_ai._settings import SettingsManager
-from napari_roxas_ai._workspace import Kind, Sample, SamplePaths, Workspace
+from napari_roxas_ai._workspace import (
+    Kind,
+    Measurements,
+    Sample,
+    SamplePaths,
+    Workspace,
+)
 
 
 @pytest.fixture
@@ -242,7 +248,7 @@ def test_cwt_json_save_load_roundtrip(tmp_path):
 def _measure_cells_with(viewer, monkeypatch, cells_table, cwt_vis_data):
     """
     Measure the cells of the viewer through the widget's button, with the
-    given measurement result; the layers' files are not written.
+    given measurement result.
     """
     from copy import deepcopy
 
@@ -254,11 +260,7 @@ def _measure_cells_with(viewer, monkeypatch, cells_table, cwt_vis_data):
     def fake_measure_sample(config, measurement, cells_array, rings_table=None):
         return cells_table, pd.DataFrame(), None, deepcopy(cwt_vis_data)
 
-    def fake_save_layers(snapshots):
-        yield from ()
-
     monkeypatch.setattr(_operations, "measure_sample", fake_measure_sample)
-    monkeypatch.setattr(_operations, "save_layers", fake_save_layers)
     widget = SingleSampleMeasurementsWidget(viewer)
     widget._measure_rings_checkbox.value = False
     widget._run_analysis_button.press()
@@ -353,12 +355,11 @@ def test_single_sample_measurements_cwt_layer_and_json(
 
     widget = _measure_cells_with(viewer, monkeypatch, cells_table, cwt_vis_data)
 
-    # Verify JSON was saved
-    cwt_json_path = tmp_path / "tree1.cwt.json"
-    assert cwt_json_path.exists()
-    loaded_data = load_cwt_visualization_json(cwt_json_path)
-    assert loaded_data["sample_name"] == "tree1"
-    assert len(loaded_data["circles"]) == 2
+    # Kept by the sample until it is saved
+    assert not (tmp_path / "tree1.cwt.json").exists()
+    cwt = Workspace.of(viewer).sample.measurements.cwt
+    assert cwt["sample_name"] == "tree1"
+    assert len(cwt["circles"]) == 2
 
     # Verify Shapes layer was added to viewer
     layer_name = "tree1.cwt_circles"
@@ -456,8 +457,8 @@ def test_single_sample_measurements_cwt_layer_disabled(
         viewer, monkeypatch, pd.DataFrame({"id": [0]}), cwt_vis_data
     )
 
-    # JSON should still be saved
-    assert (tmp_path / "tree2.cwt.json").exists()
+    # The sample still has the circles
+    assert Workspace.of(viewer).sample.measurements.cwt is not None
     # But shapes layer is not added
     assert "tree2.cwt_circles" not in viewer.layers
 
@@ -673,7 +674,7 @@ def test_on_cwt_mouse_move(make_napari_viewer):
 
     # The circles are the sample's
     sample = Workspace.of(viewer).sample = Sample(SamplePaths("sample_01"))
-    sample.cwt = cwt_data
+    sample.set_measurements(Measurements(cwt=cwt_data))
     shapes_layer = Workspace.of(viewer).add_shapes(Kind.CWT_CIRCLES, [np.array([[90, 90], [90, 110], [110, 110], [110, 90]])],
         shape_type="ellipse",
         name="sample_01.cwt_circles",
@@ -772,12 +773,13 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
 
     # The opened sample reads its CWT file
     sample = Sample(SamplePaths(str(tmp_path / sample_name)))
-    assert sample.cwt == cwt_data
-    Workspace.of(viewer).sample = sample
+    assert sample.measurements.cwt == cwt_data
+    # As read: the cells are the saved ones
     Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name=f"{sample_name}.cells",
         metadata={"sample_name": sample_name},
     )
+    Workspace.of(viewer).sample = sample
 
     # Trigger loading finished
     loader._on_sample_loading_finished()
@@ -797,19 +799,21 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
 
 def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     from napari_roxas_ai._edition._cells_layer_editor import CellsLayerEditorWidget
+    from napari_roxas_ai._measurements import show_cwt_circles
 
     viewer = make_napari_viewer()
     sample_name = "sample_test"
+    ws = Workspace.of(viewer)
+    sample = ws.sample = Sample(SamplePaths(str(tmp_path / sample_name)))
 
-    cells_layer = Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
+    ws.add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name=f"{sample_name}.cells",
         metadata={"sample_name": sample_name},
     )
-    cwt_layer = Workspace.of(viewer).add_shapes(Kind.CWT_CIRCLES, [np.array([[5, 5], [5, 15], [15, 15], [15, 5]])],
-        shape_type="ellipse",
-        name=f"{sample_name}.cwt_circles",
-        metadata={"sample_name": sample_name},
-    )
+    circle = {"center_yx": [10.0, 10.0], "radius_px": 5.0}
+    sample.set_measurements(Measurements(cwt={"circles": [circle]}))
+    show_cwt_circles(viewer, sample)
+    cwt_layer = ws.find(Kind.CWT_CIRCLES)
 
     editor = CellsLayerEditorWidget(viewer)
     editor._edition_mode_choice.value = "Raster"
@@ -822,10 +826,11 @@ def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     editor._cancel_cells_geometries()
     assert cwt_layer.visible
 
-    # 3. Edit again and Apply: CWT circles layer should be removed from viewer
+    # 3. Edit again and Apply: the new cells clear their CWT circles
     editor._edit_cells_geometries()
     editor._apply_cells_geometries()
-    assert f"{sample_name}.cwt_circles" not in viewer.layers
+    assert sample.measurements.cwt is None
+    assert ws.find(Kind.CWT_CIRCLES) is None
 
 
 def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
@@ -860,33 +865,3 @@ def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     editor._cancel_rings_geometries()
     editor._restore_original_visibility()
     assert cwt_layer.visible
-
-
-def test_saving_cells_deletes_stale_cwt_json(tmp_path):
-    from napari_roxas_ai._measurements import save_cwt_visualization_json
-    from napari_roxas_ai._saving._operations import LayerSnapshot, save_layers
-
-    paths = SamplePaths((tmp_path / "sample_01").as_posix())
-    data = np.zeros((20, 20), dtype=np.uint8)
-
-    def save(features):
-        snapshot = LayerSnapshot(
-            "sample_01.cells",
-            data,
-            {
-                "features": features,
-                "metadata": {"sample_stem_path": paths.stem, "roxas_kind": "cells"},
-            },
-        )
-        for _ in save_layers([snapshot]):
-            pass
-
-    # 1. Cells saved without measurements (e.g. after editing): stale
-    save_cwt_visualization_json(paths.cwt, {"circles": []})
-    save(pd.DataFrame())
-    assert not paths.cwt.exists()
-
-    # 2. Cells saved with measurements: the CWT file is kept
-    save_cwt_visualization_json(paths.cwt, {"circles": []})
-    save(pd.DataFrame({"id": [1], "area": [10.0]}))
-    assert paths.cwt.exists()

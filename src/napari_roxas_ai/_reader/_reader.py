@@ -2,7 +2,6 @@
 Reader plugin for ROXAS AI-specific file formats.
 """
 
-import ast
 import json
 from pathlib import Path
 from typing import Optional, Tuple
@@ -141,22 +140,6 @@ def read_cells_file(path: str) -> Tuple[np.ndarray, dict, str]:
         scale_value = 1 / float(metadata["spatial_resolution"])
         add_kwargs["scale"] = [scale_value, scale_value]
 
-    # Try to get tablular data associated with the cells
-    cells_table_file_extension = "".join(
-        settings.get("file_extensions.cells_table_file_extension")
-    )
-    cells_table_path = Path(path).parent / (
-        Path(layer_name).stem + cells_table_file_extension
-    )
-    if cells_table_path.exists():
-        df = pd.read_csv(
-            cells_table_path,
-            sep=";",
-            index_col=None,
-            converters={"centroid": ast.literal_eval},  # legacy
-        )
-        add_kwargs["features"] = df
-
     # Try to get sample metadata and cells metadata from metadata file
     add_kwargs["metadata"] = {}
     if metadata:
@@ -170,8 +153,6 @@ def read_cells_file(path: str) -> Tuple[np.ndarray, dict, str]:
         )
 
     add_kwargs["metadata"]["path"] = path
-    # Freshly loaded from disk: nothing to save until the layer is modified
-    add_kwargs["metadata"]["_is_dirty"] = False
 
     # Create a colormap for the cells
     colormap = make_binary_labels_colormap(create_random_color=False)
@@ -227,8 +208,6 @@ def read_rings_file(path: str) -> Tuple[np.ndarray, dict, str]:
         if key.startswith((*SAMPLE_METADATA_PREFIXES, "rings_"))
     }
     add_kwargs["metadata"]["path"] = path
-    # Freshly loaded from disk: nothing to save until the layer is modified
-    add_kwargs["metadata"]["_is_dirty"] = False
 
     return data, add_kwargs, "labels"
 

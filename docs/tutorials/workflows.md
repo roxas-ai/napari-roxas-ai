@@ -74,13 +74,11 @@ flowchart TD
 2. Verify that **Measure Cells** and **Measure Rings** are checked.
 3. *(Optional)* Click **Check Settings** to review or customize measurement parameters and quality control thresholds.
 4. Click **Measure**.
-5. The measurement engine outputs comprehensive semicolon-delimited CSV tables, CWT quality assurance data, and an updated overview image in the project directory:
+5. The measurement engine computes the semicolon-delimited CSV tables and CWT quality assurance data, saved with the image (**8 - Save cells & rings editing**):
     - **[`<sample>.cells_table.csv`](../reference/technical_reference.md#cell-level-output-cells_tablecsv)**: Lumen Area (`LA`), Cell Wall Thickness (`CWTALL`, `CWTRAD`, `CWTTAN`), Mork's Index (`RTSR`), Theoretical Hydraulic Conductance (`KH`), and Hydraulic Diameter (`DH`).
     - **[`<sample>.rings_table.csv`](../reference/technical_reference.md#ring-level-output-rings_tablecsv)**: Mean Ring Width (`MRW`), Cell Count (`CNO`), Mean Lumen Area (`MLA`), Cell Density (`CD`), and Relative Anatomical Density (`RWD`).
     - **[`<sample>.cwt.json`](../reference/technical_reference.md#data-metadata-files)**: Circle geometries, wall thickness values, inclusion/exclusion status, and filter reasons for sampled cells.
     - **`[<sample>] CWT Circles` Shapes Layer**: Non-destructive viewer layer displaying green (included) and red (excluded) measurement circles. Hover over any circle to view an interactive tooltip with Cell ID, wall sector, thickness ($\mu\text{m}$), status, and exclusion reason.
-    - **`<sample>_annotated.jpg`**: High-resolution scan automatically regenerated with overlaid ring boundaries, calendar year labels, and cell lumen highlights.
-    - **Layer Feature Tables**: In-memory feature tables on `.cells` and `.rings` layers are updated, allowing interactive trait inspection directly inside napari.
 
 ![Screenshot: Extracted anatomical measurement tables](../assets/user_guide/09a_single_measurements_widget.png)
 
@@ -202,20 +200,19 @@ Open **Plugins > ROXAS AI > 7 - Visual crossdating** to verify ring counts and c
 5. **Best Statistical Matches**:
     - The three best positions, ranked by Pearson correlation ($r$), are listed above the plot. Choose whether they are found with the **Reference series** or the **Mean of all series**, and click one to shift the sample there.
 6. **Confirm Dating**:
-    - Click **Apply Year** to set the sample's outermost complete year and reference series and shift the ring years of the `.rings` layer. **Apply & Close** does the same and closes the window. Nothing is written until the `.rings` layer is saved.
+    - Click **Apply Year** to set the sample's outermost complete year and reference series and shift the ring years of the `.rings` layer. **Apply & Close** does the same and closes the window. Nothing is written until the image is saved.
 
 ---
 
 ### Step 6: Saving Verified Annotations
 
-Click **Save All Layers** inside the active editor or open **8 - Save cells & rings editing**.
+Click **Save All Layers** inside the active editor, or **Save** in **8 - Save cells & rings editing**.
 
-- **Modified-Layer Tracking**: Checks which layers have pending changes (`layer.metadata["is_modified"] = True`) and saves only modified files to disk:
-    - `.cells.png` (8-bit or 16-bit label mask).
-    - `.rings.tif` (16-bit TIFF label mask).
-    - `.metadata.json` (synchronized metadata record with updated ring counts, outermost year, and timestamps).
-- **Explicit Save Status Notifications**: Displays clear feedback: `"Saved cells layer."`, `"Saved rings layer."`, `"Saved cells and rings layers."`, or `"No unsaved changes in cells or rings layers."`.
-- **Fast Decoupled Saving**: Manual layer saving does **not** redraw the annotated overview image, ensuring saves complete in milliseconds without disk or CPU overhead. The overview image is automatically re-rendered at key workflow checkpoints (AI segmentation, Year updates, Cross-dating application, and Trait measurement).
+- **Everything is kept in memory until saved**: segmentation, edits, year changes, cross-dating and measurements. Saving writes only what changed:
+    - `.cells.png`, `.rings.svg` and `.metadata.json`;
+    - the measurement tables and `.cwt.json` (removed when the cells or ring boundaries changed after measuring);
+    - `<sample>_annotated.jpg` and `<sample>_ReferenceSeries.jpg`, redrawn from what changed.
+- Removing the image's layers with unsaved changes asks whether to save them first.
 
 ![Screenshot: Save editing dialog](../assets/user_guide/08_samples_saving_widget.png)
 
@@ -229,13 +226,11 @@ Click **Save All Layers** inside the active editor or open **8 - Save cells & ri
 2. Check **Measure Cells** and/or **Measure Rings**.
 3. *(Optional)* Click **Check Settings** to review or customize measurement parameters and quality control thresholds.
 4. Click **Measure**.
-5. The measurement engine computes anatomical traits via CWT and wall profiling, cleans non-measured edge artefacts, attaches measurements to layer properties for interactive table inspection, and outputs comprehensive semicolon-delimited CSV tables and quality assurance datasets:
+5. The measurement engine computes anatomical traits via CWT and wall profiling and cleans non-measured edge artefacts. Its tables and quality assurance data are kept with the image; click **Save** to write them:
     - **[`<sample>.cells_table.csv`](../reference/technical_reference.md#cell-level-output-cells_tablecsv)**: Individual cell metrics (`CID`, `YEAR`, `LA`, `CWTRAD`, `CWTTAN`, `CWTALL`, `RTSR`, `KH`, `DH`).
     - **[`<sample>.rings_table.csv`](../reference/technical_reference.md#ring-level-output-rings_tablecsv)**: Ring summary metrics (`YEAR`, `MRW`, `CNO`, `MLA`, `CD`, `CWTALL`, `RWD`, `RCTA`).
     - **[`<sample>.cwt.json`](../reference/technical_reference.md#data-metadata-files)**: Exported CWT quality assurance dataset containing circle coordinates, wall thickness values, inclusion/exclusion flags, and exclusion reasons.
     - **`[<sample>] CWT Circles` Shapes Layer**: Interactive viewer layer with hover tooltips displaying Cell ID, sector, thickness ($\mu\text{m}$), status, and exclusion reason for visual QA inspection.
-    - **`<sample>_annotated.jpg`**: Automatically regenerated and saved with synchronized ring boundaries, calendar years, and cell lumen highlights matching the final measurements.
-    - **`<sample>_ReferenceSeries.jpg`**: Saved in the sample directory by batch measurement, against the sample's reference series.
 
 === "A: Measurement Controls"
     ![Screenshot: Final measurement tables and visual summary](../assets/user_guide/09a_single_measurements_widget.png)

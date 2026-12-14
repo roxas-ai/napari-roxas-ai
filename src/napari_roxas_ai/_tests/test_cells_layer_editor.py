@@ -165,13 +165,13 @@ def test_save_all_layers_button_lifecycle_and_callback(make_napari_viewer, qtbot
     save = JobHandle(Job("Saving", lambda: None))
     saved = []
 
-    def fake_start_saving(layers, only_unsaved):
-        saved.append(only_unsaved)
+    def fake_start_saving(viewer):
+        saved.append(viewer)
         return save
 
     monkeypatch.setattr(_cells_layer_editor, "start_saving", fake_start_saving)
     widget._save_all_layers_button._button.native.click()
-    assert saved == [True]  # only the unsaved layers
+    assert saved == [viewer]  # the open sample
     assert not widget._save_all_layers_button.enabled
     assert not widget._edit_cells_geometries_button.enabled
     assert not widget._edition_mode_choice.enabled

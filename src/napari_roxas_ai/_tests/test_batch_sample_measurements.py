@@ -11,6 +11,7 @@ import pytest
 from napari_roxas_ai._job_runner import _runner
 from napari_roxas_ai._jobs import Job, JobStatus, Message, run_job_sync
 from napari_roxas_ai._measurements import _batch_operations as operations
+from napari_roxas_ai._saving import _outputs as outputs
 from napari_roxas_ai._measurements import _batch_sample_measurements as module
 from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
 from napari_roxas_ai._workspace import NO_REFERENCE_SERIES, SamplePaths
@@ -323,7 +324,7 @@ def project(tmp_path, settings, sample_widths):
 
 def test_reference_plot_uses_the_stored_series(project, sample_widths):
     paths = _write_metadata(project, reference_series="OTHER")
-    with patch.object(operations, "save_crossdating_plot") as save:
+    with patch.object(outputs, "save_crossdating_plot") as save:
         _measurer()._update_reference_plot(paths, _rings(sample_widths))
     plot_df, reference_name, image_id, out_path = save.call_args.args
     assert reference_name == "OTHER"
@@ -337,7 +338,7 @@ def test_reference_plot_without_stored_series_uses_the_matching_name(
     project, sample_widths
 ):
     paths = _write_metadata(project)
-    with patch.object(operations, "save_crossdating_plot") as save:
+    with patch.object(outputs, "save_crossdating_plot") as save:
         task = _measurer()._update_reference_plot(
             paths, _rings(sample_widths)
         )
@@ -350,7 +351,7 @@ def test_reference_plot_with_unknown_stored_series_uses_the_matching_name(
     project, sample_widths
 ):
     paths = _write_metadata(project, reference_series="GONE")
-    with patch.object(operations, "save_crossdating_plot") as save:
+    with patch.object(outputs, "save_crossdating_plot") as save:
         _measurer()._update_reference_plot(paths, _rings(sample_widths))
     assert save.call_args.args[1] == "S1"
     assert _stored_reference(paths) == "S1"
@@ -365,7 +366,7 @@ def test_reference_plot_without_matching_series_is_skipped(
         sample_name="UNMATCHED",
         reference_series=None,
     )
-    with patch.object(operations, "save_crossdating_plot") as save:
+    with patch.object(outputs, "save_crossdating_plot") as save:
         task = _measurer()._update_reference_plot(
             paths, _rings(sample_widths)
         )
@@ -379,8 +380,8 @@ def test_reference_plot_is_skipped_without_crossdating_file(
 ):
     paths = _write_metadata(str(tmp_path / "S1"), reference_series=None)
     with (
-        patch.object(operations, "save_crossdating_plot") as save,
-        patch.object(operations, "find_crossdating_files", return_value=[]),
+        patch.object(outputs, "save_crossdating_plot") as save,
+        patch.object(outputs, "find_crossdating_files", return_value=[]),
     ):
         task = _measurer()._update_reference_plot(
             paths, _rings(sample_widths)

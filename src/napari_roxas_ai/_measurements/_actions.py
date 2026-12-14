@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -5,9 +6,9 @@ from napari.utils.notifications import show_info
 
 from napari_roxas_ai._job_runner import JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
-from napari_roxas_ai._saving._operations import LayerSnapshot
+from napari_roxas_ai._workspace import Sample
 
-from ._operations import MeasurementResult, measure_and_save
+from ._operations import MeasurementResult, measure
 
 
 def start_measuring(
@@ -15,71 +16,47 @@ def start_measuring(
     config: dict[str, Any],
     cells_layer,
     rings_layer,
-    project_dir: str,
+    sample: Sample,
 ) -> JobHandle:
     """
-    Measure the sample's "cells", "rings" or "both" in the background.
+    Measure the sample's "cells", "rings" or "both" in the background; the
+    results are the sample's, unsaved until it is saved.
     """
-    if measurement == "both":
-        cells_input, rings_input = cells_layer, rings_layer
-        cells_array = cells_layer.data
-        rings_table = rings_layer.features
-    elif measurement == "cells":
-        cells_input = cells_layer
-        cells_array = cells_layer.data
-        rings_table = None
-        # Not measured: the loaded rings are only drawn on the annotated image
-        if rings_layer is not None and not rings_layer.features.empty:
-            rings_input = rings_layer
-        else:
-            rings_input = None
+    if measurement in ("both", "cells"):
+        cells_data = cells_layer.data
     elif measurement == "rings":
-        cells_input, rings_input = None, rings_layer
         # The rings need the sample's shape only
-        cells_array = np.zeros_like(rings_layer.data)
-        rings_table = rings_layer.features
+        cells_data = np.zeros_like(rings_layer.data)
     else:
         raise ValueError(f"Unknown measurement {measurement!r}")
+    rings_table = None if measurement == "cells" else rings_layer.features
 
     def on_measured(result: MeasurementResult) -> None:
-        _apply(result, cells_input, rings_input)
+        _apply(result, sample, cells_layer)
 
     return get_runner().submit(
         Job(
             "Measuring",
-            measure_and_save,
-            args=(
-                config,
-                measurement,
-                LayerSnapshot.of(cells_input) if cells_input else None,
-                LayerSnapshot.of(rings_input) if rings_input else None,
-                cells_array,
-                rings_table,
-                project_dir,
-            ),
+            measure,
+            args=(config, measurement, cells_data, rings_table, sample.name),
             tags={JobTag.MEASUREMENTS},
         ),
         on_result=on_measured,
     )
 
 
-def _apply(result: MeasurementResult, cells_layer, rings_layer) -> None:
-    """Update the measured layers with what was written."""
+def _apply(result: MeasurementResult, sample: Sample, cells_layer) -> None:
+    """Give the sample what was measured."""
+    if result.cells_data is not None:
+        # First: changing the cells clears their measurements
+        cells_layer.data = result.cells_data
+    measurements = sample.measurements
     if result.cells is not None:
-        cells_layer.features = result.cells.features
-        if result.cells.data is not None:
-            cells_layer.data = result.cells.data
-        cells_layer.metadata.update(result.cells.metadata)
-        # Written with the measurements: nothing left to save
-        cells_layer.metadata["_is_dirty"] = False
-        show_info(f"Cells exported to: {result.cells.metadata['file_path']}")
-
+        measurements = replace(
+            measurements, cells=result.cells, cwt=result.cwt
+        )
     if result.rings is not None:
-        rings_layer.features = result.rings.features
-        rings_layer.metadata.update(result.rings.metadata)
-        rings_layer.metadata["_is_dirty"] = False
-        show_info(f"Rings exported to: {result.rings.metadata['file_path']}")
-
-    if result.annotated_path is not None:
-        show_info(f"Annotated image exported to: {result.annotated_path}")
-    show_info("Measurements completed and saved.")
+        measurements = replace(measurements, rings=result.rings)
+    sample.set_measurements(measurements)
+    sample.set(result.values)
+    show_info("Measurements completed. Save the image to keep them.")
