@@ -483,20 +483,15 @@ def test_save_all_layers_shows_hint_when_completed(
 
     written = []
     monkeypatch.setattr(
-        "napari_roxas_ai._saving._operations.write_single_layer",
-        lambda path, data, kwargs, **options: written.append(path),
+        "napari_roxas_ai._saving._operations.write_layer",
+        lambda paths, name, data, features: written.append(name) or [],
+    )
+    monkeypatch.setattr(
+        "napari_roxas_ai._saving._operations.TBR_write_layer_metadata",
+        lambda *args: None,
     )
     from napari_roxas_ai._saving import _actions
 
-    saving_settings = _actions.settings
-    original_get = saving_settings.get
-    monkeypatch.setattr(
-        saving_settings,
-        "get",
-        lambda key: (
-            str(tmp_path) if key == "project_directory" else original_get(key)
-        ),
-    )
     messages = []
     monkeypatch.setattr(_actions, "show_info", messages.append)
 
@@ -526,7 +521,7 @@ def test_update_layer_year_redraws_annotated_image_and_marks_dirty(
     annotated_calls = []
     monkeypatch.setattr(
         _rings_layer_editor,
-        "save_layers_annotated_image",
+        "TBR_save_layers_annotated_image",
         lambda layers, stem: annotated_calls.append((layers, stem)),
     )
 

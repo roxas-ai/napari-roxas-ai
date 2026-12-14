@@ -31,64 +31,6 @@ Image.MAX_IMAGE_PIXELS = None
 settings = SettingsManager()
 
 
-def _map_sample_stem_path(
-    meta: dict,
-    *,
-    opened_path: str,
-    path_is_stem: bool,
-) -> dict:
-    """
-    Ensure meta['sample_stem_path'] is a relative path (relative to project_directory)
-    and valid on the current machine.
-
-    Rules:
-    - If metadata contains a relative path: keep it
-    - If metadata contains an absolute path: convert to relative to project_directory
-    - If metadata is missing or invalid: compute relative path from opened_path
-    - Absolute paths must never be written back into metadata
-    """
-
-    project_dir = settings.get("project_directory")
-    if not project_dir:
-        return meta
-
-    project_dir = Path(project_dir).resolve()
-    stored = meta.get("sample_stem_path")
-
-    opened = Path(opened_path)
-
-    # Compute absolute expected stem from opened_path
-    if path_is_stem:
-        expected_abs = opened.resolve()
-    else:
-        base = Path(opened.name).stem
-        base = Path(base).stem
-        expected_abs = (opened.parent / base).resolve()
-
-    def to_relative(abs_path: Path) -> str:
-        try:
-            return abs_path.relative_to(project_dir).as_posix()
-        except ValueError:
-            return abs_path.name
-
-    # missing or invalid metadata -> recompute
-    if not isinstance(stored, str) or not stored.strip():
-        meta["sample_stem_path"] = to_relative(expected_abs)
-        return meta
-
-    p = Path(stored)
-
-    # already relative -> keep as-is
-    if not p.is_absolute():
-        meta["sample_stem_path"] = p.as_posix()
-        return meta
-
-    # absolute path -> map to relative (whether it exists or not)
-    meta["sample_stem_path"] = to_relative(p if p.exists() else expected_abs)
-    return meta
-
-
-
 def get_metadata_from_file(
     path: str, path_is_stem: bool = False
 ) -> Optional[dict]:
@@ -155,11 +97,9 @@ def get_metadata_from_file(
         # Samples prepared with an older version still carry the old key names
         meta = migrate_legacy_metadata_keys(meta)
 
-        return _map_sample_stem_path(
-            meta,
-            opened_path=path,
-            path_is_stem=path_is_stem,
-        )
+        # The stem is where the files are, not what an old file stored
+        meta.pop("sample_stem_path", None)
+        return meta
     except (json.JSONDecodeError, UnicodeDecodeError):
         print(f"Error: Could not parse JSON metadata file: {metadata_path}")
         return None

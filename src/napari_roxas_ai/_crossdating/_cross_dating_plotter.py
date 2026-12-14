@@ -22,9 +22,11 @@ from napari_roxas_ai._utils._callback_manager import (
 )
 from napari_roxas_ai._utils._floating_dock import make_own_dock_popup
 from napari_roxas_ai._utils._metadata_keys import NO_REFERENCE_SERIES
-from napari_roxas_ai._writer._writer import (
-    save_layers_annotated_image,
-    update_metadata_file,
+from napari_roxas_ai._writer.annotated import (
+    TBR_save_layers_annotated_image,
+)
+from napari_roxas_ai._writer.TBR_layer_metadata import (
+    TBR_update_metadata_file,
 )
 
 from ._layer_dating import shift_rings_layer_years
@@ -421,7 +423,7 @@ class CrossDatingPlotterWidget(Container):
         self._sync_rings_editor_year()
         self._export_plot()
         # Redraw the annotated image with the shifted ring years
-        annotated_path = save_layers_annotated_image(
+        annotated_path = TBR_save_layers_annotated_image(
             self._viewer.layers, layer.metadata.get("sample_stem_path")
         )
         if annotated_path is not None:
@@ -555,7 +557,7 @@ class CrossDatingPlotterWidget(Container):
         if path is None or not path.exists():
             return
         try:
-            update_metadata_file(
+            TBR_update_metadata_file(
                 str(path),
                 {
                     "sample_name": layer.metadata.get("sample_name"),

@@ -158,7 +158,7 @@ def measuring(monkeypatch):
         cwt = dict(CWT_DATA) if measurement != "rings" else None
         return cells, rings, cleaned, cwt
 
-    def fake_save_layers(snapshots, project_dir):
+    def fake_save_layers(snapshots):
         calls["saved"].extend(snapshot.name for snapshot in snapshots)
         yield Progress(1, 1)
 
@@ -210,6 +210,9 @@ def test_measured_layers_are_written_and_marked_saved(
     widget._run_analysis_button.press()
 
     assert measuring["saved"] == ["sample_1.cells", "sample_1.rings"]
+    # Measuring writes the measurement tables (saving doesn't)
+    assert (project / "sample_1.cells_table.csv").exists()
+    assert (project / "sample_1.rings_table.csv").exists()
     pd.testing.assert_frame_equal(cells.features, CELLS_TABLE)
     pd.testing.assert_frame_equal(rings.features, RINGS_TABLE)
     assert cells.metadata["_is_dirty"] is False
@@ -248,6 +251,7 @@ def test_no_annotated_image_without_rings(
 
     assert measuring["saved"] == ["sample_1.cells"]
     assert measuring["annotated"] == []
+    assert not (project / "sample_1.rings_table.csv").exists()
 
 
 def test_cells_only_draws_the_annotated_image_with_the_loaded_rings(

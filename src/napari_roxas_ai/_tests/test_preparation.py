@@ -372,9 +372,6 @@ def _prepare(project_dir, files, answers):
         answers,
         str(project_dir),
         ".scan",
-        ".metadata.json",
-        [".cells", ".png"],
-        [".rings", ".tif"],
     )
     while True:
         try:
@@ -445,9 +442,6 @@ class TestPrepareFiles:
                     [_answer("s0", apply_to_all=True)],
                     str(project_dir),
                     ".scan",
-                    ".metadata.json",
-                    [".cells", ".png"],
-                    [".rings", ".tif"],
                 ),
             ),
             should_cancel=lambda: (project_dir / "s0.scan.jpg").exists(),

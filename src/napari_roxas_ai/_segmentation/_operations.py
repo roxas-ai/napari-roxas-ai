@@ -12,11 +12,11 @@ from PIL import Image
 
 from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
 from napari_roxas_ai._jobs import Message, Progress
-from napari_roxas_ai._reader import get_metadata_from_file, read_scan_file
-from napari_roxas_ai._writer import write_single_layer
-from napari_roxas_ai._writer._writer import save_sample_annotated_image
+from napari_roxas_ai._reader import read_scan_file
+from napari_roxas_ai._workspace import Key, SampleMetadata, SamplePaths
+from napari_roxas_ai._writer import write_cells, write_rings
+from napari_roxas_ai._writer.annotated import save_sample_annotated_image
 
-from .._utils._metadata_keys import SAMPLE_METADATA_PREFIXES
 from .._utils._segmentation_postprocess import (
     remove_border_touching_components,
     remove_components_intersecting,
@@ -101,10 +101,7 @@ def segment_samples(
     cells_model_path: Optional[Path],
     rings_model_path: Optional[Path],
     try_gpu: bool,
-    cells_extension: str,
-    rings_extension: str,
     default_rings_year: Any,
-    project_dir: str,
     decay_model_path: Optional[Path] = None,
 ):
     """
@@ -133,13 +130,11 @@ def segment_samples(
             file_idx - 1, total, f"Segmenting {file_name} ({file_idx}/{total})"
         )
         try:
-            scan_data, scan_add_kwargs, _ = read_scan_file(scan_file_path)
-
-            sample_metadata = {
-                k: v
-                for k, v in scan_add_kwargs["metadata"].items()
-                if isinstance(k, str)
-                and k.startswith(SAMPLE_METADATA_PREFIXES)
+            paths = SamplePaths.of_file(scan_file_path)
+            scan_data, _, _ = read_scan_file(scan_file_path)
+            metadata = SampleMetadata.load(paths)
+            values = {
+                Key.SAMPLE_NAME: metadata.get(Key.SAMPLE_NAME) or paths.name
             }
 
             cells_data = None
@@ -150,33 +145,18 @@ def segment_samples(
                     detect_cells(scan_data, cells_model, decay_model)
                 )
                 cells_data = (cells_binary * 255).astype("uint8")
-
-                cells_layer_name = (
-                    f"{sample_metadata['sample_name']}{cells_extension}"
+                write_cells(paths, cells_data)
+                values[Key.CELLS_SEGMENTATION_MODEL] = Path(
+                    cells_model_path
+                ).name
+                # None without the decay analysis
+                values[Key.CELLS_DECAY_MODEL] = (
+                    Path(decay_model_path).name
+                    if decay_model is not None
+                    else None
                 )
-                cells_add_kwargs = {
-                    "name": cells_layer_name,
-                    "scale": scan_add_kwargs.get("scale"),
-                    "features": pd.DataFrame(),
-                    "metadata": {
-                        **sample_metadata,
-                        "cells_segmentation_model": Path(
-                            cells_model_path
-                        ).name,
-                        # None without the decay analysis
-                        "cells_decay_model": (
-                            Path(decay_model_path).name
-                            if decay_model is not None
-                            else None
-                        ),
-                        "cells_segmentation_datetime": (
-                            datetime.now().isoformat()
-                        ),
-                    },
-                }
-
-                write_single_layer(
-                    path=scan_file_path, data=cells_data, meta=cells_add_kwargs
+                values[Key.CELLS_SEGMENTATION_DATETIME] = (
+                    datetime.now().isoformat()
                 )
 
             if rings_model is not None:
@@ -184,67 +164,30 @@ def segment_samples(
                 boundaries_df = boundaries_table(
                     rings_boundaries, scan_data.shape[1]
                 )
-
-                sample_name = sample_metadata.get(
-                    "sample_name", Path(scan_file_path).stem
+                last_year = int(
+                    metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
+                    or default_rings_year
                 )
-                rings_layer_name = f"{sample_name}{rings_extension}"
-
-                sample_stem_path = sample_metadata.get("sample_stem_path")
-                if not sample_stem_path:
-                    # Fallback to file path without extensions if not in metadata
-                    sample_stem_path = str(
-                        Path(scan_file_path).parent / Path(scan_file_path).stem
-                    )
-
-                metadata_file_contents = get_metadata_from_file(
-                    path=sample_stem_path, path_is_stem=True
+                rings_features, _, _ = update_rings_geometries(
+                    rings_table=boundaries_df,
+                    last_year=last_year,
+                    image_shape=rings_labels.shape,
                 )
-                last_year = (
-                    metadata_file_contents.get(
-                        "rings_outmost_complete_year", default_rings_year
-                    )
-                    if metadata_file_contents
-                    else default_rings_year
+                write_rings(paths, rings_features, rings_labels.shape[:2])
+                values[Key.RINGS_OUTMOST_COMPLETE_YEAR] = last_year
+                values[Key.RINGS_SEGMENTATION_MODEL] = Path(
+                    rings_model_path
+                ).name
+                values[Key.RINGS_SEGMENTATION_DATETIME] = (
+                    datetime.now().isoformat()
                 )
 
-                new_rings_table, rings_raster, _cmap_tmp = (
-                    update_rings_geometries(
-                        rings_table=boundaries_df,
-                        last_year=int(last_year),
-                        image_shape=rings_labels.shape,
-                    )
-                )
-
-                rings_add_kwargs = {
-                    "name": rings_layer_name,
-                    "scale": scan_add_kwargs.get("scale"),
-                    "features": new_rings_table,
-                    "metadata": {
-                        **sample_metadata,
-                        "rings_outmost_complete_year": int(last_year),
-                        "rings_segmentation_model": Path(
-                            rings_model_path
-                        ).name,
-                        "rings_segmentation_datetime": (
-                            datetime.now().isoformat()
-                        ),
-                    },
-                }
-
-                # The annotated image is drawn below, once for all modes
-                write_single_layer(
-                    path=scan_file_path,
-                    data=rings_raster,
-                    meta=rings_add_kwargs,
-                    save_annotated=False,
-                )
-                rings_features = new_rings_table
+            metadata.with_values(values).save(paths)
 
             # Annotated image: cells and rings (if any) drawn onto the scan.
             # Without new cells, the cells file on disk (if any) is used.
             save_sample_annotated_image(
-                _sample_path(scan_file_path, sample_metadata, project_dir),
+                paths,
                 rings_features,
                 cells_data=cells_data,
                 scan_data=scan_data,
@@ -402,16 +345,3 @@ def boundaries_table(boundaries, image_width: int) -> pd.DataFrame:
         boundary_data.append({"RBXY": coords})
     return pd.DataFrame(boundary_data)
 
-
-def _sample_path(
-    scan_file_path: str, sample_metadata: dict, project_dir: str
-) -> Path:
-    """The sample stem (directory / sample name) the outputs are written to."""
-    stem = sample_metadata.get("sample_stem_path")
-    if isinstance(stem, str) and stem.strip():
-        project_path = Path(project_dir).resolve()
-        return (project_path / stem).resolve()  # stem is stored relative
-    sample_name = sample_metadata.get("sample_name")
-    if not isinstance(sample_name, str) or not sample_name.strip():
-        sample_name = Path(Path(scan_file_path).stem).stem
-    return Path(scan_file_path).parent / sample_name

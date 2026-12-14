@@ -19,7 +19,9 @@ from napari_roxas_ai._utils._rings_geometry import (
     rearrange_coordinates,
     update_rings_geometries,
 )
-from napari_roxas_ai._writer._writer import save_layers_annotated_image
+from napari_roxas_ai._writer.annotated import (
+    TBR_save_layers_annotated_image,
+)
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 from napari_roxas_ai._utils._callback_manager import (
     register_layer_callback,
@@ -832,7 +834,7 @@ class RingsLayerEditorWidget(Container):
             layer.events.data()
 
             # Redraw the annotated image with the new ring years
-            save_layers_annotated_image(
+            TBR_save_layers_annotated_image(
                 self._viewer.layers, layer.metadata.get("sample_stem_path")
             )
             show_info(f"Year successfully updated to {new_outmost_year}")

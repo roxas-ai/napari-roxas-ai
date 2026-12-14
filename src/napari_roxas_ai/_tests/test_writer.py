@@ -1,35 +1,46 @@
 """
-Tests for the writer module functionality.
+Tests for the writers: the sample's files, the annotated image and napari's
+writers.
 """
 
 import json
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
-from PIL import Image
 import pandas as pd
 import pytest
+from PIL import Image
 
 from napari_roxas_ai._utils._rings_svg import read_rings_svg
-from napari_roxas_ai._writer._writer import (
+from napari_roxas_ai._saving._operations import LayerSnapshot, save_layers
+from napari_roxas_ai._workspace import SamplePaths
+from napari_roxas_ai._writer import annotated
+from napari_roxas_ai._writer.annotated import (
+    TBR_save_layers_annotated_image,
     interpolate_row_at_col,
-    round_column,
-    round_column_sci,
     save_annotated_scan_image,
-    save_image,
     save_sample_annotated_image,
-    update_metadata_file,
-    write_cells_file,
+)
+from napari_roxas_ai._writer.files import (
+    round_column_sci,
+    save_image,
+    write_cells,
+    write_cells_table,
+    write_rings,
+    write_rings_table,
+)
+from napari_roxas_ai._writer.napari_writer import (
     write_multiple_layers,
-    write_rings_file,
-    write_scan_file,
     write_single_layer,
+)
+from napari_roxas_ai._writer.TBR_layer_metadata import (
+    TBR_update_metadata_file,
 )
 
 
-# Helper function to create test metadata
 def create_test_metadata(metadata=None):
     """Create test metadata dictionary."""
     if metadata is None:
@@ -44,18 +55,16 @@ def create_test_metadata(metadata=None):
     return metadata
 
 
-# Helper function to create test features dataframe
-def create_test_features(rows=5):
-    """Create test features dataframe."""
-    data = {
-        "area": np.random.randint(100, 500, size=rows),
-        "perimeter": np.random.randint(40, 100, size=rows),
-        "circularity": np.random.random(size=rows),
-    }
-    return pd.DataFrame(data)
+def rings_features():
+    return pd.DataFrame(
+        {"YEAR": [2022], "RBXY": [[[50, 0], [50, 99]]], "cells_above": [5000]}
+    )
 
 
-# Fixture for temporary directory
+def cells_features():
+    return pd.DataFrame({"lumen_area": [12.5, 30.0]})
+
+
 @pytest.fixture
 def temp_dir():
     """Create a temporary directory for test files."""
@@ -63,30 +72,15 @@ def temp_dir():
         yield Path(tmp_dir)
 
 
-# Mock SettingsManager for testing
-@pytest.fixture
-def mock_settings():
-    """Create a mock settings manager."""
-    with patch("napari_roxas_ai._writer._writer.settings") as mock_settings:
-        # Configure mock settings
-        mock_settings.get.side_effect = lambda key, default=None: {
-            "file_extensions.scan_file_extension": [".scan"],
-            "file_extensions.cells_file_extension": [".cells"],
-            "file_extensions.rings_file_extension": [".rings"],
-            "file_extensions.metadata_file_extension": [".metadata", ".json"],
-            "file_extensions.cells_table_file_extension": [".cells", ".csv"],
-            "file_extensions.rings_table_file_extension": [".rings", ".csv"],
-            "file_extensions.image_file_extensions": [".jpg", ".jpeg", ".png"],
-        }.get(key, default)
-
-        yield mock_settings
+def files_in(directory: Path) -> set[str]:
+    return {p.name for p in directory.iterdir()}
 
 
 class TestWriterModule:
     """Tests for the writer module."""
 
     def test_update_metadata_file_new_file(self, temp_dir):
-        """Test update_metadata_file when file doesn't exist."""
+        """Test TBR_update_metadata_file when file doesn't exist."""
         # Setup test data
         metadata_path = temp_dir / "test_sample.metadata.json"
         metadata = create_test_metadata()
@@ -96,7 +90,7 @@ class TestWriterModule:
             "builtins.open", create=True
         ), patch("json.dump") as mock_dump:
 
-            result = update_metadata_file(
+            result = TBR_update_metadata_file(
                 str(metadata_path), metadata, "scan_"
             )
 
@@ -105,7 +99,7 @@ class TestWriterModule:
             assert mock_dump.called
 
     def test_update_metadata_file_existing_file(self, temp_dir):
-        """Test update_metadata_file when file already exists."""
+        """Test TBR_update_metadata_file when file already exists."""
         # Setup test data
         metadata_path = temp_dir / "test_sample.metadata.json"
         original_metadata = {
@@ -121,7 +115,7 @@ class TestWriterModule:
         new_metadata = {"scan_date": "2023-01-01", "spatial_resolution": 2.5}
 
         # Test updating an existing metadata file
-        result = update_metadata_file(
+        result = TBR_update_metadata_file(
             str(metadata_path), new_metadata, "scan_"
         )
 
@@ -184,315 +178,180 @@ class TestWriterModule:
 
             assert result == str(image_path)
 
-    def test_write_scan_file(self, temp_dir, mock_settings):
-        """Test write_scan_file function."""
-        # Setup test data
-        path = temp_dir / "test_sample.scan"
-        data = np.random.randint(0, 255, (100, 100), dtype=np.uint8)
-        meta = {
-            "name": "test_scan",
-            "metadata": {
-                "sample_name": "test_sample",
-                "spatial_resolution": 2.5,
-                "scan_date": "2023-01-01",
-            },
-        }
+    def test_write_cells_writes_the_image_only(self, temp_dir):
+        paths = SamplePaths((temp_dir / "tree").as_posix())
+        data = np.zeros((10, 10), dtype=np.uint8)
+        data[2:5, 2:5] = 1
 
-        # Mock dependent functions
-        with patch(
-            "napari_roxas_ai._writer._writer.update_metadata_file"
-        ) as mock_update_metadata, patch(
-            "napari_roxas_ai._writer._writer.save_image"
-        ) as mock_save_image:
+        written = write_cells(paths, data)
 
-            mock_update_metadata.return_value = str(
-                temp_dir / "test_sample.metadata.json"
-            )
-            mock_save_image.return_value = str(temp_dir / "test_sample.scan")
+        assert written == [paths.cells]
+        assert files_in(temp_dir) == {"tree.cells.png"}
+        with Image.open(paths.cells) as img:
+            assert np.array(img).max() == 255
 
-            # Test writing scan file
-            result = write_scan_file(str(path), data, meta)
+    def test_write_cells_table(self, temp_dir):
+        paths = SamplePaths((temp_dir / "tree").as_posix())
 
-            # Only the metadata is written, the scan image stays untouched
-            assert len(result) == 1
-            assert mock_update_metadata.called
-            assert not mock_save_image.called
+        assert write_cells_table(paths, cells_features()) == paths.cells_table
 
-    def test_write_cells_file(self, temp_dir, mock_settings):
-        """Test write_cells_file function."""
-        # Setup test data
-        path = temp_dir / "test_sample.cells"
-        data = np.random.randint(0, 10, (100, 100), dtype=np.uint8)
-        features = create_test_features()
-        meta = {
-            "name": "test_cells",
-            "features": features,
-            "metadata": {
-                "sample_name": "test_sample",
-                "cells_count": 100,
-            },
-        }
+        assert files_in(temp_dir) == {"tree.cells_table.csv"}
+        table = pd.read_csv(paths.cells_table, sep=";", encoding="utf-8-sig")
+        assert list(table["ID"]) == ["tree", "tree"]
 
-        # Mock dependent functions
-        with patch(
-            "napari_roxas_ai._writer._writer.update_metadata_file"
-        ) as mock_update_metadata, patch(
-            "napari_roxas_ai._writer._writer.save_image"
-        ) as mock_save_image:
-
-            mock_update_metadata.return_value = str(
-                temp_dir / "test_sample.metadata.json"
-            )
-            mock_save_image.return_value = str(temp_dir / "test_sample.cells")
-
-            # Test writing cells file
-            result = write_cells_file(str(path), data, meta)
-
-            # Verify results
-            assert (
-                len(result) == 3
-            )  # Should return paths to metadata, features and image files
-            assert mock_update_metadata.called
-            assert mock_save_image.called
-
-    def test_write_rings_file(self, temp_dir, mock_settings):
-        """Test write_rings_file function."""
-        # Setup test data
-        path = temp_dir / "test_sample.rings"
-        data = np.random.randint(0, 10, (100, 100), dtype=np.uint8)
-        features = create_test_features()
-        meta = {
-            "name": "test_rings",
-            "features": features,
-            "metadata": {
-                "sample_name": "test_sample",
-                "rings_count": 20,
-            },
-        }
-
-        # Mock dependent functions
-        with patch(
-            "napari_roxas_ai._writer._writer.update_metadata_file"
-        ) as mock_update_metadata, patch(
-            "napari_roxas_ai._writer._writer.save_image"
-        ) as mock_save_image:
-
-            mock_update_metadata.return_value = str(
-                temp_dir / "test_sample.metadata.json"
-            )
-            mock_save_image.return_value = str(temp_dir / "test_sample.rings")
-
-            # Test writing rings file
-            result = write_rings_file(str(path), data, meta)
-
-            # The metadata and the table; the rings image is never written
-            assert len(result) == 2
-            assert mock_update_metadata.called
-            assert not mock_save_image.called
-
-    def test_write_rings_file_writes_the_svg_and_no_table(self, temp_dir):
-        """Segmented or edited rings: the boundaries go to the SVG, and an
-        existing (stale) table is left as it is."""
-        (temp_dir / "s.rings_table.csv").write_text("stale")
+    def test_write_rings_writes_the_svg_only(self, temp_dir):
+        """The boundaries go to the SVG, over the scan; an existing (stale)
+        table is left as it is."""
+        paths = SamplePaths((temp_dir / "s").as_posix())
+        paths.rings_table.write_text("stale")
         Image.fromarray(np.zeros((20, 10), np.uint8)).save(
             temp_dir / "s.scan.png"
         )
-        meta = {
-            "name": "s.rings",
-            "features": pd.DataFrame(
-                {
-                    "RBXY": [[[5.5, 0.0], [5.5, 9.0]], [[12.0, 0.0], [12.0, 9.0]]],
-                    "YEAR": [2019, 2020],
-                    "enabled": [False, True],
-                    "cells_above": [55.0, 120.0],
-                }
-            ),
-            "metadata": {"sample_name": "s"},
-        }
-
-        write_rings_file(
-            str(temp_dir / "s"), np.zeros((20, 10), np.uint8), meta,
-            save_annotated=False,
+        features = pd.DataFrame(
+            {
+                "RBXY": [[[5.5, 0.0], [5.5, 9.0]], [[12.0, 0.0], [12.0, 9.0]]],
+                "YEAR": [2019, 2020],
+                "enabled": [False, True],
+                "cells_above": [55.0, 120.0],
+                "MRW": [100.0, 120.0],
+            }
         )
 
-        boundaries, shape = read_rings_svg(temp_dir / "s.rings.svg")
-        assert boundaries == meta["features"]["RBXY"].tolist()
+        assert write_rings(paths, features, (20, 10)) == [paths.rings]
+
+        boundaries, shape = read_rings_svg(paths.rings)
+        assert boundaries == features["RBXY"].tolist()
         assert shape == (20, 10)
-        # The scan next to it is the background
-        assert '<image href="s.scan.png"' in (
-            temp_dir / "s.rings.svg"
-        ).read_text(encoding="utf-8")
-        assert (temp_dir / "s.rings_table.csv").read_text() == "stale"
+        assert '<image href="s.scan.png"' in paths.rings.read_text(
+            encoding="utf-8"
+        )
+        assert paths.rings_table.read_text() == "stale"
+        assert write_rings(paths, pd.DataFrame(), (20, 10)) == []
 
-    def test_write_rings_file_writes_measurements_to_the_table(self, temp_dir):
-        meta = {
-            "name": "s.rings",
-            "features": pd.DataFrame(
-                {
-                    "RBXY": [[[5.0, 0.0], [5.0, 9.0]]],
-                    "YEAR": [2020],
-                    "enabled": [True],
-                    "cells_above": [50.0],
-                    "MRW": [120.4],
-                }
-            ),
-            "metadata": {"sample_name": "s"},
-        }
-
-        write_rings_file(
-            str(temp_dir / "s"), np.zeros((20, 10), np.uint8), meta,
-            save_annotated=False,
+    def test_write_rings_table_has_the_measurements(self, temp_dir):
+        paths = SamplePaths((temp_dir / "s").as_posix())
+        features = pd.DataFrame(
+            {
+                "RBXY": [[[5.0, 0.0], [5.0, 9.0]]],
+                "YEAR": [2020],
+                "enabled": [True],
+                "cells_above": [50.0],
+                "MRW": [120.4],
+            }
         )
 
-        table = pd.read_csv(
-            temp_dir / "s.rings_table.csv", sep=";", encoding="utf-8-sig"
-        )
+        assert write_rings_table(paths, features) == paths.rings_table
+
+        assert files_in(temp_dir) == {"s.rings_table.csv"}
+        table = pd.read_csv(paths.rings_table, sep=";", encoding="utf-8-sig")
         assert list(table.columns) == ["ID", "YEAR", "MRW"]
-        assert (temp_dir / "s.rings.svg").exists()
 
-    def test_write_single_layer_scan(self, temp_dir, mock_settings):
-        """Test write_single_layer with scan layer."""
-        # Setup test data
-        path = temp_dir / "test_sample"
-        data = np.random.randint(0, 255, (100, 100), dtype=np.uint8)
+    def test_napari_writer_writes_the_layer_files_of_its_stem(self, temp_dir):
+        stem = (temp_dir / "site" / "tree").as_posix()
+        (temp_dir / "site").mkdir()
         meta = {
-            "name": "test_sample.scan",
-            "metadata": {
-                "sample_name": "test_sample",
-                "scan_date": "2023-01-01",
-            },
+            "name": "tree.rings",
+            "features": rings_features(),
+            "metadata": {"sample_stem_path": stem},
         }
 
-        # Mock dependent functions
-        with patch(
-            "napari_roxas_ai._writer._writer.write_scan_file"
-        ) as mock_write_scan:
-            mock_write_scan.return_value = [
-                str(temp_dir / "test_sample.metadata.json"),
-                str(temp_dir / "test_sample.scan"),
-            ]
+        # The path napari is given doesn't matter: the layer has a stem
+        written = write_single_layer(
+            str(temp_dir / "x"), np.zeros((100, 10), np.uint8), meta
+        )
 
-            # Test writing single layer
-            result = write_single_layer(str(path), data, meta)
+        assert written == [str(SamplePaths(stem).rings)]
+        assert files_in(temp_dir / "site") == {"tree.rings.svg"}
 
-            # Verify results
-            assert len(result) == 2
-            assert mock_write_scan.called
-
-    def test_write_single_layer_cells(self, temp_dir, mock_settings):
-        """Test write_single_layer with cells layer."""
-        # Setup test data
-        path = temp_dir / "test_sample"
-        data = np.random.randint(0, 10, (100, 100), dtype=np.uint8)
+    def test_napari_writer_without_stem_uses_the_path(self, temp_dir):
         meta = {
-            "name": "test_sample.cells",
-            "features": create_test_features(),
-            "metadata": {
-                "sample_name": "test_sample",
-                "cells_count": 100,
-            },
+            "name": "tree.cells",
+            "features": pd.DataFrame(),
+            "metadata": {},
         }
 
-        # Mock dependent functions
-        with patch(
-            "napari_roxas_ai._writer._writer.write_cells_file"
-        ) as mock_write_cells:
-            mock_write_cells.return_value = [
-                str(temp_dir / "test_sample.metadata.json"),
-                str(temp_dir / "test_sample.cells.csv"),
-                str(temp_dir / "test_sample.cells"),
-            ]
+        write_single_layer(
+            str(temp_dir / "tree.cells.png"), np.zeros((5, 5), np.uint8), meta
+        )
+        write_single_layer(
+            str(temp_dir / "other"), np.zeros((5, 5), np.uint8), meta
+        )
 
-            # Test writing single layer
-            result = write_single_layer(str(path), data, meta)
+        assert files_in(temp_dir) == {"tree.cells.png", "other.cells.png"}
 
-            # Verify results
-            assert len(result) == 3
-            assert mock_write_cells.called
+    def test_napari_writer_writes_nothing_for_other_layers(self, temp_dir):
+        meta = {"name": "tree.scan", "metadata": {}}
 
-    def test_write_single_layer_rings(self, temp_dir, mock_settings):
-        """Test write_single_layer with rings layer."""
-        # Setup test data
-        path = temp_dir / "test_sample"
-        data = np.random.randint(0, 10, (100, 100), dtype=np.uint8)
-        meta = {
-            "name": "test_sample.rings",
-            "features": create_test_features(),
-            "metadata": {
-                "sample_name": "test_sample",
-                "rings_count": 20,
-            },
-        }
+        written = write_single_layer(
+            str(temp_dir / "tree"), np.zeros((5, 5, 3), np.uint8), meta
+        )
 
-        # Mock dependent functions
-        with patch(
-            "napari_roxas_ai._writer._writer.write_rings_file"
-        ) as mock_write_rings:
-            mock_write_rings.return_value = [
-                str(temp_dir / "test_sample.metadata.json"),
-                str(temp_dir / "test_sample.rings.csv"),
-                str(temp_dir / "test_sample.rings"),
-            ]
+        assert written == []
+        assert files_in(temp_dir) == set()
 
-            # Test writing single layer
-            result = write_single_layer(str(path), data, meta)
-
-            # Verify results
-            assert len(result) == 3
-            assert mock_write_rings.called
-
-    def test_write_multiple_layers(self, temp_dir, mock_settings):
-        """Test write_multiple_layers function."""
-        # Setup test data
-        path = temp_dir / "test_sample"
-
-        # Create layer data
-        scan_data = (
-            np.random.randint(0, 255, (100, 100), dtype=np.uint8),
-            {
-                "name": "test_sample.scan",
-                "metadata": {
-                    "sample_name": "test_sample",
-                    "scan_date": "2023-01-01",
+    def test_napari_writer_of_several_layers(self, temp_dir):
+        stem = (temp_dir / "tree").as_posix()
+        layers = [
+            (
+                np.zeros((5, 5), np.uint8),
+                {
+                    "name": "tree.cells",
+                    "features": pd.DataFrame(),
+                    "metadata": {"sample_stem_path": stem},
                 },
-            },
-            "image",
-        )
+                "labels",
+            ),
+            (
+                np.zeros((100, 5), np.uint8),
+                {
+                    "name": "tree.rings",
+                    "features": rings_features(),
+                    "metadata": {"sample_stem_path": stem},
+                },
+                "labels",
+            ),
+        ]
 
-        cells_data = (
-            np.random.randint(0, 10, (100, 100), dtype=np.uint8),
-            {
-                "name": "test_sample.cells",
-                "features": create_test_features(),
-                "metadata": {"sample_name": "test_sample", "cells_count": 100},
-            },
-            "labels",
-        )
+        written = write_multiple_layers(str(temp_dir / "x"), layers)
 
-        layers_data = [scan_data, cells_data]
+        assert sorted(written) == [
+            str(temp_dir / "tree.cells.png"),
+            str(temp_dir / "tree.rings.svg"),
+        ]
 
-        # Mock dependent functions
-        with patch(
-            "napari_roxas_ai._writer._writer.write_single_layer"
-        ) as mock_write_single:
-            mock_write_single.side_effect = [
-                [
-                    str(temp_dir / "test_sample.metadata.json"),
-                    str(temp_dir / "test_sample.scan"),
-                ],
-                [
-                    str(temp_dir / "test_sample.metadata.json"),
-                    str(temp_dir / "test_sample.cells.csv"),
-                    str(temp_dir / "test_sample.cells"),
-                ],
-            ]
+    def test_save_layers_writes_the_files_and_the_metadata(self, temp_dir):
+        stem = (temp_dir / "tree").as_posix()
+        (temp_dir / "tree.cwt.json").write_text("{}")
+        metadata = {
+            "sample_stem_path": stem,
+            "sample_name": "tree",
+            "rings_outmost_complete_year": 2022,
+        }
+        snapshots = [
+            LayerSnapshot(
+                "tree.cells",
+                np.zeros((5, 5), np.uint8),
+                {"features": pd.DataFrame(), "metadata": metadata},
+            ),
+            LayerSnapshot(
+                "tree.rings",
+                np.zeros((100, 5), np.uint8),
+                {"features": rings_features(), "metadata": metadata},
+            ),
+        ]
 
-            # Test writing multiple layers
-            result = write_multiple_layers(str(path), layers_data)
+        for _ in save_layers(snapshots):
+            pass
 
-            # Verify results are unique and contain all paths
-            assert len(result) > 0  # At least one path should be returned
-            assert mock_write_single.call_count == 2
+        # Cells saved without measurements: their CWT file is gone
+        assert files_in(temp_dir) == {
+            "tree.cells.png",
+            "tree.rings.svg",
+            "tree.metadata.json",
+        }
+        saved = json.loads((temp_dir / "tree.metadata.json").read_text())
+        assert saved["rings_outmost_complete_year"] == 2022
+        assert "sample_stem_path" not in saved
 
     def test_round_column_sci(self):
         """Test round_column_sci formatting and handling of values."""
@@ -512,7 +371,6 @@ class TestWriterModule:
 
     def test_save_annotated_scan_image_with_cells_default_100_percent(self, temp_dir):
         """Test save_annotated_scan_image overlays cells and defaults to 100% scale."""
-        from PIL import Image
 
         scan_path = temp_dir / "sample.scan.jpg"
         annotated_path = temp_dir / "sample_annotated.jpg"
@@ -553,8 +411,6 @@ class TestWriterModule:
 
     def test_save_annotated_scan_image_with_custom_downscale(self, temp_dir):
         """Test save_annotated_scan_image respects custom scale_factor setting."""
-        from PIL import Image
-        from napari_roxas_ai._writer import _writer
 
         scan_path = temp_dir / "sample_scaled.scan.jpg"
         annotated_path = temp_dir / "sample_scaled_annotated.jpg"
@@ -568,7 +424,7 @@ class TestWriterModule:
             "cells_above": [5000],
         })
 
-        with patch.object(_writer.settings, "get", side_effect=lambda k, d=None: 0.75 if k == "annotated_image.scale_factor" else d):
+        with patch.object(annotated.settings, "get", side_effect=lambda k, d=None: 0.75 if k == "annotated_image.scale_factor" else d):
             save_annotated_scan_image(
                 scan_path=str(scan_path),
                 annotated_path=str(annotated_path),
@@ -580,33 +436,45 @@ class TestWriterModule:
             assert img.size == (150, 150)
 
     def test_save_sample_annotated_image_auto_loads_cells_file(self, temp_dir):
-        """Test save_sample_annotated_image loads <sample>.cells.png from disk."""
-        from PIL import Image
-
-        sample_stem = temp_dir / "tree1"
-        scan_path = temp_dir / "tree1.scan.jpg"
-        cells_path = temp_dir / "tree1.cells.png"
-        annotated_path = temp_dir / "tree1_annotated.jpg"
-
-        scan_arr = np.full((100, 100, 3), 200, dtype=np.uint8)
-        Image.fromarray(scan_arr).save(scan_path)
-
+        """The cells come from the sample's cells file."""
+        paths = SamplePaths((temp_dir / "tree1").as_posix())
+        Image.fromarray(np.full((100, 100, 3), 200, dtype=np.uint8)).save(
+            temp_dir / "tree1.scan.jpg"
+        )
         cells_arr = np.zeros((100, 100), dtype=np.uint8)
         cells_arr[40:60, 40:60] = 1
-        Image.fromarray(cells_arr).save(cells_path)
+        Image.fromarray(cells_arr).save(paths.cells)
 
-        rings_features = pd.DataFrame({
-            "YEAR": [2022],
-            "RBXY": [[[50, 0], [50, 99]]],
-            "cells_above": [5000],
-        })
+        result_path = save_sample_annotated_image(paths, rings_features())
 
-        result_path = save_sample_annotated_image(sample_stem, rings_features)
-        assert result_path == str(annotated_path)
-        assert annotated_path.exists()
-        with Image.open(annotated_path) as img:
+        assert result_path == paths.annotated_image
+        with Image.open(paths.annotated_image) as img:
             assert img.size == (100, 100)  # 100% default scale
+            # Cell pixels away from the ring line are tinted
+            center = np.array(img)[45, 50]
+            assert center[2] < center[0] or center[2] < center[1]
 
+    def test_save_sample_annotated_image_from_memory(self, temp_dir):
+        """In-memory scan and cells: no file of the sample is needed."""
+        paths = SamplePaths((temp_dir / "mem").as_posix())
+        cells = np.zeros((100, 100), dtype=np.uint8)
+        cells[30:70, 30:70] = 1
+
+        result_path = save_sample_annotated_image(
+            paths,
+            rings_features(),
+            cells_data=cells,
+            scan_data=np.full((100, 100, 3), 200, dtype=np.uint8),
+        )
+
+        assert result_path == paths.annotated_image
+        assert files_in(temp_dir) == {"mem_annotated.jpg"}
+
+    def test_save_sample_annotated_image_without_scan(self, temp_dir):
+        paths = SamplePaths((temp_dir / "none").as_posix())
+
+        assert save_sample_annotated_image(paths, rings_features()) is None
+        assert files_in(temp_dir) == set()
 
     def test_interpolate_row_at_col(self):
         """Test interpolate_row_at_col helper on horizontal, diagonal, and reversed polylines."""
@@ -637,7 +505,6 @@ class TestWriterModule:
         self, temp_dir
     ):
         """Test save_annotated_scan_image horizontally centers year labels at w/2."""
-        from PIL import Image
 
         scan_path = temp_dir / "sample_diag.scan.jpg"
         annotated_path = temp_dir / "sample_diag_annotated.jpg"
@@ -688,9 +555,7 @@ class TestWriterModule:
 
     def test_save_annotated_scan_image_custom_year_label_size(self, temp_dir):
         """Test save_annotated_scan_image respects annotated_image.year_label_size setting."""
-        from PIL import Image
         import cv2
-        from napari_roxas_ai._writer import _writer
 
         scan_path = temp_dir / "sample_size.scan.jpg"
         annotated_path = temp_dir / "sample_size_annotated.jpg"
@@ -718,7 +583,7 @@ class TestWriterModule:
 
         # Case 1: default (20%) -> 0.2 * 100 = 20 px target_h
         with patch("cv2.putText", side_effect=mock_put_text):
-            with patch.object(_writer.settings, "get", side_effect=lambda k, d=None: 20 if k == "annotated_image.year_label_size" else d):
+            with patch.object(annotated.settings, "get", side_effect=lambda k, d=None: 20 if k == "annotated_image.year_label_size" else d):
                 save_annotated_scan_image(
                     scan_path=str(scan_path),
                     annotated_path=str(annotated_path),
@@ -730,7 +595,7 @@ class TestWriterModule:
 
         # Case 2: custom 50% -> 0.5 * 100 = 50 px target_h
         with patch("cv2.putText", side_effect=mock_put_text):
-            with patch.object(_writer.settings, "get", side_effect=lambda k, d=None: 50 if k == "annotated_image.year_label_size" else d):
+            with patch.object(annotated.settings, "get", side_effect=lambda k, d=None: 50 if k == "annotated_image.year_label_size" else d):
                 save_annotated_scan_image(
                     scan_path=str(scan_path),
                     annotated_path=str(annotated_path),
@@ -741,84 +606,8 @@ class TestWriterModule:
         # 50% should produce 2.5x larger font scale than 20%
         assert font_scale_50 == pytest.approx(font_scale_20 * 2.5, rel=1e-2)
 
-    def test_write_rings_file_uses_in_memory_cells_data(self, temp_dir):
-        """Test write_rings_file passes in-memory cells_data to save_sample_annotated_image."""
-        from napari_roxas_ai._writer._writer import write_rings_file
-        from PIL import Image
-
-        sample_stem = temp_dir / "sample_mem"
-        scan_path = temp_dir / "sample_mem.scan.jpg"
-        scan_arr = np.full((100, 100, 3), 200, dtype=np.uint8)
-        Image.fromarray(scan_arr).save(scan_path)
-
-        cells_data_mem = np.zeros((100, 100), dtype=np.uint8)
-        cells_data_mem[30:70, 30:70] = 1
-
-        rings_features = pd.DataFrame({
-            "YEAR": [2022],
-            "RBXY": [[[50, 0], [50, 99]]],
-            "cells_above": [5000],
-        })
-
-        meta = {
-            "name": "sample_mem.rings",
-            "features": rings_features,
-            "metadata": {
-                "sample_name": "sample_mem",
-                "cells_data": cells_data_mem,
-            },
-        }
-
-        rings_data = np.zeros((100, 100), dtype=np.uint8)
-        written = write_rings_file(str(sample_stem), rings_data, meta)
-
-        annotated_path = temp_dir / "sample_mem_annotated.jpg"
-        assert str(annotated_path) in written
-        assert annotated_path.exists()
-
-        # Check that the in-memory cell mask was drawn without reading .cells.png from disk
-        assert not (temp_dir / "sample_mem.cells.png").exists()
-        with Image.open(annotated_path) as img:
-            arr = np.array(img)
-            # Cell pixels away from the ring line (e.g. at (40, 50)) should be yellow-tinted
-            center = arr[40, 50]
-            assert center[2] < center[0] or center[2] < center[1]
-
-    def test_write_rings_file_uses_in_memory_scan_data(self, temp_dir):
-        """Test write_rings_file passes in-memory scan_data to save_sample_annotated_image without scan file on disk."""
-        from napari_roxas_ai._writer._writer import write_rings_file
-        from PIL import Image
-
-        sample_stem = temp_dir / "sample_mem_scan"
-        # Notice we do NOT create sample_mem_scan.scan.jpg on disk!
-        scan_data_mem = np.full((100, 100, 3), 200, dtype=np.uint8)
-
-        rings_features = pd.DataFrame({
-            "YEAR": [2022],
-            "RBXY": [[[50, 0], [50, 99]]],
-            "cells_above": [5000],
-        })
-
-        meta = {
-            "name": "sample_mem_scan.rings",
-            "features": rings_features,
-            "metadata": {
-                "sample_name": "sample_mem_scan",
-                "scan_data": scan_data_mem,
-            },
-        }
-
-        rings_data = np.zeros((100, 100), dtype=np.uint8)
-        written = write_rings_file(str(sample_stem), rings_data, meta)
-
-        annotated_path = temp_dir / "sample_mem_scan_annotated.jpg"
-        assert str(annotated_path) in written
-        assert annotated_path.exists()
-        assert not (temp_dir / "sample_mem_scan.scan.jpg").exists()
-
     def test_save_annotated_scan_image_cells_only(self, temp_dir):
         """Without rings, save_annotated_scan_image draws only the cell lumina."""
-        from PIL import Image
 
         annotated_path = temp_dir / "sample_cells_only_annotated.jpg"
         scan_arr = np.full((100, 100, 3), 255, dtype=np.uint8)
@@ -852,87 +641,47 @@ class TestWriterModule:
 
         assert not annotated_path.exists()
 
-    def test_write_rings_file_can_skip_the_annotated_image(self, temp_dir):
-        """save_annotated=False writes the rings files but no annotated image."""
-        from napari_roxas_ai._writer._writer import write_rings_file
-
-        sample_stem = temp_dir / "sample_skip"
-        meta = {
-            "name": "sample_skip.rings",
-            "features": pd.DataFrame({
-                "YEAR": [2022],
-                "RBXY": [[[50, 0], [50, 99]]],
-                "cells_above": [5000],
-            }),
-            "metadata": {
-                "sample_name": "sample_skip",
-                "scan_data": np.full((100, 100, 3), 200, dtype=np.uint8),
-            },
-        }
-
-        written = write_rings_file(
-            str(sample_stem),
-            np.zeros((100, 100), dtype=np.uint8),
-            meta,
-            save_annotated=False,
-        )
-
-        annotated_path = temp_dir / "sample_skip_annotated.jpg"
-        assert str(annotated_path) not in written
-        assert not annotated_path.exists()
-
-    def test_save_layers_annotated_image_uses_the_sample_layers(self, temp_dir):
+    def test_save_layers_annotated_image_uses_the_sample_layers(self):
         """The scan, cells and rings of the sample are taken from the layers."""
-        from types import SimpleNamespace
-
-        from napari_roxas_ai._writer import _writer
-
         stem = "sub/sample_layers"
         scan = np.full((100, 100, 3), 200, dtype=np.uint8)
         cells = np.ones((100, 100), dtype=np.uint8)
-        rings_features = pd.DataFrame({"YEAR": [2022], "RBXY": [[[50, 0], [50, 99]]]})
-        other_sample = {"sample_stem_path": "sub/other"}
+        features = rings_features()
+        sample = {"sample_stem_path": stem}
         layers = [
-            SimpleNamespace(name="sample_layers.scan", data=scan, metadata={"sample_stem_path": stem}),
-            SimpleNamespace(name="sample_layers.cells", data=cells, metadata={"sample_stem_path": stem}),
+            SimpleNamespace(name="sample_layers.scan", data=scan, metadata=sample),
+            SimpleNamespace(name="sample_layers.cells", data=cells, metadata=sample),
             SimpleNamespace(
                 name="sample_layers.rings",
                 data=None,
-                features=rings_features,
-                metadata={"sample_stem_path": stem},
+                features=features,
+                metadata=sample,
             ),
-            SimpleNamespace(name="other.cells", data=np.zeros((5, 5)), metadata=other_sample),
+            SimpleNamespace(
+                name="other.cells",
+                data=np.zeros((5, 5)),
+                metadata={"sample_stem_path": "sub/other"},
+            ),
         ]
 
-        original_get = _writer.settings.get
-        with patch.object(
-            _writer.settings,
-            "get",
-            side_effect=lambda key, default=None: (
-                str(temp_dir) if key == "project_directory" else original_get(key)
-            ),
-        ), patch.object(_writer, "save_sample_annotated_image") as save:
-            _writer.save_layers_annotated_image(layers, stem)
+        with patch.object(annotated, "save_sample_annotated_image") as save:
+            TBR_save_layers_annotated_image(layers, stem)
 
         save.assert_called_once()
         args, kwargs = save.call_args
-        assert args[0] == temp_dir / stem
-        assert args[1] is rings_features
+        assert args[0] == SamplePaths(stem)
+        assert args[1] is features
         assert kwargs["cells_data"] is cells
         assert kwargs["scan_data"] is scan
 
     def test_save_layers_annotated_image_without_stem(self):
         """Without a sample stem, nothing is written."""
-        from napari_roxas_ai._writer import _writer
-
-        with patch.object(_writer, "save_sample_annotated_image") as save:
-            assert _writer.save_layers_annotated_image([], None) is None
+        with patch.object(annotated, "save_sample_annotated_image") as save:
+            assert TBR_save_layers_annotated_image([], None) is None
         save.assert_not_called()
 
     def test_save_image_rescaling(self, temp_dir):
         """Test save_image rescaling behavior for binary, uniform, and arbitrary arrays."""
-        from napari_roxas_ai._writer._writer import save_image
-        from PIL import Image
 
         # 1. Binary 0/1 array rescaled to 0/255
         p1 = temp_dir / "test_bin.png"
@@ -966,33 +715,6 @@ class TestWriterModule:
             loaded = np.array(im)
             assert np.array_equal(loaded, arr4)
 
-    def test_write_layers_with_stem_when_project_directory_is_none(self, temp_dir):
-        """When project_directory is None, sample_stem_path falls back to path's parent."""
-        from napari_roxas_ai._writer import _writer
-
-        scan_path = temp_dir / "sample_1.scan.jpg"
-        scan_meta = {
-            "name": "sample_1.scan",
-            "metadata": {
-                "sample_name": "sample_1",
-                "sample_stem_path": "sub/sample_1",
-            },
-        }
-
-        original_get = _writer.settings.get
-        with patch.object(
-            _writer.settings,
-            "get",
-            side_effect=lambda key, default=None: (
-                None if key == "project_directory" else original_get(key)
-            ),
-        ):
-            written = _writer.write_scan_file(
-                str(scan_path), np.zeros((10, 10, 3), dtype=np.uint8), scan_meta
-            )
-            assert len(written) == 1
-            assert (temp_dir / "sample_1.metadata.json").exists()
-
     def test_update_metadata_file_sanitizes_floats(self, temp_dir):
         """Metadata float values with IEEE 754 precision artifacts are rounded."""
         metadata_path = temp_dir / "float_sample.metadata.json"
@@ -1004,7 +726,7 @@ class TestWriterModule:
             "arbitrary_float": 1.23456789,
         }
 
-        update_metadata_file(
+        TBR_update_metadata_file(
             str(metadata_path),
             metadata,
             ("sample_", "spatial_resolution", "opposite_cwt_", "relwidth_", "arbitrary_"),
@@ -1017,7 +739,3 @@ class TestWriterModule:
         assert saved["opposite_cwt_percentile_exception"] == 0.75
         assert saved["relwidth_cwt_integration"] == 0.75
         assert saved["arbitrary_float"] == 1.2346
-
-
-if __name__ == "__main__":
-    pytest.main(["-v", __file__])

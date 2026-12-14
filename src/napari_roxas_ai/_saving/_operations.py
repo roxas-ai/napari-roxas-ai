@@ -1,9 +1,12 @@
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
+import pandas as pd
+
 from napari_roxas_ai._jobs import Progress
-from napari_roxas_ai._writer import write_single_layer
+from napari_roxas_ai._workspace.paths import SamplePaths
+from napari_roxas_ai._writer.napari_writer import layer_paths, write_layer
+from napari_roxas_ai._writer.TBR_layer_metadata import TBR_write_layer_metadata
 
 
 @dataclass(frozen=True)
@@ -20,42 +23,29 @@ class LayerSnapshot:
         return cls(name=layer.name, data=data, kwargs=kwargs)
 
 
-def save_layers(snapshots: list[LayerSnapshot], project_dir: str | None):
-    """
-    Write the layers next to their sample in the project.
-    """
-    if not project_dir:
-        raise ValueError("No project directory is configured")
-    project_dir = Path(project_dir)
+def snapshot_paths(snapshot: LayerSnapshot) -> SamplePaths:
+    """The sample files of a saved layer."""
+    metadata = snapshot.kwargs.get("metadata") or {}
+    return layer_paths(metadata.get("sample_name") or snapshot.name, metadata)
 
+
+def save_layers(snapshots: list[LayerSnapshot]):
+    """
+    Write the layers' files and metadata next to their sample.
+    """
     total = len(snapshots)
     for i, snapshot in enumerate(snapshots):
         yield Progress(i, total, snapshot.name)
-        out_path = _output_path(snapshot, project_dir)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        # Keep the metadata in sync with where the layer is written
-        metadata = {
-            **(snapshot.kwargs.get("metadata") or {}),
-            "file_path": str(out_path),
-        }
-        write_single_layer(
-            str(out_path),
-            snapshot.data,
-            {**snapshot.kwargs, "metadata": metadata},
-            save_annotated=False,
-        )
+        metadata = snapshot.kwargs.get("metadata") or {}
+        features = snapshot.kwargs.get("features")
+        if features is None:
+            features = pd.DataFrame()
+        paths = snapshot_paths(snapshot)
+        paths.base.parent.mkdir(parents=True, exist_ok=True)
+        TBR_write_layer_metadata(paths, snapshot.name, metadata)
+        written = write_layer(paths, snapshot.name, snapshot.data, features)
+        if paths.cells in written and features.empty:
+            # Cells saved without measurements: the CWT file is stale
+            paths.cwt.unlink(missing_ok=True)
     yield Progress(total, total)
     return total
-
-
-def _output_path(snapshot: LayerSnapshot, project_dir: Path) -> Path:
-    """The layer's own file path, else its sample's, else the project root."""
-    metadata = snapshot.kwargs.get("metadata") or {}
-    file_path = metadata.get("file_path")
-    if isinstance(file_path, str) and file_path.strip():
-        return Path(file_path)
-    stem = metadata.get("sample_stem_path")
-    if isinstance(stem, str) and stem.strip():
-        return project_dir / stem
-    sample_name = metadata.get("sample_name") or snapshot.name
-    return project_dir / str(sample_name)

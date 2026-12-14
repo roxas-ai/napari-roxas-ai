@@ -75,7 +75,7 @@ def find_samples(directory: str) -> Dict[str, Dict[str, Optional[str]]]:
     -------
     dict
         Sample stem (sample directory / sample name, without extensions) ->
-        {"cells": cells file path or None, "rings": rings file path or None}.
+        {"cells": cells file path or None, "rings": rings table path or None}.
     """
     samples: Dict[str, Dict[str, Optional[str]]] = {}
     if not directory or not Path(directory).exists():

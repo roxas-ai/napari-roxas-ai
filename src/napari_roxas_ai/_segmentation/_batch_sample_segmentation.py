@@ -29,7 +29,6 @@ from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._workspace.file_names import Suffix
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
-from .._utils._fix_sample_stem_path import fix_sample_stem_paths_in_project
 from .._utils._project_files_events import (
     add_project_files_listener,
     is_same_directory,
@@ -610,10 +609,6 @@ class BatchSampleSegmentationWidget(Container):
             show_warning("No files found or selected to process.")
             return
 
-        # --- FIX OUTDATED METADATA STEMS (silent, filesystem-truth based) ---
-        if self.input_directory_path:
-            fix_sample_stem_paths_in_project(self.input_directory_path)
-
         default_rings_year = [
             field["default"]
             for field in settings.get("samples_metadata.fields")
@@ -644,10 +639,7 @@ class BatchSampleSegmentationWidget(Container):
                         else None
                     ),
                     settings.get("processing.try_to_use_gpu"),
-                    settings.get("file_extensions.cells_file_extension")[0],
-                    settings.get("file_extensions.rings_file_extension")[0],
                     default_rings_year,
-                    settings.get("project_directory"),
                     (
                         DECAY_MODELS.directory / self.decay_model_file
                         if self.decay_model_file

@@ -10,6 +10,7 @@ from napari_roxas_ai._crossdating import _layer_dating
 from napari_roxas_ai._crossdating._cross_dating_plotter import CrossDatingPlotterWidget
 from napari_roxas_ai._preparation._operations import save_metadata
 from napari_roxas_ai._utils._metadata_keys import NO_REFERENCE_SERIES
+from napari_roxas_ai._workspace import SamplePaths
 
 
 class _Plotter(CrossDatingPlotterWidget):
@@ -115,21 +116,39 @@ def test_a_prepared_sample_carries_the_key(tmp_path):
     without it means a sample prepared by a version that predates it, not a
     sample the crossdating widget has yet to touch.
     """
-    path = tmp_path / "MEN.FICU_RAL16A.metadata.json"
-    save_metadata({"sample_name": "MEN.FICU_RAL16A"}, str(path))
+    paths = SamplePaths((tmp_path / "MEN.FICU_RAL16A").as_posix())
+    save_metadata({"sample_name": "MEN.FICU_RAL16A"}, paths)
 
-    assert _stored(path)["reference_series"] == NO_REFERENCE_SERIES
+    assert _stored(paths.metadata)["reference_series"] == NO_REFERENCE_SERIES
 
 
 def test_preparation_keeps_a_reference_series_it_is_given(tmp_path):
     """The default must not overwrite the entry of a re-prepared sample."""
-    path = tmp_path / "MEN.FICU_RAL16A.metadata.json"
+    paths = SamplePaths((tmp_path / "MEN.FICU_RAL16A").as_posix())
     save_metadata(
         {"sample_name": "MEN.FICU_RAL16A", "reference_series": "RAL16A"},
-        str(path),
+        paths,
     )
 
-    assert _stored(path)["reference_series"] == "RAL16A"
+    assert _stored(paths.metadata)["reference_series"] == "RAL16A"
+
+
+def test_re_preparation_keeps_what_the_file_has(tmp_path):
+    """The metadata is merged into the file: re-preparing a sample keeps
+    its reference series and what else the file holds."""
+    paths = SamplePaths((tmp_path / "S1").as_posix())
+    paths.metadata.write_text(
+        json.dumps({"reference_series": "RAL16A", "unknown_key": 1})
+    )
+
+    save_metadata({"sample_name": "S1", "spatial_resolution": 2}, paths)
+
+    assert _stored(paths.metadata) == {
+        "reference_series": "RAL16A",
+        "unknown_key": 1,
+        "sample_name": "S1",
+        "spatial_resolution": 2.0,
+    }
 
 
 # ------------------------------------------------------- the floating window
@@ -226,7 +245,7 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
         _layer_dating, "update_rings_geometries",
         lambda rings_table, last_year, image_shape: (rings_table, layer.data, layer.colormap),
     )
-    monkeypatch.setattr(plotter_module, "save_layers_annotated_image", lambda *args: None)
+    monkeypatch.setattr(plotter_module, "TBR_save_layers_annotated_image", lambda *args: None)
 
     viewer = make_napari_viewer()
     viewer.add_layer(layer)

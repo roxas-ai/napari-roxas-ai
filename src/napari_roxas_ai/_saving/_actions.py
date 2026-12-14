@@ -61,10 +61,7 @@ def start_saving(layers: Iterable, only_unsaved: bool) -> JobHandle | None:
         Job(
             "Saving",
             save_layers,
-            args=(
-                [LayerSnapshot.of(layer) for layer in layers_to_save],
-                settings.get("project_directory"),
-            ),
+            args=([LayerSnapshot.of(layer) for layer in layers_to_save],),
             tags={JobTag.SAVING},
         ),
         on_result=on_saved,

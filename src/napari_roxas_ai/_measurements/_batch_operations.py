@@ -17,17 +17,21 @@ from napari_roxas_ai._crossdating._reference._plot_export import (
 )
 from napari_roxas_ai._jobs import Message, Progress
 from napari_roxas_ai._reader import read_cells_file, read_rings_file
-from napari_roxas_ai._writer import write_single_layer
-from napari_roxas_ai._writer._writer import (
-    save_sample_annotated_image,
-    update_metadata_file,
-)
-
-from .._utils._metadata_keys import (
-    MEASUREMENT_PARAMETER_KEYS,
+from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
+from napari_roxas_ai._workspace import (
     NO_REFERENCE_SERIES,
-    SAMPLE_METADATA_PREFIXES,
+    Key,
+    SampleMetadata,
+    SamplePaths,
 )
+from napari_roxas_ai._writer import (
+    write_cells,
+    write_cells_table,
+    write_rings_table,
+)
+from napari_roxas_ai._writer.annotated import save_sample_annotated_image
+
+from .._utils._metadata_keys import MEASUREMENT_PARAMETER_KEYS
 from .._utils._version_utils import (
     get_measurement_operator,
     get_software_version,
@@ -37,9 +41,6 @@ from ._sample_measurer import save_cwt_visualization_json
 
 # Disable DecompressionBomb warnings for large images
 Image.MAX_IMAGE_PIXELS = None
-
-# Default outmost complete ring year of an undated sample (project convention)
-UNDATED_OUTMOST_YEAR = 9999
 
 Rings = tuple[np.ndarray, dict]  # (data, add_kwargs) as read from a file
 
@@ -113,70 +114,56 @@ class BatchMeasurer:
 
     def process(self, stem: str, files: dict[str, Optional[str]]) -> list[str]:
         """Measure and update one sample. Returns what was done (for the log)."""
+        paths = SamplePaths(stem)
         # The rings as read or measured, shared by the later steps
         rings = None
-        rings_written = False
         tasks = []
 
         if self.measure_cells or self.measure_rings:
-            rings, rings_written, task = self._measure(stem, files)
+            rings, task = self._measure(paths, files)
             tasks.append(task)
 
         if self.update_annotated_images:
-            if rings_written:
-                # Writing a rings file already updates the annotated image
-                tasks.append("Annotated image")
-            else:
-                rings = rings or self._read_rings(stem, files)
-                tasks.append(self._update_annotated_image(stem, rings))
+            rings = rings or self._read_rings(paths, files)
+            tasks.append(self._update_annotated_image(paths, rings))
 
         if self.update_reference_plots:
-            rings = rings or self._read_rings(stem, files)
-            tasks.append(self._update_reference_plot(stem, rings))
+            rings = rings or self._read_rings(paths, files)
+            tasks.append(self._update_reference_plot(paths, rings))
 
         return tasks
 
     def _measure(
-        self, stem: str, files: dict[str, Optional[str]]
-    ) -> tuple[Optional[Rings], bool, str]:
+        self, paths: SamplePaths, files: dict[str, Optional[str]]
+    ) -> tuple[Optional[Rings], str]:
         """
         Measure one sample and save the results.
 
-        Returns the rings (data, add_kwargs) of the sample if they were read,
-        whether the rings file was written, and what was done (for the log).
+        Returns the rings (data, add_kwargs) of the sample if they were
+        measured, and what was done (for the log).
         """
         cells_file_path = files["cells"]
         rings_file_path = files["rings"]
 
         if self.measure_cells and cells_file_path is None:
-            return None, False, "Measurement skipped (no cells file)"
+            return None, "Measurement skipped (no cells file)"
         if self.measure_rings and rings_file_path is None:
-            return None, False, "Measurement skipped (no rings file)"
+            return None, "Measurement skipped (no rings file)"
 
-        cells_data = cells_add_kwargs = rings_data = rings_add_kwargs = None
+        metadata = SampleMetadata.load(paths)
+        cells_data = rings_data = rings_add_kwargs = None
         if self.measure_cells:
-            cells_data, cells_add_kwargs, _ = read_cells_file(cells_file_path)
+            cells_data, _, _ = read_cells_file(cells_file_path)
         if self.measure_rings:
             rings_data, rings_add_kwargs, _ = read_rings_file(
                 rings_file_path
             )
-        measured = [
-            add_kwargs
-            for add_kwargs in (cells_add_kwargs, rings_add_kwargs)
-            if add_kwargs is not None
-        ]
 
-        # Scale of the cells, else the rings; sample type of the first that has one
-        self.config["pixels_per_um"] = measured[0]["metadata"][
-            "spatial_resolution"
-        ]
-        self.config["sample_type"] = next(
-            (
-                (add_kwargs.get("metadata") or {}).get("sample_type")
-                for add_kwargs in measured
-                if (add_kwargs.get("metadata") or {}).get("sample_type")
-            ),
-            "conifer",
+        if metadata.get(Key.SPATIAL_RESOLUTION) is None:
+            raise ValueError("the metadata has no spatial resolution")
+        self.config["pixels_per_um"] = metadata[Key.SPATIAL_RESOLUTION]
+        self.config["sample_type"] = (
+            metadata.get(Key.SAMPLE_TYPE) or "conifer"
         )
 
         if self.measure_cells and self.measure_rings:
@@ -200,52 +187,39 @@ class BatchMeasurer:
         )
 
         # One timestamp per sample, shared by its cells and rings output
-        run_metadata = {
-            "meas_created_at": datetime.now().isoformat(),
-            "sw_version": self._sw_version,
-            "meas_by": self._meas_by,
+        values = {
+            Key.MEAS_CREATED_AT: datetime.now().isoformat(),
+            Key.SW_VERSION: self._sw_version,
+            Key.MEAS_BY: self._meas_by,
         }
 
         if self.measure_cells:
             if cleaned_cells_array is not None:
                 cells_data = _cells_layer_data(cells_data, cleaned_cells_array)
-            cells_add_kwargs["features"] = cells_table
-            cells_add_kwargs["metadata"].update(run_metadata)
             # Cells-only parameters, recorded so the run can be reproduced
             for key in MEASUREMENT_PARAMETER_KEYS:
-                cells_add_kwargs["metadata"][key] = self.config[key]
-
-            # Save CWT visualization JSON
-            sample_name = (
-                (cells_add_kwargs.get("metadata") or {}).get("sample_name")
-                or (
-                    (rings_add_kwargs or {}).get("metadata") or {}
-                ).get("sample_name")
-                or Path(cells_file_path).stem.replace(".cells", "")
+                values[Key(key)] = float(self.config[key])
+            cwt_data["sample_name"] = (
+                metadata.get(Key.SAMPLE_NAME) or paths.name
             )
-            cwt_data["sample_name"] = sample_name
-            cwt_path = Path(cells_file_path).parent / f"{sample_name}.cwt.json"
-            save_cwt_visualization_json(cwt_path, cwt_data)
+            save_cwt_visualization_json(paths.cwt, cwt_data)
+            write_cells(paths, cells_data)
+            write_cells_table(paths, cells_table)
 
-            # Save to file (the file extension in the path argument is ignored)
-            write_single_layer(
-                path=cells_file_path, data=cells_data, meta=cells_add_kwargs
-            )
+        if self.measure_rings:
+            rings_add_kwargs["features"] = rings_table
+            write_rings_table(paths, rings_table)
+
+        metadata.with_values(values).save(paths)
 
         if not self.measure_rings:
-            return None, False, "Cells"
-
-        rings_add_kwargs["features"] = rings_table
-        rings_add_kwargs["metadata"].update(run_metadata)
-        write_single_layer(
-            path=rings_file_path, data=rings_data, meta=rings_add_kwargs
-        )
+            return None, "Cells"
         task = "Cells, Rings" if self.measure_cells else "Rings"
-        return (rings_data, rings_add_kwargs), True, task
+        return (rings_data, rings_add_kwargs), task
 
     @staticmethod
     def _read_rings(
-        stem: str, files: dict[str, Optional[str]]
+        paths: SamplePaths, files: dict[str, Optional[str]]
     ) -> Optional[Rings]:
         """Read the rings of a sample, None if it has none."""
         if files["rings"] is None:
@@ -264,7 +238,7 @@ class BatchMeasurer:
         return features
 
     def _update_annotated_image(
-        self, stem: str, rings: Optional[Rings]
+        self, paths: SamplePaths, rings: Optional[Rings]
     ) -> str:
         """
         Redraw the annotated image of a sample from its rings table.
@@ -274,7 +248,7 @@ class BatchMeasurer:
         features = self._rings_features(rings)
         if features is None:
             return "Annotated image skipped (no rings table)"
-        if save_sample_annotated_image(stem, features) is None:
+        if save_sample_annotated_image(paths, features) is None:
             return "Annotated image skipped (no scan file)"
         return "Annotated image"
 
@@ -284,7 +258,9 @@ class BatchMeasurer:
             self._reference_files[path] = ReferenceFile(path)
         return self._reference_files[path]
 
-    def _update_reference_plot(self, stem: str, rings: Optional[Rings]) -> str:
+    def _update_reference_plot(
+        self, paths: SamplePaths, rings: Optional[Rings]
+    ) -> str:
         """
         Redraw the crossdating reference plot of a sample.
 
@@ -296,7 +272,6 @@ class BatchMeasurer:
 
         Returns what was done (for the log).
         """
-        name = Path(stem).name
         features = self._rings_features(rings)
         if (
             features is None
@@ -305,65 +280,50 @@ class BatchMeasurer:
         ):
             return "Reference plot skipped (no rings table)"
 
-        rings_data, rings_add_kwargs = rings
-        metadata = rings_add_kwargs.get("metadata") or {}
-        if "spatial_resolution" not in metadata:
+        rings_data, _ = rings
+        metadata = SampleMetadata.load(paths)
+        resolution = metadata.get(Key.SPATIAL_RESOLUTION)
+        if resolution is None:
             return "Reference plot skipped (no spatial resolution)"
 
-        crossdating_files = find_crossdating_files(Path(stem).parent)
+        stored = metadata.get(Key.REFERENCE_SERIES)
+        crossdating_files = find_crossdating_files(paths.base.parent)
         if not crossdating_files:
-            if "reference_series" not in metadata:
-                metadata["reference_series"] = NO_REFERENCE_SERIES
-                update_metadata_file(
-                    f"{stem}.metadata.json",
-                    metadata,
-                    SAMPLE_METADATA_PREFIXES,
-                )
+            if stored is None:
+                _store_reference_series(paths, NO_REFERENCE_SERIES)
             return "Reference plot skipped (no crossdating file)"
 
         width_series = ring_width_series(
             features,
-            metadata.get("rings_outmost_complete_year", UNDATED_OUTMOST_YEAR),
+            metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
+            or UNDATED_OUTMOST_YEAR,
             rings_data.shape[1],
-            metadata["spatial_resolution"],
+            resolution,
         )
 
         plot = self._stored_reference_plot_df(
-            metadata.get("reference_series"), crossdating_files, width_series
+            stored, crossdating_files, width_series
         )
-        sample_name = metadata.get("sample_name") or name
+        sample_name = metadata.get(Key.SAMPLE_NAME) or paths.name
         best_match = plot is None
         if best_match:
             plot = self._best_matching_plot_df(
                 crossdating_files, sample_name, width_series
             )
         if plot is None:
-            if (
-                metadata.get("reference_series") != NO_REFERENCE_SERIES
-                or "reference_series" not in metadata
-            ):
-                metadata["reference_series"] = NO_REFERENCE_SERIES
-                update_metadata_file(
-                    f"{stem}.metadata.json",
-                    metadata,
-                    SAMPLE_METADATA_PREFIXES,
-                )
+            if stored != NO_REFERENCE_SERIES:
+                _store_reference_series(paths, NO_REFERENCE_SERIES)
             return "Reference plot skipped (no matching reference series)"
 
         reference_name, plot_df = plot
-        if metadata.get("reference_series") != reference_name:
-            metadata["reference_series"] = reference_name
-            update_metadata_file(
-                f"{stem}.metadata.json",
-                metadata,
-                SAMPLE_METADATA_PREFIXES,
-            )
+        if stored != reference_name:
+            _store_reference_series(paths, reference_name)
 
         save_crossdating_plot(
             plot_df,
             reference_name,
             sample_name,
-            reference_plot_path(Path(stem).parent, sample_name),
+            reference_plot_path(paths.base.parent, sample_name),
         )
         if best_match:
             return f"Reference plot ({reference_name}, best match)"
@@ -404,3 +364,8 @@ class BatchMeasurer:
             if matching:
                 return matching[0], reference_file.plot_df(matching[0], width_series)
         return None
+
+
+def _store_reference_series(paths: SamplePaths, name: str) -> None:
+    metadata = SampleMetadata.load(paths)
+    metadata.with_values({Key.REFERENCE_SERIES: name}).save(paths)

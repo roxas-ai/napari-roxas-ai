@@ -498,13 +498,6 @@ class PreparationWidget(Container):
                             answers,
                             self.project_directory,
                             self.scan_content_extension,
-                            self.metadata_file_extension,
-                            self.settings_manager.get(
-                                "file_extensions.cells_file_extension"
-                            ),
-                            self.settings_manager.get(
-                                "file_extensions.rings_file_extension"
-                            ),
                         ),
                         tags={JobTag.PREPARATION},
                     ),

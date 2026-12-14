@@ -7,8 +7,14 @@ import numpy as np
 import pandas as pd
 
 from napari_roxas_ai._jobs import Progress
-from napari_roxas_ai._saving._operations import LayerSnapshot, save_layers
-from napari_roxas_ai._writer._writer import save_sample_annotated_image
+from napari_roxas_ai._saving._operations import (
+    LayerSnapshot,
+    save_layers,
+    snapshot_paths,
+)
+from napari_roxas_ai._workspace import SamplePaths
+from napari_roxas_ai._writer import write_cells_table, write_rings_table
+from napari_roxas_ai._writer.annotated import save_sample_annotated_image
 
 from .._utils._metadata_keys import MEASUREMENT_PARAMETER_KEYS
 from .._utils._version_utils import (
@@ -68,7 +74,7 @@ class MeasuredLayer:
 class MeasurementResult:
     cells: MeasuredLayer | None = None
     rings: MeasuredLayer | None = None
-    annotated_path: str | None = None
+    annotated_path: Path | None = None
     # The CWT circles of the measured cells: (sample name, data, json path)
     cwt: tuple[str, dict, str] | None = None
 
@@ -150,9 +156,8 @@ def measure_and_save(
             metadata=metadata,
             data=data if cleaned_cells_array is not None else None,
         )
-        to_save.append(
-            _snapshot(cells_layer.name, data, metadata, cells_table)
-        )
+        cells_saved = _snapshot(cells_layer.name, data, metadata, cells_table)
+        to_save.append(cells_saved)
 
     if not rings_table.empty:
         metadata = {**rings_layer.kwargs["metadata"], **run_metadata}
@@ -160,16 +165,10 @@ def measure_and_save(
             metadata, rings_layer.name, project_path, ".rings.png"
         )
         result.rings = MeasuredLayer(features=rings_table, metadata=metadata)
-        # The written table has the ring boundaries (RBXY) as last column
-        written_table = rings_table
-        if "RBXY" in rings_table.columns:
-            columns = [c for c in rings_table.columns if c != "RBXY"]
-            written_table = rings_table[[*columns, "RBXY"]]
-        to_save.append(
-            _snapshot(
-                rings_layer.name, rings_layer.data, metadata, written_table
-            )
+        rings_saved = _snapshot(
+            rings_layer.name, rings_layer.data, metadata, rings_table
         )
+        to_save.append(rings_saved)
 
     # Annotated image, next to the sample: with the new rings, or the
     # loaded ones when only the cells were measured
@@ -192,8 +191,13 @@ def measure_and_save(
     # Saving is one step: its own progress (per layer) is not shown
     total = 2 + int(draw_annotated)
     yield Progress(1, total, "Saving…")
-    for _event in save_layers(to_save, project_dir):
+    for _event in save_layers(to_save):
         pass
+    # Only measuring writes the measurement tables
+    if result.cells is not None:
+        write_cells_table(snapshot_paths(cells_saved), cells_table)
+    if result.rings is not None:
+        write_rings_table(snapshot_paths(rings_saved), rings_table)
     if cwt is not None:
         save_cwt_visualization_json(cwt[2], cwt[1])
         result.cwt = cwt
@@ -201,7 +205,7 @@ def measure_and_save(
     if draw_annotated:
         yield Progress(2, total, "Drawing the annotated image…")
         result.annotated_path = save_sample_annotated_image(
-            sample_path, rings_features
+            SamplePaths(sample_path.as_posix()), rings_features
         )
     return result
 

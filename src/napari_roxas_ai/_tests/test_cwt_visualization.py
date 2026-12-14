@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -252,7 +254,7 @@ def _measure_cells_with(viewer, monkeypatch, cells_table, cwt_vis_data):
     def fake_measure_sample(config, measurement, cells_array, rings_table=None):
         return cells_table, pd.DataFrame(), None, deepcopy(cwt_vis_data)
 
-    def fake_save_layers(snapshots, project_dir):
+    def fake_save_layers(snapshots):
         yield from ()
 
     monkeypatch.setattr(_operations, "measure_sample", fake_measure_sample)
@@ -464,7 +466,7 @@ def test_single_sample_measurements_cwt_layer_disabled(
 
 def test_batch_sample_measurements_cwt_json_saved(tmp_path, monkeypatch):
     from napari_roxas_ai._measurements._batch_operations import measure_samples
-    from napari_roxas_ai._writer import write_single_layer
+    from napari_roxas_ai._writer import write_cells, write_rings
 
     sample_name = "batch_sample_01"
     cells_file = tmp_path / f"{sample_name}.cells.png"
@@ -474,28 +476,21 @@ def test_batch_sample_measurements_cwt_json_saved(tmp_path, monkeypatch):
     cells_img = np.zeros((30, 30), dtype=np.uint8)
     cells_img[5:25, 5:25] = 1
 
-    cells_meta = {
-        "name": f"{sample_name}.cells",
-        "metadata": {
-            "spatial_resolution": 1.0,
-            "sample_name": sample_name,
-            "sample_type": "conifer",
-        },
-        "features": pd.DataFrame(),
-    }
-    rings_meta = {
-        "name": f"{sample_name}.rings",
-        "metadata": {
-            "spatial_resolution": 1.0,
-            "sample_name": sample_name,
-            "sample_type": "conifer",
-        },
-        "features": pd.DataFrame({"RBXY": [[[0, 0], [0, 29]]], "YEAR": [2020]}),
-    }
-
-    write_single_layer(str(cells_file), cells_img, cells_meta)
-    write_single_layer(
-        str(rings_file), np.zeros((30, 30), dtype=np.uint8), rings_meta
+    paths = SamplePaths((tmp_path / sample_name).as_posix())
+    paths.metadata.write_text(
+        json.dumps(
+            {
+                "spatial_resolution": 1.0,
+                "sample_name": sample_name,
+                "sample_type": "conifer",
+            }
+        )
+    )
+    write_cells(paths, cells_img)
+    write_rings(
+        paths,
+        pd.DataFrame({"RBXY": [[[0, 0], [0, 29]]], "YEAR": [2020]}),
+        (30, 30),
     )
 
     config = {
@@ -874,56 +869,31 @@ def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer):
     assert cwt_layer.visible
 
 
-def test_write_cells_file_deletes_stale_cwt_json(tmp_path, monkeypatch):
-    from copy import deepcopy
-    from napari_roxas_ai._writer import _writer as writer_module
-    from napari_roxas_ai._writer._writer import write_cells_file
+def test_saving_cells_deletes_stale_cwt_json(tmp_path):
     from napari_roxas_ai._measurements import save_cwt_visualization_json
-    from napari_roxas_ai._settings import DEFAULT_SETTINGS
+    from napari_roxas_ai._saving._operations import LayerSnapshot, save_layers
 
-    settings_dict = deepcopy(DEFAULT_SETTINGS)
-    settings_dict["project_directory"] = str(tmp_path)
-
-    def mock_get(self, key, default=None):
-        parts = key.split(".")
-        val = settings_dict
-        for p in parts:
-            if isinstance(val, dict) and p in val:
-                val = val[p]
-            else:
-                return default
-        return val
-
-    monkeypatch.setattr(writer_module.SettingsManager, "get", mock_get)
-
-    sample_name = "sample_01"
-    sample_stem_path = sample_name
-    cwt_file = tmp_path / f"{sample_name}.cwt.json"
-    save_cwt_visualization_json(cwt_file, {"sample_name": sample_name, "circles": []})
-    assert cwt_file.exists()
-
+    paths = SamplePaths((tmp_path / "sample_01").as_posix())
     data = np.zeros((20, 20), dtype=np.uint8)
 
-    # 1. Write cells with empty features (e.g. after manual editing without measurements) -> should delete stale .cwt.json
-    meta_empty = {
-        "metadata": {
-            "sample_name": sample_name,
-            "sample_stem_path": sample_stem_path,
-        },
-        "features": pd.DataFrame(),
-    }
-    write_cells_file(str(tmp_path / f"{sample_name}.cells.png"), data, meta_empty)
-    assert not cwt_file.exists()
+    def save(features):
+        snapshot = LayerSnapshot(
+            "sample_01.cells",
+            data,
+            {
+                "features": features,
+                "metadata": {"sample_stem_path": paths.stem},
+            },
+        )
+        for _ in save_layers([snapshot]):
+            pass
 
-    # 2. Write cells with valid features -> should preserve .cwt.json if present
-    save_cwt_visualization_json(cwt_file, {"sample_name": sample_name, "circles": []})
-    assert cwt_file.exists()
-    meta_with_features = {
-        "metadata": {
-            "sample_name": sample_name,
-            "sample_stem_path": sample_stem_path,
-        },
-        "features": pd.DataFrame({"id": [1], "area": [10.0]}),
-    }
-    write_cells_file(str(tmp_path / f"{sample_name}.cells.png"), data, meta_with_features)
-    assert cwt_file.exists()
+    # 1. Cells saved without measurements (e.g. after editing): stale
+    save_cwt_visualization_json(paths.cwt, {"circles": []})
+    save(pd.DataFrame())
+    assert not paths.cwt.exists()
+
+    # 2. Cells saved with measurements: the CWT file is kept
+    save_cwt_visualization_json(paths.cwt, {"circles": []})
+    save(pd.DataFrame({"id": [1], "area": [10.0]}))
+    assert paths.cwt.exists()

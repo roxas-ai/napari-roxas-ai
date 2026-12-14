@@ -30,10 +30,11 @@ from napari_roxas_ai._reader import get_metadata_from_file
 from napari_roxas_ai._saving import install_unsaved_changes_guard
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._utils import make_binary_labels_colormap
-from napari_roxas_ai._writer._writer import save_layers_annotated_image
+from napari_roxas_ai._writer.annotated import (
+    TBR_save_layers_annotated_image,
+)
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
-from .._utils._fix_sample_stem_path import fix_sample_stem_paths_in_project
 from .._utils._metadata_keys import SAMPLE_METADATA_PREFIXES
 from ._operations import segment_sample
 
@@ -408,11 +409,6 @@ class SingleSampleSegmentationWidget(Container):
     def _run_segmentation(self) -> JobHandle | None:
         """Run the segmentation in the background."""
 
-        # --- FIX OUTDATED METADATA STEMS (silent, filesystem-truth based) ---
-        proj = self.settings.get("project_directory")
-        if isinstance(proj, str) and proj:
-            fix_sample_stem_paths_in_project(proj)
-
         # Get the input layer
         valid_layers = self._get_valid_layers()
         if not valid_layers:
@@ -541,5 +537,5 @@ class SingleSampleSegmentationWidget(Container):
 
         # Write the annotated image for an immediate check of the segmentation,
         # drawn from the scan and masks in memory
-        save_layers_annotated_image(self._viewer.layers, stem)
+        TBR_save_layers_annotated_image(self._viewer.layers, stem)
 

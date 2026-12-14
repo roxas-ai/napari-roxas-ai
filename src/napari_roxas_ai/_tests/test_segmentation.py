@@ -2,6 +2,7 @@
 Tests for the segmentation module functionality.
 """
 
+import json
 import importlib
 import tempfile
 from pathlib import Path
@@ -155,7 +156,7 @@ class TestSingleSampleSegmentation:
             }
         }
         with patch.object(
-            _single_sample_segmentation, "save_layers_annotated_image"
+            _single_sample_segmentation, "TBR_save_layers_annotated_image"
         ) as mock_annotate:
             SingleSampleSegmentationWidget._add_result_layers(dummy_self, results)
 
@@ -467,10 +468,7 @@ def single_widget(make_napari_viewer, sync_runner):
         ),
     ):
         widget = SingleSampleSegmentationWidget(viewer)
-    with (
-        patch(f"{SINGLE}.fix_sample_stem_paths_in_project"),
-        patch(f"{SINGLE}.save_layers_annotated_image"),
-    ):
+    with patch(f"{SINGLE}.TBR_save_layers_annotated_image"):
         yield viewer, widget
 
 
@@ -856,15 +854,17 @@ class TestBatchSegmentationOperation:
             patch.object(_operations, "read_scan_file", read),
             patch.object(
                 _operations,
-                "write_single_layer",
-                side_effect=lambda path, data, meta, **kw: written.append(
-                    meta["name"]
+                "write_cells",
+                side_effect=lambda paths, *a: written.append(
+                    f"{paths.name}.cells"
                 ),
             ),
             patch.object(
                 _operations,
-                "get_metadata_from_file",
-                return_value={"rings_outmost_complete_year": 2020},
+                "write_rings",
+                side_effect=lambda paths, *a: written.append(
+                    f"{paths.name}.rings"
+                ),
             ),
             patch.object(
                 _operations, "save_sample_annotated_image"
@@ -883,10 +883,7 @@ class TestBatchSegmentationOperation:
             Path("/m/TEST_FAKE_CELLS.pth") if cells else None,
             Path("/m/TEST_FAKE_RINGS.pt") if rings else None,
             False,
-            ".cells",
-            ".rings",
             2020,
-            str(sample_image_dir),
         )
 
     def test_samples_are_written_and_failures_skipped(
@@ -903,6 +900,13 @@ class TestBatchSegmentationOperation:
             "sample_03.rings",
         ]
         assert annotate.call_count == 2
+        # The run is recorded in the sample's metadata file
+        metadata = json.loads(
+            (sample_image_dir / "sample_01.metadata.json").read_text()
+        )
+        assert metadata["cells_segmentation_model"] == "TEST_FAKE_CELLS.pth"
+        assert metadata["rings_segmentation_model"] == "TEST_FAKE_RINGS.pt"
+        assert metadata["rings_outmost_complete_year"] == 2020
         out = capsys.readouterr().out
         assert (
             "[Batch Segmentation] [1/3] sample_01.scan.tif: "
@@ -927,7 +931,9 @@ class TestBatchSegmentationOperation:
 
         assert written == ["sample_01.cells", "sample_03.cells"]
         args, kwargs = annotate.call_args_list[0]
-        assert args[0] == (sample_image_dir / "sample_01").resolve()
+        assert args[0].base.resolve() == (
+            sample_image_dir / "sample_01"
+        ).resolve()
         assert args[1].empty
         assert kwargs["cells_data"] is not None
 

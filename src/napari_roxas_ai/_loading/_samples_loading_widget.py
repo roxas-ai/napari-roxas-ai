@@ -18,7 +18,6 @@ from qtpy.QtWidgets import (
 from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._settings._settings_manager import SettingsManager
 from napari_roxas_ai._saving import install_unsaved_changes_guard
-from napari_roxas_ai._utils._fix_sample_stem_path import fix_sample_stem_paths_in_project
 from napari_roxas_ai._workspace import SamplePaths, Workspace
 from napari_roxas_ai.shortcuts import (
     install_wasd_shortcuts,
@@ -87,10 +86,6 @@ class SamplesLoadingWidget(Container):
 
         # Directory selection
         self.project_directory = settings.get("project_directory")
-
-        # --- FIX OUTDATED METADATA STEMS (silent, filesystem-truth based) ---
-        if self.project_directory:
-            fix_sample_stem_paths_in_project(self.project_directory)
 
         # "Project Directory:" label next to a button showing the (elided) path
         self._project_dialog_button = PushButton()

@@ -13,7 +13,7 @@ from napari_roxas_ai._jobs import Job, JobStatus, Message, run_job_sync
 from napari_roxas_ai._measurements import _batch_operations as operations
 from napari_roxas_ai._measurements import _batch_sample_measurements as module
 from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
-from napari_roxas_ai._utils._metadata_keys import NO_REFERENCE_SERIES
+from napari_roxas_ai._workspace import NO_REFERENCE_SERIES, SamplePaths
 
 IMAGE_WIDTH = 10
 SPATIAL_RESOLUTION = 1.0
@@ -256,7 +256,29 @@ def _measurer(**kwargs):
     return operations.BatchMeasurer({}, **options)
 
 
-def _rings(widths, sample_name="S1", reference_series=NO_REFERENCE_SERIES):
+def _write_metadata(
+    stem, sample_name="S1", reference_series=NO_REFERENCE_SERIES
+):
+    """The metadata file of the sample ``stem`` (without a reference series
+    if it is None)."""
+    metadata = {
+        "sample_name": sample_name,
+        "spatial_resolution": SPATIAL_RESOLUTION,
+        "rings_outmost_complete_year": OUTMOST_YEAR,
+    }
+    if reference_series is not None:
+        metadata["reference_series"] = reference_series
+    paths = SamplePaths(stem)
+    paths.metadata.write_text(json.dumps(metadata), encoding="utf-8")
+    return paths
+
+
+def _stored_reference(paths):
+    metadata = json.loads(paths.metadata.read_text(encoding="utf-8"))
+    return metadata.get("reference_series")
+
+
+def _rings(widths):
     """Rings as read from a file, with the given ring widths (µm)."""
     widths = np.asarray(widths, dtype=float)
     years = np.arange(OUTMOST_YEAR - len(widths) + 1, OUTMOST_YEAR + 1)
@@ -269,14 +291,8 @@ def _rings(widths, sample_name="S1", reference_series=NO_REFERENCE_SERIES):
             "RBXY": [[[0, 0], [0, IMAGE_WIDTH - 1]]] * len(widths),
         }
     )
-    metadata = {
-        "sample_name": sample_name,
-        "spatial_resolution": SPATIAL_RESOLUTION,
-        "rings_outmost_complete_year": OUTMOST_YEAR,
-        "reference_series": reference_series,
-    }
     data = np.zeros((10, IMAGE_WIDTH), dtype=np.uint8)
-    return data, {"features": features, "metadata": metadata}
+    return data, {"features": features}
 
 
 @pytest.fixture
@@ -306,10 +322,9 @@ def project(tmp_path, settings, sample_widths):
 
 
 def test_reference_plot_uses_the_stored_series(project, sample_widths):
+    paths = _write_metadata(project, reference_series="OTHER")
     with patch.object(operations, "save_crossdating_plot") as save:
-        _measurer()._update_reference_plot(
-            project, _rings(sample_widths, reference_series="OTHER")
-        )
+        _measurer()._update_reference_plot(paths, _rings(sample_widths))
     plot_df, reference_name, image_id, out_path = save.call_args.args
     assert reference_name == "OTHER"
     assert image_id == "S1"
@@ -321,79 +336,63 @@ def test_reference_plot_uses_the_stored_series(project, sample_widths):
 def test_reference_plot_without_stored_series_uses_the_matching_name(
     project, sample_widths
 ):
-    with (
-        patch.object(operations, "save_crossdating_plot") as save,
-        patch.object(operations, "update_metadata_file") as update_meta,
-    ):
+    paths = _write_metadata(project)
+    with patch.object(operations, "save_crossdating_plot") as save:
         task = _measurer()._update_reference_plot(
-            project, _rings(sample_widths)
+            paths, _rings(sample_widths)
         )
     assert save.call_args.args[1] == "S1"
     assert task == "Reference plot (S1, best match)"
-    update_meta.assert_called_once()
-    assert update_meta.call_args.args[1]["reference_series"] == "S1"
+    assert _stored_reference(paths) == "S1"
 
 
 def test_reference_plot_with_unknown_stored_series_uses_the_matching_name(
     project, sample_widths
 ):
-    with (
-        patch.object(operations, "save_crossdating_plot") as save,
-        patch.object(operations, "update_metadata_file") as update_meta,
-    ):
-        _measurer()._update_reference_plot(
-            project, _rings(sample_widths, reference_series="GONE")
-        )
+    paths = _write_metadata(project, reference_series="GONE")
+    with patch.object(operations, "save_crossdating_plot") as save:
+        _measurer()._update_reference_plot(paths, _rings(sample_widths))
     assert save.call_args.args[1] == "S1"
-    update_meta.assert_called_once()
-    assert update_meta.call_args.args[1]["reference_series"] == "S1"
+    assert _stored_reference(paths) == "S1"
 
 
 def test_reference_plot_without_matching_series_is_skipped(
     project, sample_widths
 ):
     # Sample named "UNMATCHED" does not match columns "OTHER" or "S1"
-    sample_dir = Path(project).parent
-    unmatched_stem = str(sample_dir / "UNMATCHED")
-    rings = _rings(sample_widths, sample_name="UNMATCHED")
-    # Missing reference_series in metadata
-    del rings[1]["metadata"]["reference_series"]
-    with (
-        patch.object(operations, "save_crossdating_plot") as save,
-        patch.object(operations, "update_metadata_file") as update_meta,
-    ):
-        task = _measurer()._update_reference_plot(unmatched_stem, rings)
+    paths = _write_metadata(
+        str(Path(project).parent / "UNMATCHED"),
+        sample_name="UNMATCHED",
+        reference_series=None,
+    )
+    with patch.object(operations, "save_crossdating_plot") as save:
+        task = _measurer()._update_reference_plot(
+            paths, _rings(sample_widths)
+        )
     save.assert_not_called()
     assert task == "Reference plot skipped (no matching reference series)"
-    update_meta.assert_called_once()
-    assert (
-        update_meta.call_args.args[1]["reference_series"]
-        == NO_REFERENCE_SERIES
-    )
+    assert _stored_reference(paths) == NO_REFERENCE_SERIES
 
 
 def test_reference_plot_is_skipped_without_crossdating_file(
     tmp_path, settings, sample_widths
 ):
-    rings = _rings(sample_widths)
-    del rings[1]["metadata"]["reference_series"]
+    paths = _write_metadata(str(tmp_path / "S1"), reference_series=None)
     with (
         patch.object(operations, "save_crossdating_plot") as save,
         patch.object(operations, "find_crossdating_files", return_value=[]),
-        patch.object(operations, "update_metadata_file") as update_meta,
     ):
-        task = _measurer()._update_reference_plot(str(tmp_path / "S1"), rings)
+        task = _measurer()._update_reference_plot(
+            paths, _rings(sample_widths)
+        )
     save.assert_not_called()
     assert task == "Reference plot skipped (no crossdating file)"
-    update_meta.assert_called_once()
-    assert (
-        update_meta.call_args.args[1]["reference_series"]
-        == NO_REFERENCE_SERIES
-    )
+    assert _stored_reference(paths) == NO_REFERENCE_SERIES
 
 
 def test_reference_plot_is_written(project, sample_widths, tmp_path):
-    _measurer()._update_reference_plot(project, _rings(sample_widths))
+    paths = _write_metadata(project)
+    _measurer()._update_reference_plot(paths, _rings(sample_widths))
     assert (tmp_path / "trees" / "S1_ReferenceSeries.jpg").exists()
 
 
@@ -438,20 +437,55 @@ def test_updates_without_measurements_read_the_rings_file(tmp_path, settings):
 
     read.assert_called_once()
     annotate.assert_called_once()
-    assert annotate.call_args.args[0] == stem
+    assert annotate.call_args.args[0] == SamplePaths(stem)
     reference.assert_called_once()
 
 
-def test_measuring_rings_does_not_redraw_the_annotated_image_twice(
+def test_measured_rings_go_to_the_table_not_the_rings_file(
     tmp_path, settings
 ):
-    """Writing the rings file already updates the annotated image."""
+    """Measuring writes the rings table; the boundaries (the rings file)
+    are not rewritten."""
+    stem = str(tmp_path / "S1")
+    paths = SamplePaths(stem)
+    paths.metadata.write_text(
+        json.dumps({"spatial_resolution": SPATIAL_RESOLUTION})
+    )
+    data, add_kwargs = _rings(np.full(3, 100.0))
+    measured = add_kwargs["features"].assign(MRW=[100.0] * 3)
+    with (
+        patch.object(
+            operations,
+            "read_rings_file",
+            return_value=(data, add_kwargs, "labels"),
+        ),
+        patch.object(
+            operations,
+            "measure_sample",
+            return_value=(pd.DataFrame(), measured, None, None),
+        ),
+    ):
+        _measure_samples(
+            [stem],
+            measure_cells=False,
+            update_annotated_images=False,
+            update_reference_plots=False,
+        )
+
+    table = pd.read_csv(paths.rings_table, sep=";", encoding="utf-8-sig")
+    assert list(table["MRW"]) == [100.0] * 3
+    assert not paths.rings.exists()
+
+
+def test_measured_rings_are_drawn_on_the_annotated_image(
+    tmp_path, settings
+):
     rings = _rings(np.full(10, 100.0))
     with (
         patch.object(
             operations.BatchMeasurer,
             "_measure",
-            return_value=(rings, True, "Rings"),
+            return_value=(rings, "Rings"),
         ),
         patch.object(operations, "save_sample_annotated_image") as annotate,
     ):
@@ -462,7 +496,8 @@ def test_measuring_rings_does_not_redraw_the_annotated_image_twice(
             update_annotated_images=True,
             update_reference_plots=False,
         )
-    annotate.assert_not_called()
+    annotate.assert_called_once()
+    assert annotate.call_args.args[1] is rings[1]["features"]
 
 
 def test_each_processed_file_is_reported(tmp_path, settings):
@@ -472,7 +507,12 @@ def test_each_processed_file_is_reported(tmp_path, settings):
         patch.object(
             operations.BatchMeasurer,
             "_measure",
-            side_effect=[(rings, True, "Rings"), RuntimeError("broken")],
+            side_effect=[(rings, "Rings"), RuntimeError("broken")],
+        ),
+        patch.object(
+            operations.BatchMeasurer,
+            "_update_annotated_image",
+            return_value="Annotated image",
         ),
         patch.object(
             operations.BatchMeasurer,

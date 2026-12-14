@@ -59,7 +59,7 @@ def test_dirty_layer_cancel_or_discard(make_napari_viewer, cells_name, answer, b
 def test_dirty_layer_save_then_remove(make_napari_viewer, cells_name, answer, monkeypatch):
     saved = []
 
-    def fake_save_layers(snapshots, project_dir):
+    def fake_save_layers(snapshots):
         saved.extend(snapshot.name for snapshot in snapshots)
         yield from ()
 

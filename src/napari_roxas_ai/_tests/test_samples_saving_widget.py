@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 from napari_roxas_ai._job_runner import JobHandle, _runner
@@ -19,7 +20,7 @@ def saved(monkeypatch):
     """Replace the save job: record the names of the layers it would save."""
     names = []
 
-    def fake_save_layers(snapshots, project_dir):
+    def fake_save_layers(snapshots):
         names.extend(snapshot.name for snapshot in snapshots)
         yield Progress(len(snapshots), len(snapshots))
         return len(snapshots)
@@ -100,7 +101,7 @@ def test_failed_save_is_reported_and_layers_stay_unsaved(
 ):
     rings = add_labels(viewer, "sample1.rings")
 
-    def failing_save_layers(snapshots, project_dir):
+    def failing_save_layers(snapshots):
         yield Progress(0, 1)
         raise OSError("disk full")
 
@@ -118,29 +119,22 @@ def test_failed_save_is_reported_and_layers_stay_unsaved(
 # -- The saving job --
 
 
-def test_save_skips_the_annotated_image(viewer, monkeypatch, tmp_path):
-    rings = add_labels(viewer, "sample1.rings", sample_name="sample1")
-    calls = []
-    monkeypatch.setattr(
-        _operations,
-        "write_single_layer",
-        lambda path, data, kwargs, **options: calls.append(options),
+def test_save_skips_the_annotated_image(viewer, tmp_path):
+    rings = add_labels(
+        viewer, "sample1.rings", sample_stem_path=(tmp_path / "s1").as_posix()
+    )
+    rings.features = pd.DataFrame(
+        {"YEAR": [2022], "RBXY": [[[5, 0], [5, 9]]], "cells_above": [50]}
     )
 
     outcome = run_job_sync(
-        Job(
-            "save",
-            save_layers,
-            args=([LayerSnapshot.of(rings)], str(tmp_path)),
-        )
+        Job("save", save_layers, args=([LayerSnapshot.of(rings)],))
     )
     assert outcome.status is JobStatus.SUCCEEDED
-    assert calls == [{"save_annotated": False}]
-
-
-def test_save_without_project_directory_fails():
-    outcome = run_job_sync(Job("save", save_layers, args=([], None)))
-    assert outcome.status is JobStatus.FAILED
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "s1.metadata.json",
+        "s1.rings.svg",
+    ]
 
 
 # -- The widget --
