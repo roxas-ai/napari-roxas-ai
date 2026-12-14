@@ -7,13 +7,12 @@ import napari.layers
 import numpy as np
 import pandas as pd
 from magicgui.widgets import (
-    CheckBox,
-    ComboBox,
     Container,
     PushButton,
+    RadioButtons,
 )
 from napari.components._viewer_mouse_bindings import dims_scroll
-from napari.layers.base._base_constants import ActionType
+from napari.layers.base import ActionType
 from napari.utils.notifications import show_info, show_warning
 from PIL import Image
 from qtpy.QtCore import QTimer
@@ -30,6 +29,38 @@ from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from ._operations import vectorize_cells
+from ._tools import (
+    DELETE,
+    LASSO,
+    LINE_SELECT,
+    PIXEL,
+    UNDO,
+    VECTOR,
+    EditToolsPanel,
+    LassoSelectTool,
+    LineSelectTool,
+    labels_page,
+    shapes_page,
+)
+
+# The cells editor's vector toolbar: polygons only
+CELLS_VECTOR_LAYOUT = [
+    [
+        "pan_zoom",
+        None,
+        LASSO,
+        LINE_SELECT,
+        "direct",
+        "vertex_insert",
+        "vertex_remove",
+        None,
+        "add_polygon",
+        "add_polygon_lasso",
+        None,
+        DELETE,
+        UNDO,
+    ]
+]
 
 # Faster Shapes editing for large cell layers (napari internals, version-guarded)
 apply_shapes_patches()
@@ -47,7 +78,7 @@ UNDO_HISTORY_LIMIT = 50
 
 # Maximum brush size (in pixels) in raster editing mode
 MAX_BRUSH_SIZE = 100
-# Keyboard modifier for the brush size (mouse wheel) and tool switch (double-click)
+# Keyboard modifier for the brush size (mouse wheel)
 # shortcuts: the CTRL key, which Qt reports as "Meta" on macOS ("Control" is Cmd there)
 BRUSH_SHORTCUT_MODIFIER = "Meta" if sys.platform == "darwin" else "Control"
 
@@ -108,42 +139,6 @@ class CellsLayerEditorWidget(Container):
         # Whether napari's dims slider scrolling is disabled for the raster edit session
         self._dims_scroll_disabled = False
 
-        # --- LASSO SELECTION UI ---
-        self._lasso_selection_checkbox = CheckBox(
-            label="Lasso Select",
-            value=False,
-            visible=False,
-        )
-        self._lasso_selection_checkbox.changed.connect(
-            lambda val: self._toggle_lasso_selection_mode(val)
-        )
-
-        self._delete_lasso_cells_button = PushButton(
-            text="Delete Selected Cells",
-            visible=False,
-        )
-        self._delete_lasso_cells_button.changed.connect(
-            self._execute_lasso_deletion
-        )
-
-        # Horizontal row for lasso selection controls
-        self._lasso_container = Container(
-            widgets=[
-                self._lasso_selection_checkbox,
-                self._delete_lasso_cells_button,
-            ],
-            layout="horizontal",
-            labels=False,
-            visible=False,
-        )
-        self._lasso_container.visible = False
-
-        if hasattr(self._lasso_container.native, "layout"):
-            layout = self._lasso_container.native.layout()
-            if layout is not None:
-                layout.setContentsMargins(0, 0, 0, 0)
-                layout.setSpacing(10)
-
         # Create a button to create the cells working layer (shows the
         # progress of the vectorization in vector mode)
         self._edit_cells_geometries_button = JobButton(
@@ -152,16 +147,24 @@ class CellsLayerEditorWidget(Container):
             cancellable=False,
         )
 
-        # Create an edition mode combo box
-        self._edition_mode_combo = ComboBox(
-            label="Editing Mode",
-            choices=["Vector", "Raster"],
+        # The edition mode: two options, side by side
+        self._edition_mode_choice = RadioButtons(
+            # (shown text, value)
+            choices=[
+                ("Vector Mode", "Vector"),
+                ("Raster (Pixel) Mode", "Raster"),
+            ],
             value="Vector",
+            orientation="horizontal",
+        )
+        # Radio buttons are a group box, which napari's theme draws framed
+        self._edition_mode_choice.native.setStyleSheet(
+            "QGroupBox { border: none; margin: 0px; background: transparent; }"
         )
         self._edition_mode_row = Container(
-            widgets=[self._edition_mode_combo],
+            widgets=[self._edition_mode_choice],
             layout="horizontal",
-            labels=True,
+            labels=False,
         )
         if hasattr(self._edition_mode_row.native, "layout"):
             layout = self._edition_mode_row.native.layout()
@@ -189,22 +192,44 @@ class CellsLayerEditorWidget(Container):
             self._apply_cells_geometries
         )
 
-        # Create a button to undo the last change of the edit session
-        self._undo_button = PushButton(
-            text="Undo Last Change", visible=False
+        # Apply and Cancel side by side (confirming button first)
+        self._session_buttons = Container(
+            widgets=[
+                self._apply_cells_geometries_button,
+                self._cancel_cells_geometries_button,
+            ],
+            layout="horizontal",
+            labels=False,
         )
-        self._undo_button.changed.connect(self._undo_last_change)
+        self._session_buttons.margins = (0, 0, 0, 0)
+
+        # The tools of the edit session (napari's tools and ours, with options);
+        # its Undo button runs the undo of the edit session
+        # Lasso and line selection: the hit cells become napari's selection
+        self._edit_tools = EditToolsPanel(
+            viewer,
+            {
+                PIXEL: labels_page(),
+                VECTOR: shapes_page(
+                    CELLS_VECTOR_LAYOUT,
+                    [LassoSelectTool(viewer), LineSelectTool(viewer)],
+                ),
+            },
+            visible=False,
+        )
+        self._edit_tools.set_undo(self._undo_last_change)
 
         # Append the widgets to the container
         self.extend(
             [
-                self._lasso_container,
-                self._edit_cells_geometries_button,
+                # First the mode, then edit
                 self._edition_mode_row,
+                self._edit_cells_geometries_button,
                 self._save_all_layers_button,
-                self._cancel_cells_geometries_button,
-                self._apply_cells_geometries_button,
-                self._undo_button,
+                # Session buttons above the tools: they stay in place when
+                # the tools panel changes size (tool, edit mode)
+                self._session_buttons,
+                self._edit_tools,
             ]
         )
 
@@ -254,201 +279,6 @@ class CellsLayerEditorWidget(Container):
                 valid_layers.append(layer)
 
         return valid_layers
-
-    def _deferred_remove_layer(self, name: str) -> None:
-        """Safely remove a layer by name in the next event loop iteration."""
-        def _rm():
-            if name in self._viewer.layers:
-                try:
-                    self._viewer.layers[name].visible = False
-                    self._viewer.layers.remove(name)
-                except Exception:
-                    pass
-
-        QTimer.singleShot(50, _rm)
-
-    def _toggle_lasso_selection_mode(self, enabled: bool) -> None:
-        """
-        Toggle the lasso selection mode.
-        When enabled, a temporary yellow shapes layer is created to allow users
-        to draw polygons defining areas for cell deletion.
-        """
-        self._delete_lasso_cells_button.visible = enabled
-        self._delete_lasso_cells_button.enabled = True
-
-        if enabled:
-            scale = [1.0, 1.0]
-            try:
-                if "Cells Modification" in self._viewer.layers:
-                    scale = self._viewer.layers["Cells Modification"].scale
-                elif self._input_layer is not None:
-                    scale = self._input_layer.scale
-            except Exception:
-                pass
-
-            if "Lasso Selection" not in self._viewer.layers:
-                self._viewer.add_shapes(
-                    name="Lasso Selection",
-                    shape_type="polygon",
-                    edge_color="yellow",
-                    face_color=[1, 1, 0, 0.3],
-                    edge_width=5,
-                    scale=scale,
-                )
-
-            if "Lasso Selection" in self._viewer.layers:
-                lasso_layer = self._viewer.layers["Lasso Selection"]
-                self._viewer.layers.selection.active = lasso_layer
-                lasso_layer.mode = "add_polygon_lasso"
-
-            self._delete_lasso_cells_button.visible = True
-            show_info("Lasso Mode: Draw polygons and click 'Delete Selected Cells' (or press 'Delete' / 'Backspace')")
-        else:
-            if "Lasso Selection" in self._viewer.layers:
-                self._deferred_remove_layer("Lasso Selection")
-
-            if "Cells Modification" in self._viewer.layers:
-                try:
-                    edit_layer = self._viewer.layers["Cells Modification"]
-                    if isinstance(edit_layer, napari.layers.Shapes):
-                        if hasattr(edit_layer, "_mouse_drag_gen"):
-                            edit_layer._mouse_drag_gen.clear()
-                        edit_layer.selected_data = set()
-                        edit_layer._selected_vertex = None
-                        edit_layer._value = (None, None)
-                        edit_layer._is_moving = False
-                        edit_layer._drag_box = None
-                        edit_layer.mode = "direct"
-                    self._viewer.layers.selection.active = edit_layer
-                except (ValueError, KeyError, IndexError):
-                    pass
-            self._delete_lasso_cells_button.visible = False
-
-        # Bind the Delete key (and Backspace for macOS) to our custom handler
-        def _delete_selected(viewer):
-            if not self._cancel_cells_geometries_button.visible:
-                return
-
-            if self._lasso_selection_checkbox.value:
-                if "Lasso Selection" in self._viewer.layers:
-                    self._viewer.layers["Lasso Selection"].selected_data = set()
-                self._execute_lasso_deletion()
-                return
-
-        self._viewer.bind_key("Delete", _delete_selected, overwrite=True)
-        self._viewer.bind_key("Backspace", _delete_selected, overwrite=True)
-
-    def _execute_lasso_deletion(self) -> None:
-        """
-        Deletes any cells in 'Cells Modification' that have at least one vertex
-        inside or on the boundary of any lasso polygon.
-        """
-        if not self._lasso_selection_checkbox.value:
-            return
-
-        self._delete_lasso_cells_button.enabled = False
-
-        if "Lasso Selection" not in self._viewer.layers:
-            return
-
-        lasso_layer = self._viewer.layers["Lasso Selection"]
-        if len(lasso_layer.data) == 0:
-            show_info("No lasso polygon drawn")
-            self._lasso_selection_checkbox.value = False
-            return
-
-        if "Cells Modification" not in self._viewer.layers:
-            return
-
-        edit_layer = self._viewer.layers["Cells Modification"]
-        if not isinstance(edit_layer, napari.layers.Shapes):
-            return
-
-        try:
-            lasso_shapes = [
-                shape for shape in lasso_layer.data if len(shape) >= 3
-            ]
-
-            if not lasso_shapes:
-                show_info("No valid lasso polygons found")
-                return
-
-            cell_shapes = edit_layer.data
-            if not cell_shapes:
-                return
-
-            # Compute bounding box of all lasso polygons (coordinates in (row, col) / (y, x))
-            all_lasso_pts = np.concatenate(lasso_shapes, axis=0)
-            min_r = int(np.floor(np.min(all_lasso_pts[:, 0]))) - 1
-            max_r = int(np.ceil(np.max(all_lasso_pts[:, 0]))) + 1
-            min_c = int(np.floor(np.min(all_lasso_pts[:, 1]))) - 1
-            max_c = int(np.ceil(np.max(all_lasso_pts[:, 1]))) + 1
-
-            height = max_r - min_r + 1
-            width = max_c - min_c + 1
-
-            # Rasterize each lasso polygon into the local bounding box binary mask.
-            # cv2.drawContours/fillPoly expects (x, y) = (col, row).
-            # Each polygon is filled individually so overlapping lassos union (OR operation)
-            # rather than toggling via even-odd rule.
-            mask = np.zeros((height, width), dtype=np.uint8)
-            lasso_cv_contours = [
-                np.round(
-                    np.column_stack((poly[:, 1] - min_c, poly[:, 0] - min_r))
-                ).astype(np.int32)
-                for poly in lasso_shapes
-            ]
-            for poly_cnt in lasso_cv_contours:
-                cv2.fillPoly(mask, [poly_cnt], 1)
-                cv2.drawContours(mask, [poly_cnt], -1, 1, 1)
-
-            remaining_shapes = []
-            deleted_count = 0
-
-            for cell_shape in cell_shapes:
-                # cell_shape is an Nx2 array of (row, col) vertices
-                v_rows = np.round(cell_shape[:, 0]).astype(int) - min_r
-                v_cols = np.round(cell_shape[:, 1]).astype(int) - min_c
-
-                # Check which vertices fall within the mask bounding box
-                in_bounds = (
-                    (v_rows >= 0)
-                    & (v_rows < height)
-                    & (v_cols >= 0)
-                    & (v_cols < width)
-                )
-
-                if np.any(in_bounds):
-                    valid_rows = v_rows[in_bounds]
-                    valid_cols = v_cols[in_bounds]
-                    if np.any(mask[valid_rows, valid_cols] > 0):
-                        deleted_count += 1
-                        continue
-
-                remaining_shapes.append(cell_shape)
-
-            if hasattr(edit_layer, "_mouse_drag_gen"):
-                edit_layer._mouse_drag_gen.clear()
-            edit_layer.selected_data = set()
-            edit_layer._selected_vertex = None
-            edit_layer._value = (None, None)
-            edit_layer._is_moving = False
-            edit_layer._drag_box = None
-            edit_layer.data = remaining_shapes
-            edit_layer.refresh()
-            if deleted_count > 0:
-                show_info(f"Deleted {deleted_count} cell(s)")
-            else:
-                show_info("No cells touched or included in the lasso area")
-
-            # Clear the lasso polygons
-            lasso_layer.data = []
-        except Exception as e:
-            show_info(f"Error during cell deletion: {str(e)}")
-        finally:
-            self._lasso_selection_checkbox.value = False
-            if self._edition_mode == "Vector":
-                self._lasso_container.visible = True
 
     # --- UNDO ---
 
@@ -517,7 +347,7 @@ class CellsLayerEditorWidget(Container):
             can_undo = bool(layer._undo_history)
         else:
             can_undo = layer is not None and bool(self._undo_stack)
-        self._undo_button.enabled = can_undo
+        self._edit_tools.set_undo_enabled(can_undo)
         # Lets the unsaved changes guard know whether the session has edits
         if layer is not None:
             layer.metadata["_is_dirty"] = can_undo
@@ -569,28 +399,10 @@ class CellsLayerEditorWidget(Container):
 
     def _setup_raster_shortcuts(self, layer: "napari.layers.Labels") -> None:
         """
-        Add the raster editing shortcuts to the labels edit layer:
-        - CTRL+mouse wheel: adjust the brush size (up to MAX_BRUSH_SIZE pixels)
-        - CTRL+double-click: toggle between the eraser and the brush tool
+        Add the raster editing shortcut to the labels edit layer:
+        CTRL+mouse wheel adjusts the brush size (up to MAX_BRUSH_SIZE pixels).
         """
         self._brush_size_target = None
-
-        # CTRL+clicks are reserved for the shortcuts: they must not paint or erase,
-        # otherwise the first click of a CTRL+double-click would erase a brush spot.
-        def _wrap_draw(draw):
-            def _draw_without_shortcut_modifier(layer, event):
-                if self._has_brush_shortcut_modifier(event):
-                    return
-                yield from draw(layer, event)
-
-            return _draw_without_shortcut_modifier
-
-        layer._drag_modes = {
-            mode: (
-                _wrap_draw(callback) if mode in ("paint", "erase") else callback
-            )
-            for mode, callback in layer._drag_modes.items()
-        }
 
         layer.mouse_wheel_callbacks.append(self._on_raster_mouse_wheel)
         # napari scrolls the dims slider on "Control"+wheel (CTRL on Windows/Linux):
@@ -599,9 +411,6 @@ class CellsLayerEditorWidget(Container):
         if dims_scroll in self._viewer.mouse_wheel_callbacks:
             self._viewer.mouse_wheel_callbacks.remove(dims_scroll)
             self._dims_scroll_disabled = True
-        layer.mouse_double_click_callbacks.append(
-            self._on_raster_double_click
-        )
 
         # Allow brush sizes up to MAX_BRUSH_SIZE in the layer controls slider
         try:
@@ -645,17 +454,6 @@ class CellsLayerEditorWidget(Container):
         layer.brush_size = round(self._brush_size_target)
         event.handled = True
 
-    def _on_raster_double_click(self, layer, event) -> None:
-        """Toggle between the eraser and the brush tool with CTRL+double-click."""
-        if not self._has_brush_shortcut_modifier(event):
-            return
-        if layer.mode == "erase":
-            layer.mode = "paint"
-            event.handled = True
-        elif layer.mode == "paint":
-            layer.mode = "erase"
-            event.handled = True
-
     def _restore_original_visibility(self) -> None:
         """
         Restore the original visibility state of layers that were hidden during editing.
@@ -676,7 +474,7 @@ class CellsLayerEditorWidget(Container):
 
         controls = (
             self._edit_cells_geometries_button,
-            self._edition_mode_combo,
+            self._edition_mode_choice,
             self._edition_mode_row,
         )
         for control in controls:
@@ -705,7 +503,8 @@ class CellsLayerEditorWidget(Container):
             return
 
         # --- LAYER VISIBILITY MANAGEMENT ---
-        # Hide .rings, Rings Year, and .cwt_circles layers to reduce clutter during cell editing.
+        # Hide .rings, Rings Year, and .cwt_circles layers to reduce clutter during cell editing
+        # (and .cells in raster mode)
         # Store their original visibility state to restore it when editing is finished.
         self._layer_visibility_states = {}
         for layer in self._viewer.layers:
@@ -717,7 +516,7 @@ class CellsLayerEditorWidget(Container):
                 self._layer_visibility_states[layer.name] = layer.visible
                 layer.visible = False
 
-        self._edition_mode = self._edition_mode_combo.value
+        self._edition_mode = self._edition_mode_choice.value
         self.input_layer = input_layer
 
         sample_name = self.input_layer.metadata.get("sample_name")
@@ -725,13 +524,17 @@ class CellsLayerEditorWidget(Container):
 
         if self._edition_mode == "Raster":
             # Update button visibility
-            self._edition_mode_combo.visible = False
+            self._edition_mode_choice.visible = False
             self._edition_mode_row.visible = False
             self._edit_cells_geometries_button.visible = False
             self._save_all_layers_button.visible = False
             self._cancel_cells_geometries_button.visible = True
             self._apply_cells_geometries_button.visible = True
-            self._lasso_container.visible = False
+
+            self._layer_visibility_states[self.input_layer.name] = (
+                self.input_layer.visible
+            )
+            self.input_layer.visible = False
 
             colormap = defaultdict(lambda: [0, 0, 0, 0])
             colormap[1] = self.settings.get("vectorization.cells_face_color")
@@ -754,21 +557,18 @@ class CellsLayerEditorWidget(Container):
 
             self._setup_raster_shortcuts(work_layer)
             self._is_editing = True
+            self._edit_tools.edit(PIXEL, work_layer)
 
             # Track the edit session history for undo (button and Ctrl/Cmd+Z)
             self._reset_undo_history()
             work_layer.events.paint.connect(self._update_undo_button_state)
-            work_layer.bind_key(
-                "Control-Z", lambda _layer: self._undo_last_change(), overwrite=True
-            )
-            self._undo_button.visible = True
             self._update_undo_button_state()
 
         elif self._edition_mode == "Vector":
             # Disable controls while the cells are vectorized
             controls = (
                 self._edit_cells_geometries_button,
-                self._edition_mode_combo,
+                self._edition_mode_choice,
                 self._edition_mode_row,
                 self._save_all_layers_button,
             )
@@ -797,33 +597,24 @@ class CellsLayerEditorWidget(Container):
                 # Only the cells near the view are drawn and uploaded
                 enable_view_culling(work_layer)
                 self._is_editing = True
+                self._edit_tools.edit(VECTOR, work_layer)
                 if sample_name is not None:
                     work_layer.metadata["sample_name"] = sample_name
                 if sample_stem_path is not None:
                     work_layer.metadata["sample_stem_path"] = sample_stem_path
 
                 # Update button visibility for vector editing
-                self._edition_mode_combo.visible = False
+                self._edition_mode_choice.visible = False
                 self._edition_mode_row.visible = False
                 self._edit_cells_geometries_button.visible = False
                 self._save_all_layers_button.visible = False
                 self._cancel_cells_geometries_button.visible = True
                 self._apply_cells_geometries_button.visible = True
 
-                self._lasso_container.visible = True
-                self._lasso_selection_checkbox.visible = True
-                self._lasso_selection_checkbox.value = False
-                self._delete_lasso_cells_button.visible = False
 
                 # Track the edit session history for undo (button and Ctrl/Cmd+Z)
                 self._reset_undo_history(work_layer)
                 work_layer.events.data.connect(self._on_edit_layer_data_change)
-                work_layer.bind_key(
-                    "Control-Z",
-                    lambda _layer: self._undo_last_change(),
-                    overwrite=True,
-                )
-                self._undo_button.visible = True
                 self._update_undo_button_state()
 
             def _on_vectorization_errored(_error):
@@ -854,13 +645,7 @@ class CellsLayerEditorWidget(Container):
         """Cancel the changes made to the input layer."""
         # Ended first, so removing the working layer below does not re-trigger
         self._is_editing = False
-        if self._lasso_selection_checkbox.value:
-            self._lasso_selection_checkbox.value = False
-        if "Lasso Selection" in self._viewer.layers:
-            self._viewer.layers.remove("Lasso Selection")
-
-        self._lasso_container.visible = False
-        self._delete_lasso_cells_button.visible = False
+        self._edit_tools.end_editing()
 
         # Remove the working layer - original layer was never modified
         if "Cells Modification" in self._viewer.layers:
@@ -868,13 +653,12 @@ class CellsLayerEditorWidget(Container):
         self._reset_undo_history()
 
         # Reset the button visibility
-        self._edition_mode_combo.visible = True
+        self._edition_mode_choice.visible = True
         self._edition_mode_row.visible = True
         self._edit_cells_geometries_button.visible = True
         self._save_all_layers_button.visible = True
         self._cancel_cells_geometries_button.visible = False
         self._apply_cells_geometries_button.visible = False
-        self._undo_button.visible = False
 
         self._restore_dims_scroll()
         self._restore_original_visibility()
@@ -886,13 +670,7 @@ class CellsLayerEditorWidget(Container):
         """Apply the changes to the input layer."""
         # Ended first, so removing the working layer below does not cancel
         self._is_editing = False
-        if self._lasso_selection_checkbox.value:
-            self._lasso_selection_checkbox.value = False
-        if "Lasso Selection" in self._viewer.layers:
-            self._viewer.layers.remove("Lasso Selection")
-
-        self._lasso_container.visible = False
-        self._delete_lasso_cells_button.visible = False
+        self._edit_tools.end_editing()
 
         if getattr(self, "_edition_mode", None) == "Raster":
             new_cells_raster = self._viewer.layers["Cells Modification"].data
@@ -937,13 +715,12 @@ class CellsLayerEditorWidget(Container):
         self.input_layer.metadata["_is_dirty"] = True
 
         # Reset the button visibility
-        self._edition_mode_combo.visible = True
+        self._edition_mode_choice.visible = True
         self._edition_mode_row.visible = True
         self._edit_cells_geometries_button.visible = True
         self._save_all_layers_button.visible = True
         self._cancel_cells_geometries_button.visible = False
         self._apply_cells_geometries_button.visible = False
-        self._undo_button.visible = False
 
         self._restore_dims_scroll()
         self._restore_original_visibility()
