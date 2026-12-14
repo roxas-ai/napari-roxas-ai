@@ -9,12 +9,12 @@ from magicgui.widgets import (
 from napari.utils.notifications import show_info
 from qtpy.QtCore import QPoint
 from qtpy.QtGui import QTextDocument
-from qtpy.QtWidgets import QInputDialog, QToolTip
+from qtpy.QtWidgets import QToolTip
 from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._settings._settings_widget import SettingsWidget
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
-from napari_roxas_ai._workspace import Key, Workspace
+from napari_roxas_ai._workspace import Key, Sample, Workspace
 from ._actions import start_measuring
 from ._operations import MeasurementResult
 
@@ -147,12 +147,11 @@ def on_cwt_mouse_move(viewer: "napari.viewer.Viewer", event: Any):
     hovered_layer_name = ""
     min_dist = float("inf")
 
-    for layer in cwt_layers:
+    sample = Workspace.of(viewer).sample
+    cwt = sample.cwt if sample is not None else None
+    circles = (cwt or {}).get("circles", [])
+    for layer in cwt_layers if circles else []:
         try:
-            circles = layer.metadata.get("cwt_data", {}).get("circles", [])
-            if not circles:
-                continue
-
             data_pos = layer.world_to_data(pos)
             y, x = float(data_pos[-2]), float(data_pos[-1])
 
@@ -237,25 +236,20 @@ def on_cwt_mouse_move(viewer: "napari.viewer.Viewer", event: Any):
 
 def create_or_update_cwt_circles_layer(
     viewer: "napari.viewer.Viewer",
-    sample_name: str,
-    cwt_vis_data: Dict[str, Any],
+    sample: Sample,
     scale: Any = None,
-    file_path: Optional[str] = None,
 ) -> Optional["napari.layers.Shapes"]:
-    """Create or update a napari.layers.Shapes layer representing CWT measurement circles.
+    """Create or update a napari.layers.Shapes layer showing the CWT
+    measurement circles of the sample (``sample.cwt``).
 
     Parameters
     ----------
     viewer : napari.viewer.Viewer
         Active napari viewer.
-    sample_name : str
-        Name of the sample.
-    cwt_vis_data : dict
-        CWT visualization dictionary containing circles list.
+    sample : Sample
+        The sample, with its CWT visualisation data.
     scale : tuple or array, optional
         Spatial scale from the cells/scan layer.
-    file_path : str, optional
-        Path to the .cwt.json file on disk.
 
     Returns
     -------
@@ -266,6 +260,8 @@ def create_or_update_cwt_circles_layer(
     if cwt_enabled is None:
         cwt_enabled = True
 
+    sample_name = sample.name
+    cwt_vis_data = sample.cwt
     layer_name = f"{sample_name}.cwt_circles"
     existing_cwt_layer = next(
         (layer for layer in viewer.layers if layer.name == layer_name),
@@ -336,19 +332,11 @@ def create_or_update_cwt_circles_layer(
         if scale is not None:
             existing_cwt_layer.scale = scale
         existing_cwt_layer.metadata["sample_name"] = sample_name
-        existing_cwt_layer.metadata["cwt_data"] = cwt_vis_data
-        if file_path is not None:
-            existing_cwt_layer.metadata["file_path"] = str(file_path)
         cwt_layer = existing_cwt_layer
     else:
         if existing_cwt_layer is not None:
             viewer.layers.remove(existing_cwt_layer)
-        metadata = {
-            "sample_name": sample_name,
-            "cwt_data": cwt_vis_data,
-        }
-        if file_path is not None:
-            metadata["file_path"] = str(file_path)
+        metadata = {"sample_name": sample_name}
         cwt_layer = viewer.add_shapes(
             shapes_data,
             shape_type="ellipse",
@@ -377,7 +365,6 @@ class SingleSampleMeasurementsWidget(Container):
         prevent_duplicate_dock_if_already_present(
             self, viewer, "9A - Measure cells & rings (individual image)"
         )
-        self._selected_sample = None
 
         # Cells measurement checkbox
         self._measure_cells_checkbox = CheckBox(
@@ -416,16 +403,10 @@ class SingleSampleMeasurementsWidget(Container):
     def _find_layer(
         self, layer_type: type, extension_key: str
     ) -> Optional["napari.layers.Layer"]:
-        """Return the layer of the selected sample (or the first match if none is selected)."""
+        """The layer of the open sample with the given type and extension."""
         extension = settings.get(f"file_extensions.{extension_key}")[0]
-        sample_name = self._selected_sample
         for layer in self._viewer.layers:
-            if not isinstance(layer, layer_type):
-                continue
-            if sample_name is not None:
-                if layer.name == f"{sample_name}{extension}":
-                    return layer
-            elif layer.name.endswith(extension):
+            if isinstance(layer, layer_type) and layer.name.endswith(extension):
                 return layer
         return None
 
@@ -441,50 +422,8 @@ class SingleSampleMeasurementsWidget(Container):
     def _scan_layer(self) -> Optional["napari.layers.Image"]:
         return self._find_layer(napari.layers.Image, "scan_file_extension")
 
-    def _loaded_sample_names(self) -> list:
-        """Names of the samples that have a cells or rings layer loaded."""
-        extensions = [
-            settings.get("file_extensions.cells_file_extension")[0],
-            settings.get("file_extensions.rings_file_extension")[0],
-        ]
-        names = set()
-        for layer in self._viewer.layers:
-            if not isinstance(layer, napari.layers.Labels):
-                continue
-            for extension in extensions:
-                if layer.name.endswith(extension):
-                    names.add(layer.name[: -len(extension)])
-        return sorted(names)
-
-    def _choose_sample(self) -> bool:
-        """
-        Select the sample to measure, asking the user if several are loaded.
-
-        Returns False if the user cancelled the choice.
-        """
-        names = self._loaded_sample_names()
-        if len(names) <= 1:
-            self._selected_sample = names[0] if names else None
-            return True
-
-        name, ok = QInputDialog.getItem(
-            self.native,
-            "Select sample",
-            "Several samples are loaded. Which one should be measured?",
-            names,
-            0,
-            False,
-        )
-        if not ok:
-            return False
-        self._selected_sample = name
-        return True
-
     def _run_analysis(self) -> JobHandle | None:
-        """Measure the selected sample; None when nothing was started."""
-        if not self._choose_sample():
-            return None
-
+        """Measure the open sample; None when nothing was started."""
         measure_cells = self._measure_cells_checkbox.value
         measure_rings = self._measure_rings_checkbox.value
         if not measure_cells and not measure_rings:
@@ -595,17 +534,15 @@ class SingleSampleMeasurementsWidget(Container):
             project_dir,
         )
 
-        def show_cwt_circles(result: MeasurementResult) -> None:
+        def on_measured(result: MeasurementResult) -> None:
+            # The run's values and CWT circles belong to the sample
+            sample.set(result.values)
             if result.cwt is None:
                 return
-            sample_name, cwt_vis_data, cwt_path = result.cwt
+            sample.cwt = result.cwt
             create_or_update_cwt_circles_layer(
-                viewer=self._viewer,
-                sample_name=sample_name,
-                cwt_vis_data=cwt_vis_data,
-                scale=getattr(cells_layer, "scale", None),
-                file_path=cwt_path,
+                self._viewer, sample, scale=getattr(cells_layer, "scale", None)
             )
 
-        handle.connect(on_result=show_cwt_circles)
+        handle.connect(on_result=on_measured)
         return handle

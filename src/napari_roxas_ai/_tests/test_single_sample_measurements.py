@@ -7,7 +7,7 @@ import pytest
 
 from napari_roxas_ai._job_runner import _runner
 from napari_roxas_ai._jobs import Progress
-from napari_roxas_ai._workspace import Sample, SamplePaths, Workspace
+from napari_roxas_ai._workspace import Key, Sample, SamplePaths, Workspace
 from napari_roxas_ai._measurements import (
     SingleSampleMeasurementsWidget,
     _single_sample_measurements,
@@ -78,35 +78,6 @@ def test_single_sample_measurements_run_analysis_missing_layers(make_napari_view
         mock_show_info.assert_called_with(
             "Cells layer not found in the viewer. Please load the cells layer first or uncheck 'Measure Cells'."
         )
-
-
-def test_single_sample_measurements_asks_for_sample_if_several_loaded(
-    make_napari_viewer,
-):
-    viewer = make_napari_viewer()
-    widget = SingleSampleMeasurementsWidget(viewer)
-
-    viewer.add_labels(np.zeros((10, 10), dtype=np.uint8), name="sample_1.cells")
-    viewer.add_labels(np.zeros((10, 10), dtype=np.uint8), name="sample_1.rings")
-    cells_2 = viewer.add_labels(
-        np.zeros((10, 10), dtype=np.uint8), name="sample_2.cells"
-    )
-    rings_2 = viewer.add_labels(
-        np.zeros((10, 10), dtype=np.uint8), name="sample_2.rings"
-    )
-    scan_2 = viewer.add_image(np.zeros((10, 10)), name="sample_2.scan")
-
-    with patch(
-        "napari_roxas_ai._measurements._single_sample_measurements.QInputDialog.getItem",
-        return_value=("sample_2", True),
-    ) as mock_get_item:
-        assert widget._choose_sample()
-
-    assert mock_get_item.call_args[0][3] == ["sample_1", "sample_2"]
-    assert widget._cells_layer is cells_2
-    assert widget._rings_layer is rings_2
-    assert widget._scan_layer is scan_2
-
 
 
 # --- Measuring ---
@@ -233,10 +204,16 @@ def test_measured_cells_show_their_cwt_circles(
 
     widget._run_analysis_button.press()
 
-    # Written next to the cells file, and shown on the cells
+    # Written to the sample's CWT file, kept by the sample and shown
     cwt_file = project / "sample_1.cwt.json"
     assert json.loads(cwt_file.read_text())["sample_name"] == "sample_1"
+    sample = Workspace.of(viewer).sample
+    assert sample.cwt["circles"] == CWT_DATA["circles"]
     assert "sample_1.cwt_circles" in viewer.layers
+    assert "cwt_data" not in viewer.layers["sample_1.cwt_circles"].metadata
+    # The run's values are the sample's
+    assert sample.metadata[Key.MEAS_CREATED_AT]
+    assert isinstance(sample.metadata[Key.CLUSTER_DBL_CWT_THRESHOLD], float)
 
 
 def test_no_annotated_image_without_rings(
@@ -340,22 +317,6 @@ def test_no_measurement_without_a_spatial_resolution(
 
     mock_start.assert_not_called()
     assert "no spatial resolution" in mock_show_info.call_args[0][0]
-
-
-def test_cancelled_sample_choice_does_nothing(make_napari_viewer):
-    viewer = make_napari_viewer()
-    widget = SingleSampleMeasurementsWidget(viewer)
-
-    viewer.add_labels(np.zeros((10, 10), dtype=np.uint8), name="sample_1.cells")
-    viewer.add_labels(np.zeros((10, 10), dtype=np.uint8), name="sample_2.cells")
-
-    with patch(
-        f"{WIDGET}.QInputDialog.getItem", return_value=("", False)
-    ), patch(f"{WIDGET}.start_measuring") as mock_start:
-        widget._run_analysis_button.press()
-
-    mock_start.assert_not_called()
-    assert widget._run_analysis_button.enabled
 
 
 @pytest.fixture

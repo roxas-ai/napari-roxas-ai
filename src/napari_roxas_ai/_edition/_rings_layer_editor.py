@@ -17,6 +17,7 @@ from napari_roxas_ai._saving import start_saving
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._workspace import Key, Workspace
 from napari_roxas_ai._utils._rings_geometry import (
+    UNDATED_OUTMOST_YEAR,
     rearrange_coordinates,
     update_rings_geometries,
 )
@@ -24,10 +25,6 @@ from napari_roxas_ai._writer.annotated import (
     TBR_save_layers_annotated_image,
 )
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
-from napari_roxas_ai._utils._callback_manager import (
-    register_layer_callback,
-    unregister_layer_callback,
-)
 
 from ._tools import (
     DELETE,
@@ -218,9 +215,7 @@ class RingsLayerEditorWidget(Container):
         # Handle YEAR assignment if missing
         if "YEAR" not in df.columns:
             n = len(df)
-            last_year = 9999
-            if source_layer.metadata and "rings_outmost_complete_year" in source_layer.metadata:
-                last_year = int(source_layer.metadata["rings_outmost_complete_year"])
+            last_year = self._outmost_year()
             df["YEAR"] = list(range(last_year - n + 1, last_year + 1))
 
         # Handle enabled status
@@ -273,7 +268,8 @@ class RingsLayerEditorWidget(Container):
         prevent_duplicate_dock_if_already_present(self, viewer, "6 - Edit rings")
         self.settings = SettingsManager()
 
-        self._layer_callback = None
+        # The rings layer and the sample whose changes are followed
+        self._followed = None
         self._is_editing = False
         self._is_updating = False  # Global lock for scenegraph modifications
         
@@ -296,9 +292,7 @@ class RingsLayerEditorWidget(Container):
         # --- UI WIDGETS ---
         # Create spinbox for the user-facing "Last Complete Ring Year".
         # We enforce a limit of -100,000 as requested, while internal buffers go further.
-        year_value = 9999
-        if self._input_layer and "rings_outmost_complete_year" in self._input_layer.metadata:
-            year_value = self._input_layer.metadata["rings_outmost_complete_year"]
+        year_value = self._outmost_year()
 
         self._last_year_spinbox = SpinBox(
             value=max(-100000, min(9999, int(year_value))),
@@ -410,7 +404,7 @@ class RingsLayerEditorWidget(Container):
         self._viewer.layers.events.removed.connect(self._on_layer_change)
 
         # --- INITIALIZATION ---
-        self._connect_layer_callback()
+        self._follow()
         self._update_edit_button_state()
         # Ensure 'Rings Years' layer is initialized if a rings layer already exists.
         # A small delay ensures that napari has finished its initial layer setup.
@@ -719,11 +713,11 @@ class RingsLayerEditorWidget(Container):
             return
 
         if not self._get_valid_layers():
-            self._disconnect_layer_callback()
-            self._last_year_spinbox.value = 9999
+            self._unfollow()
+            self._last_year_spinbox.value = UNDATED_OUTMOST_YEAR
             return
 
-        self._connect_layer_callback()
+        self._follow()
 
     def _cancel_if_editing(self) -> None:
         if self._is_editing:
@@ -769,83 +763,89 @@ class RingsLayerEditorWidget(Container):
 
         return valid_layers
 
-    def _connect_layer_callback(self):
-        """Connect callback to the currently selected layer."""
-        # Clean up any previous callback first
-        self._disconnect_layer_callback()
+    @property
+    def _sample(self):
+        """The open sample, if any."""
+        return Workspace.of(self._viewer).sample
 
-        if self._input_layer is not None:
-            # Connect to the layer's events using the shared callback manager
-            self._layer_callback = register_layer_callback(
-                self._input_layer, self, self._on_layer_data_change
-            )
+    def _outmost_year(self) -> int:
+        """The sample's outmost complete ring year (undated: 9999)."""
+        sample = self._sample
+        year = (
+            sample.metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
+            if sample is not None
+            else None
+        )
+        return year if year is not None else UNDATED_OUTMOST_YEAR
+
+    def _follow(self):
+        """Follow the rings layer (its rings) and the sample (its year)."""
+        layer, sample = self._input_layer, self._sample
+        if layer is None:
+            self._unfollow()
+            return
+        if self._followed != (layer, sample):
+            self._unfollow()
+            layer.events.data.connect(self._on_rings_changed)
+            layer.events.features.connect(self._on_rings_changed)
+            if sample is not None:
+                sample.changed.connect(self._on_sample_changed)
+            self._followed = (layer, sample)
+        self._update_year_spinbox()
+        self._years_update_timer.start(50)
+
+    def _unfollow(self):
+        if self._followed is None:
+            return
+        layer, sample = self._followed
+        layer.events.data.disconnect(self._on_rings_changed)
+        layer.events.features.disconnect(self._on_rings_changed)
+        if sample is not None:
+            sample.changed.disconnect(self._on_sample_changed)
+        self._followed = None
+
+    def _on_rings_changed(self, _event=None):
+        # Deferred: updating the years layer during the event emission
+        # collides with the scenegraph
+        self._years_update_timer.start(50)
+
+    def _on_sample_changed(self, keys: frozenset):
+        if Key.RINGS_OUTMOST_COMPLETE_YEAR in keys:
             self._update_year_spinbox()
             self._years_update_timer.start(50)
-
-    def _disconnect_layer_callback(self):
-        """Disconnect callback from the previously selected layer."""
-        if (
-            self._input_layer is not None
-            and self._layer_callback is not None
-        ):
-            unregister_layer_callback(self._input_layer, self)
-            self._layer_callback = None
-
-    def _on_layer_data_change(self, event=None):
-        """Called when the data in the selected layer changes."""
-        # Only respond to data, metadata, or features changes
-        if (
-            event.type == "data"
-            or event.type == "metadata"
-            or event.type == "features"
-        ):
-
-            # Update the spinbox value
-            self._update_year_spinbox()
-            # Defer updating years layer to avoid scenegraph issues during event emission
-            self._years_update_timer.start(50)
-
 
     def _update_layer_year(self) -> None:
-        """Update the metadata and features year of the current layer."""
-        if self._input_layer:
-            layer = self._input_layer
-            new_outmost_year = self._last_year_spinbox.value
-
-            # ATOMIC-LIKE UPDATE WITH EVENT BLOCKER:
-            # We block events during the update to prevent feedback loops with other widgets
-            # (like the crossdating plotter) while the data is in an intermediate state.
-            with layer.events.blocker():
-                layer.metadata["rings_outmost_complete_year"] = new_outmost_year
-                new_rings_table, new_rings_raster, new_colormap = (
-                    update_rings_geometries(
-                        rings_table=layer.features,
-                        last_year=new_outmost_year,
-                        image_shape=layer.data.shape,
-                    )
-                )
-                layer.data = new_rings_raster
-                layer.features = new_rings_table
-                layer.colormap = new_colormap
-                layer.metadata["_is_dirty"] = True
-
-            # The sample's year: its listeners (e.g. crossdating) follow it
-            sample = Workspace.of(self._viewer).sample
-            if sample is not None:
-                sample.set(
-                    {Key.RINGS_OUTMOST_COMPLETE_YEAR: int(new_outmost_year)}
-                )
-
-            # Manually trigger events after the update is complete and consistent
-            layer.events.metadata()
-            layer.events.features()
-            layer.events.data()
-
-            # Redraw the annotated image with the new ring years
-            TBR_save_layers_annotated_image(
-                self._viewer.layers, layer.metadata.get("sample_stem_path")
+        """Set the sample's outmost year and the ring years of its layer."""
+        layer = self._input_layer
+        if layer is None:
+            return
+        sample = self._sample
+        if sample is None:
+            show_warning("Open the sample through the loading widget first.")
+            return
+        new_outmost_year = int(self._last_year_spinbox.value)
+        new_rings_table, new_rings_raster, new_colormap = (
+            update_rings_geometries(
+                rings_table=layer.features,
+                last_year=new_outmost_year,
+                image_shape=layer.data.shape,
             )
-            show_info(f"Year successfully updated to {new_outmost_year}")
+        )
+        # The year first: whoever hears of the new rings reads it
+        sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: new_outmost_year})
+        # Batched: napari syncs the GPU once the old colormap textures are
+        # released
+        with self._viewer.layers.batched_update():
+            layer.data = new_rings_raster
+            layer.features = new_rings_table
+            layer.colormap = new_colormap
+        layer.metadata["_is_dirty"] = True
+
+        # Redraw the annotated image with the new ring years
+        TBR_save_layers_annotated_image(
+            self._viewer.layers, layer.metadata.get("sample_stem_path")
+        )
+        show_info(f"Year successfully updated to {new_outmost_year}")
 
     def _edit_rings_geometries(self) -> None:
         """Run the segmentation analysis in a separate thread."""
@@ -1144,7 +1144,9 @@ class RingsLayerEditorWidget(Container):
                             if k.startswith(("sample_", "spatial_resolution", "meas_geometry")):
                                 rings_metadata[k] = v
                     
-                    rings_metadata["rings_outmost_complete_year"] = self._last_year_spinbox.value
+                    rings_metadata["rings_outmost_complete_year"] = (
+                        self._outmost_year()
+                    )
                     
                     # Add new Labels layer to viewer
                     input_layer = self._viewer.add_labels(
@@ -1155,17 +1157,15 @@ class RingsLayerEditorWidget(Container):
                         features=pd.DataFrame(),
                     )
                     
-                    # Connect callback and ensure it's selected
-                    self._connect_layer_callback()
+                    # Follow it and ensure it's selected
+                    self._follow()
                     self._viewer.layers.selection.active = input_layer
 
                 # Update the rings layer with the new geometries
                 new_rings_table, new_rings_raster, new_colormap = (
                     update_rings_geometries(
                         rings_table=rings_table,
-                        last_year=input_layer.metadata[
-                            "rings_outmost_complete_year"
-                        ],
+                        last_year=self._outmost_year(),
                         image_shape=input_layer.data.shape,
                     )
                 )
@@ -1192,16 +1192,13 @@ class RingsLayerEditorWidget(Container):
             self._is_updating = False
 
     def _update_year_spinbox(self) -> None:
-        """Update the year spinbox value based on the selected layer."""
+        """Show the sample's outmost year in the year spinbox."""
         if self._input_layer:
-            layer = self._input_layer
-            if "rings_outmost_complete_year" in layer.metadata:
-                year = layer.metadata["rings_outmost_complete_year"]
-                # Clip value to spinbox range to prevent ValueError
-                self._last_year_spinbox.value = max(
-                    self._last_year_spinbox.min,
-                    min(self._last_year_spinbox.max, int(year)),
-                )
+            # Clipped to the spinbox range to prevent a ValueError
+            self._last_year_spinbox.value = max(
+                self._last_year_spinbox.min,
+                min(self._last_year_spinbox.max, self._outmost_year()),
+            )
 
     def _update_rings_years_layer(self) -> None:
         """

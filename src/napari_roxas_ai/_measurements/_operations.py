@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -12,7 +12,7 @@ from napari_roxas_ai._saving._operations import (
     save_layers,
     snapshot_paths,
 )
-from napari_roxas_ai._workspace import SamplePaths
+from napari_roxas_ai._workspace import Key, SamplePaths
 from napari_roxas_ai._writer import write_cells_table, write_rings_table
 from napari_roxas_ai._writer.annotated import save_sample_annotated_image
 
@@ -75,8 +75,10 @@ class MeasurementResult:
     cells: MeasuredLayer | None = None
     rings: MeasuredLayer | None = None
     annotated_path: Path | None = None
-    # The CWT circles of the measured cells: (sample name, data, json path)
-    cwt: tuple[str, dict, str] | None = None
+    # The CWT visualisation data of the measured cells
+    cwt: dict | None = None
+    # The sample's metadata values of the run
+    values: dict[Key, Any] = field(default_factory=dict)
 
 
 def measure_and_save(
@@ -117,40 +119,32 @@ def measure_and_save(
         "meas_by": get_measurement_operator(),
     }
     project_path = Path(project_dir)
-    result = MeasurementResult()
+    result = MeasurementResult(
+        values={Key(key): value for key, value in run_metadata.items()}
+    )
     to_save = []
-    cwt = None
 
     if not cells_table.empty:
         data = cells_layer.data
         if cleaned_cells_array is not None:
             data = _cells_layer_data(cells_layer.data, cleaned_cells_array)
+        # Cells-only parameters, recorded so the run can be reproduced
+        parameters = {
+            key: float(config[key])
+            for key in MEASUREMENT_PARAMETER_KEYS
+            if key in config
+        }
+        result.values.update(
+            {Key(key): value for key, value in parameters.items()}
+        )
         metadata = {
             **cells_layer.kwargs["metadata"],
             **run_metadata,
-            # Cells-only parameters, recorded so the run can be reproduced
-            **{
-                key: config[key]
-                for key in MEASUREMENT_PARAMETER_KEYS
-                if key in config
-            },
+            **parameters,
         }
-        had_file_path = metadata.get("file_path") is not None
         _default_file_path(
             metadata, cells_layer.name, project_path, ".cells.png"
         )
-        if cwt_vis_data is not None:
-            # CWT circles, written next to the cells file
-            cells_path = metadata["file_path"]
-            if had_file_path:
-                sample_name = metadata.get("sample_name") or Path(
-                    cells_path
-                ).stem.replace(".cells", "")
-            else:
-                sample_name = metadata.get("sample_name", cells_layer.name)
-            cwt_vis_data["sample_name"] = sample_name
-            cwt_path = Path(cells_path).parent / f"{sample_name}.cwt.json"
-            cwt = (sample_name, cwt_vis_data, str(cwt_path))
         result.cells = MeasuredLayer(
             features=cells_table,
             metadata=metadata,
@@ -198,9 +192,14 @@ def measure_and_save(
         write_cells_table(snapshot_paths(cells_saved), cells_table)
     if result.rings is not None:
         write_rings_table(snapshot_paths(rings_saved), rings_table)
-    if cwt is not None:
-        save_cwt_visualization_json(cwt[2], cwt[1])
-        result.cwt = cwt
+    if result.cells is not None and cwt_vis_data is not None:
+        # The CWT circles, in the sample's CWT file
+        paths = snapshot_paths(cells_saved)
+        cwt_vis_data["sample_name"] = (
+            cells_saved.kwargs["metadata"].get("sample_name") or paths.name
+        )
+        save_cwt_visualization_json(paths.cwt, cwt_vis_data)
+        result.cwt = cwt_vis_data
 
     if draw_annotated:
         yield Progress(2, total, "Drawing the annotated image…")

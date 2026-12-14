@@ -19,7 +19,22 @@ from napari_roxas_ai._edition._tools import (
 
 
 def _add_rings_layer(viewer):
-    """Add a rings layer with three horizontal ring boundaries."""
+    """Add a rings layer with three horizontal ring boundaries, of the open
+    sample (opened with the outmost year 2002 if none is)."""
+    from napari_roxas_ai._workspace import (
+        Key,
+        Sample,
+        SampleMetadata,
+        SamplePaths,
+        Workspace,
+    )
+
+    workspace = Workspace.of(viewer)
+    if workspace.sample is None:
+        workspace.sample = Sample(
+            SamplePaths("sample"),
+            SampleMetadata({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2002}),
+        )
     shape = (60, 50)
     features = pd.DataFrame(
         {
@@ -36,7 +51,10 @@ def _add_rings_layer(viewer):
         np.zeros(shape, dtype=np.int32),
         name="sample.rings",
         features=features,
-        metadata={"rings_outmost_complete_year": 2002},
+        metadata={
+            "rings_outmost_complete_year": 2002,
+            "sample_stem_path": workspace.sample.paths.stem,
+        },
     )
 
 
@@ -1002,3 +1020,17 @@ def test_update_layer_year_sets_the_year_on_the_sample(
 
     assert sample.metadata[Key.RINGS_OUTMOST_COMPLETE_YEAR] == 2010
     assert layer.metadata["rings_outmost_complete_year"] == 2010
+
+
+def test_year_spinbox_follows_the_sample(make_napari_viewer):
+    """A year set elsewhere (e.g. crossdating) shows in the editor."""
+    from napari_roxas_ai._workspace import Key, Workspace
+
+    viewer = make_napari_viewer()
+    _add_rings_layer(viewer)
+    widget = RingsLayerEditorWidget(viewer)
+    assert widget._last_year_spinbox.value == 2002
+
+    Workspace.of(viewer).sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 1990})
+
+    assert widget._last_year_spinbox.value == 1990

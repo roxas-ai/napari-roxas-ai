@@ -3,8 +3,12 @@
 
 Its metadata is loaded once and changed with ``set``, which reports the
 changed keys through ``changed``; the metadata is then unsaved (``TBR_dirty``).
+
+``cwt`` is the CWT visualisation data of its cells (circles and their
+measurements): loaded from the sample's CWT file, or set by a measurement.
 """
 
+import json
 from collections.abc import Mapping
 from typing import Any
 
@@ -29,6 +33,7 @@ class Sample:
             metadata if metadata is not None else SampleMetadata.load(paths)
         )
         self.TBR_dirty = False
+        self.cwt: dict | None = _read_cwt(paths)
 
     @property
     def metadata(self) -> SampleMetadata:
@@ -59,3 +64,12 @@ class Sample:
 
     def __repr__(self) -> str:
         return f"Sample({self.paths.stem!r})"
+
+
+def _read_cwt(paths: SamplePaths) -> dict | None:
+    """The CWT visualisation data in the sample's CWT file, if any."""
+    try:
+        with paths.cwt.open(encoding="utf-8") as file:
+            return json.load(file)
+    except (OSError, ValueError):
+        return None

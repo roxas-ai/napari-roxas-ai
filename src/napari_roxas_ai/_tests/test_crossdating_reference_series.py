@@ -168,7 +168,6 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
     sample = Workspace.of(viewer).sample = Sample(paths)
     viewer.add_layer(layer)
     widget = CrossDatingPlotterWidget(viewer)
-    monkeypatch.setattr(widget, "_sync_rings_editor_year", lambda: None)
     qtbot.addWidget(widget.native)
     widget.native.resize(1200, 800)
     widget.native.show()

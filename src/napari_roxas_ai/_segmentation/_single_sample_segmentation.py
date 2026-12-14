@@ -1,5 +1,4 @@
 from datetime import datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
 import napari.layers
@@ -26,10 +25,10 @@ from napari_roxas_ai._assets_files import (
 from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
-from napari_roxas_ai._reader import get_metadata_from_file
 from napari_roxas_ai._saving import install_unsaved_changes_guard
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._utils import make_binary_labels_colormap
+from napari_roxas_ai._workspace import Key, Sample, Workspace
 from napari_roxas_ai._writer.annotated import (
     TBR_save_layers_annotated_image,
 )
@@ -51,38 +50,41 @@ LABEL_SPACING = 10
 def apply_segmentation_results_to_viewer(
     viewer,
     *,
+    sample: Sample,
     results: Dict[str, Any],
     settings,
     input_scale,
     sample_metadata: Dict[str, Any],
-    sample_stem_path: Optional[str] = None,
     cells_model_file: Optional[str] = None,
     rings_model_file: Optional[str] = None,
     decay_model_file: Optional[str] = None,
 ) -> None:
-    """Apply segmentation outputs to the napari viewer.
+    """Apply segmentation outputs to the napari viewer, and the run's
+    values (models, dates, the rings' outmost year) to the sample.
 
-    Fix: ensure layers have sample metadata at *insert time* (viewer.add_labels),
+    The layers get the sample metadata at *insert time* (viewer.add_labels),
     so any UI callbacks triggered by layer insertion never see missing keys.
     """
 
     sample_metadata = sample_metadata or {}
+    values: Dict[Key, Any] = {}
 
     # --- CELLS ---
     if "cells" in results:
         cells = results["cells"]
         cells_name = cells["name"]
 
-        cells_metadata = {
-            "cells_segmentation_model": cells_model_file,
+        cells_values = {
+            Key.CELLS_SEGMENTATION_MODEL: cells_model_file,
             # None without the decay analysis, replacing that of an earlier run
-            "cells_decay_model": decay_model_file,
-            "cells_segmentation_datetime": datetime.now().isoformat(),
+            Key.CELLS_DECAY_MODEL: decay_model_file,
+            Key.CELLS_SEGMENTATION_DATETIME: datetime.now().isoformat(),
         }
+        values.update(cells_values)
 
         cells_md = {}
         cells_md.update(sample_metadata)
-        cells_md.update(cells_metadata)
+        cells_md.update({key.value: v for key, v in cells_values.items()})
 
         try:
             cells_layer = viewer.layers[cells_name]
@@ -108,36 +110,25 @@ def apply_segmentation_results_to_viewer(
         rings = results["rings"]
         rings_name = rings["name"]
 
-        metadata_file_contents = None
-        if sample_stem_path:
-            p = Path(sample_stem_path)
-            if not p.is_absolute():
-                proj = settings.get("project_directory")
-                if isinstance(proj, str) and proj:
-                    p = Path(proj) / p
-            metadata_file_contents = get_metadata_from_file(
-                path=str(p),
-                path_is_stem=True,
+        last_year = sample.metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
+        if last_year is None:
+            last_year = int(
+                [
+                    field["default"]
+                    for field in settings.get("samples_metadata.fields")
+                    if field["id"] == Key.RINGS_OUTMOST_COMPLETE_YEAR.value
+                ][0]
             )
-        default_rings_year_value = [
-            field["default"]
-            for field in settings.get("samples_metadata.fields")
-            if field["id"] == "rings_outmost_complete_year"
-        ][0]
-
-        rings_metadata = {
-            "rings_outmost_complete_year": (
-                metadata_file_contents.get("rings_outmost_complete_year")
-                if metadata_file_contents
-                else default_rings_year_value
-            ),
-            "rings_segmentation_model": rings_model_file,
-            "rings_segmentation_datetime": datetime.now().isoformat(),
+        rings_values = {
+            Key.RINGS_OUTMOST_COMPLETE_YEAR: last_year,
+            Key.RINGS_SEGMENTATION_MODEL: rings_model_file,
+            Key.RINGS_SEGMENTATION_DATETIME: datetime.now().isoformat(),
         }
+        values.update(rings_values)
 
         rings_md = {}
         rings_md.update(sample_metadata)
-        rings_md.update(rings_metadata)
+        rings_md.update({key.value: v for key, v in rings_values.items()})
 
         try:
             rings_layer = viewer.layers[rings_name]
@@ -169,7 +160,6 @@ def apply_segmentation_results_to_viewer(
                     else:
                         # Pre-fill YEAR based on last_year and number of boundaries
                         n = len(df)
-                        last_year = int(rings_layer.metadata["rings_outmost_complete_year"])
                         df["YEAR"] = list(range(last_year - n + 1, last_year + 1))
 
                 # Ensure enabled exists
@@ -189,13 +179,15 @@ def apply_segmentation_results_to_viewer(
 
             new_rings_table, new_rings_raster, new_colormap = update_rings_geometries(
                 rings_table=rings_layer.features,
-                last_year=rings_layer.metadata["rings_outmost_complete_year"],
+                last_year=last_year,
                 image_shape=rings_layer.data.shape,
             )
 
             rings_layer.features = new_rings_table
             rings_layer.data = new_rings_raster
             rings_layer.colormap = new_colormap
+
+    sample.set(values)
 
 
 class SingleSampleSegmentationWidget(Container):
@@ -418,6 +410,9 @@ class SingleSampleSegmentationWidget(Container):
             return
 
         self.input_layer = valid_layers[0]
+        if Workspace.of(self._viewer).sample is None:
+            show_info("Open the image through the loading widget first.")
+            return
 
         # Check if at least one segmentation method is selected
         if not (
@@ -510,6 +505,10 @@ class SingleSampleSegmentationWidget(Container):
         )
 
     def _add_result_layers(self, results: Dict[str, Any]) -> None:
+        sample = Workspace.of(self._viewer).sample
+        if sample is None:
+            show_info("The sample was closed: its segmentation is dropped.")
+            return
         input_scale = self.input_layer.scale
         sample_metadata = {
             k: v
@@ -525,11 +524,11 @@ class SingleSampleSegmentationWidget(Container):
 
         apply_segmentation_results_to_viewer(
             self._viewer,
+            sample=sample,
             results=results,
             settings=self.settings,
             input_scale=input_scale,
             sample_metadata=sample_metadata,
-            sample_stem_path=stem,
             cells_model_file=self.cells_model_file,
             rings_model_file=self.rings_model_file,
             decay_model_file=self.decay_model_file,

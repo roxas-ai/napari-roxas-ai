@@ -673,11 +673,13 @@ def test_on_cwt_mouse_move(make_napari_viewer):
         ],
     }
 
+    # The circles are the sample's
+    sample = Workspace.of(viewer).sample = Sample(SamplePaths("sample_01"))
+    sample.cwt = cwt_data
     shapes_layer = viewer.add_shapes(
         [np.array([[90, 90], [90, 110], [110, 110], [110, 90]])],
         shape_type="ellipse",
         name="sample_01.cwt_circles",
-        metadata={"cwt_data": cwt_data},
     )
 
     class FakeEvent:
@@ -771,17 +773,15 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
 
     monkeypatch.setattr(loader_module.SettingsManager, "get", mock_get)
 
-    # Add a cells layer to match
+    # The opened sample reads its CWT file
+    sample = Sample(SamplePaths(str(tmp_path / sample_name)))
+    assert sample.cwt == cwt_data
+    Workspace.of(viewer).sample = sample
     viewer.add_labels(
         np.zeros((50, 50), dtype=np.uint8),
         name=f"{sample_name}.cells",
         metadata={"sample_name": sample_name},
     )
-
-    class FakeSelect:
-        value = [sample_name]
-
-    loader._sample_select_widget = FakeSelect()
 
     # Trigger loading finished
     loader._on_sample_loading_finished()

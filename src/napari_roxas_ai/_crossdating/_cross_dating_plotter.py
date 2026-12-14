@@ -451,7 +451,6 @@ class CrossDatingPlotterWidget(Container):
         if years is not None:
             self.timeline.set_offset(0, show_years=shown)
         self._update_plot()
-        self._sync_rings_editor_year()
 
     def _apply_and_close(self):
         """Apply the offset, then close the window as its close button does."""
@@ -462,17 +461,3 @@ class CrossDatingPlotterWidget(Container):
         if dock is not None:
             # What napari's close button (x) calls
             dock.destroyOnClose()
-
-    def _sync_rings_editor_year(self):
-        """Show the new outmost year in the rings editor, if it is open."""
-        from napari_roxas_ai._edition._rings_layer_editor import (
-            RingsLayerEditorWidget,
-        )
-
-        for widget in self._viewer.window.dock_widgets.values():
-            if isinstance(widget, RingsLayerEditorWidget):
-                widget._update_year_spinbox()
-            elif hasattr(widget, "_magic_widget") and isinstance(
-                widget._magic_widget, RingsLayerEditorWidget
-            ):
-                widget._magic_widget._update_year_spinbox()

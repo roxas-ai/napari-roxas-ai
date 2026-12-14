@@ -14,6 +14,7 @@ import torch
 from PIL import Image
 
 from napari_roxas_ai._jobs import Job, JobStatus, Message, run_job_sync
+from napari_roxas_ai._workspace import Key, Workspace
 
 
 # Helper function to create a test image
@@ -136,7 +137,18 @@ class TestSingleSampleSegmentation:
             SingleSampleSegmentationWidget,
         )
 
+        from napari_roxas_ai._workspace import (
+            Key,
+            Sample,
+            SampleMetadata,
+            SamplePaths,
+            Workspace,
+        )
+
         viewer = make_napari_viewer()
+        sample = Workspace.of(viewer).sample = Sample(
+            SamplePaths("sample_01"), SampleMetadata()
+        )
         scan_layer = viewer.add_image(
             create_test_image(),
             name="sample_01.scan",
@@ -148,6 +160,7 @@ class TestSingleSampleSegmentation:
         dummy_self.settings = _single_sample_segmentation.SettingsManager()
         dummy_self.cells_model_file = "TEST_FAKE_CELLS.pth"
         dummy_self.rings_model_file = None
+        dummy_self.decay_model_file = None
 
         results = {
             "cells": {
@@ -162,6 +175,9 @@ class TestSingleSampleSegmentation:
 
         assert viewer.layers["sample_01.cells"].metadata["_is_dirty"] is True
         mock_annotate.assert_called_once_with(viewer.layers, "sample_01")
+        # The run's values are the sample's
+        assert sample.metadata[Key.CELLS_SEGMENTATION_MODEL] == "TEST_FAKE_CELLS.pth"
+        assert sample.metadata[Key.CELLS_SEGMENTATION_DATETIME]
 
     def test_default_rings_model_preselected(self, mock_settings):
         """A version of the default is preselected, not the first one listed."""
@@ -455,11 +471,23 @@ def single_widget(make_napari_viewer, sync_runner):
         SingleSampleSegmentationWidget,
     )
 
+    from napari_roxas_ai._workspace import (
+        Key,
+        Sample,
+        SampleMetadata,
+        SamplePaths,
+        Workspace,
+    )
+
     viewer = make_napari_viewer()
+    Workspace.of(viewer).sample = Sample(
+        SamplePaths("sample_01"),
+        SampleMetadata({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2015}),
+    )
     viewer.add_image(
         create_test_image(),
         name="sample_01.scan",
-        metadata={"sample_name": "sample_01"},
+        metadata={"sample_name": "sample_01", "sample_stem_path": "sample_01"},
     )
     with (
         patch(
@@ -481,9 +509,12 @@ class TestSingleSegmentationWidget:
         assert viewer.layers["sample_01.cells"].metadata["_is_dirty"] is True
         # Without the decay analysis
         assert viewer.layers["sample_01.cells"].metadata["cells_decay_model"] is None
-        # The two found ring boundaries
+        # The two found ring boundaries, dated from the sample's year
         rings = viewer.layers["sample_01.rings"]
         assert len(rings.features) == 2
+        assert rings.features["YEAR"].max() == 2015
+        sample = Workspace.of(viewer).sample
+        assert sample.metadata[Key.RINGS_SEGMENTATION_MODEL] == "TEST_FAKE_RINGS.pt"
         assert widget._run_segmentation_button.enabled
 
     def test_decay_analysis_removes_the_cells_in_decay(
