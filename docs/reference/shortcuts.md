@@ -31,6 +31,7 @@ Complete reference of keyboard shortcuts and mouse bindings available in **ROXAS
 | **Ring Editing** | Delete Lasso Vertices | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | `6 - Edit rings` (Lasso Mode) | Deletes vertices from topmost boundary enclosed by the lasso area. |
 | **Ring Editing** | Undo Last Edit | <kbd>Ctrl</kbd> + <kbd>Z</kbd> *(macOS: <kbd>Cmd</kbd> + <kbd>Z</kbd>)* | `6 - Edit rings` (Active Editing) | Reverts the last boundary edit, deletion, or affine move (up to 50 undo steps). |
 | **Cross-Dating** | Shift Sample by One Year | <kbd>←</kbd> / <kbd>→</kbd> | `7 - Visual crossdating` (Window) | Shifts the sample series one year earlier or later, wherever the focus is in the cross-dating window. |
+| **Cross-Dating** | Zoom Timeline In / Out | Mouse Wheel *(in Detail View)* | `7 - Visual crossdating` (Plot) | Zooms in or out on the timeline centered at the mouse cursor. |
 
 ---
 
