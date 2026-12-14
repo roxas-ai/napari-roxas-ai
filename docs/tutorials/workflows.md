@@ -201,9 +201,8 @@ Open **Plugins > ROXAS AI > 7 - Visual crossdating** to verify ring counts and c
     - To jump to a known date, type the year of the sample's last ring into **Last Complete Ring Year** (above the plot) and press **Enter**.
 5. **Best Statistical Matches**:
     - The three best positions, ranked by Pearson correlation ($r$), are listed above the plot. Choose whether they are found with the **Reference series** or the **Mean of all series**, and click one to shift the sample there.
-6. **Confirm Dating & Export Plot**:
-    - Click **Apply Year** to update the sample's outermost complete year metadata, shift ring years across `.rings` and `.rings_table.csv`, regenerate `<sample>_annotated.jpg`, and export the reference plot. **Apply & Close** does the same and closes the window.
-    - Click **Export Plot** to only save the `<sample>_ReferenceSeries.jpg` image (70 px per year) in the sample directory, without changing the dating.
+6. **Confirm Dating**:
+    - Click **Apply Year** to set the sample's outermost complete year and reference series and shift the ring years of the `.rings` layer. **Apply & Close** does the same and closes the window. Nothing is written until the `.rings` layer is saved.
 
 ---
 
@@ -236,7 +235,7 @@ Click **Save All Layers** inside the active editor or open **8 - Save cells & ri
     - **[`<sample>.cwt.json`](../reference/technical_reference.md#data-metadata-files)**: Exported CWT quality assurance dataset containing circle coordinates, wall thickness values, inclusion/exclusion flags, and exclusion reasons.
     - **`[<sample>] CWT Circles` Shapes Layer**: Interactive viewer layer with hover tooltips displaying Cell ID, sector, thickness ($\mu\text{m}$), status, and exclusion reason for visual QA inspection.
     - **`<sample>_annotated.jpg`**: Automatically regenerated and saved with synchronized ring boundaries, calendar years, and cell lumen highlights matching the final measurements.
-    - **`<sample>_ReferenceSeries.jpg`**: Saved in the sample directory when cross-dating was performed and applied.
+    - **`<sample>_ReferenceSeries.jpg`**: Saved in the sample directory by batch measurement, against the sample's reference series.
 
 === "A: Measurement Controls"
     ![Screenshot: Final measurement tables and visual summary](../assets/user_guide/09a_single_measurements_widget.png)

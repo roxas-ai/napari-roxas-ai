@@ -978,3 +978,27 @@ def test_deleted_rings_are_forgotten_once_changed_elsewhere(make_napari_viewer):
     _toolbar(widget)._buttons["vertex_insert"].click()
 
     assert edit_layer.selected_data == set()
+
+
+def test_update_layer_year_sets_the_year_on_the_sample(
+    make_napari_viewer, monkeypatch, tmp_path
+):
+    from napari_roxas_ai._workspace import Key, Sample, SamplePaths, Workspace
+
+    viewer = make_napari_viewer()
+    paths = SamplePaths(str(tmp_path / "sample"))
+    sample = Workspace.of(viewer).sample = Sample(paths)
+    layer = _add_rings_layer(viewer)
+    layer.metadata["sample_stem_path"] = paths.stem
+    widget = RingsLayerEditorWidget(viewer)
+    monkeypatch.setattr(
+        _rings_layer_editor,
+        "TBR_save_layers_annotated_image",
+        lambda layers, stem: None,
+    )
+
+    widget._last_year_spinbox.value = 2010
+    widget._update_layer_year()
+
+    assert sample.metadata[Key.RINGS_OUTMOST_COMPLETE_YEAR] == 2010
+    assert layer.metadata["rings_outmost_complete_year"] == 2010

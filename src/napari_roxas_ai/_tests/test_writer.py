@@ -353,6 +353,26 @@ class TestWriterModule:
         assert saved["rings_outmost_complete_year"] == 2022
         assert "sample_stem_path" not in saved
 
+    def test_saving_rings_writes_their_reference_series(self, temp_dir):
+        """Crossdating sets it on the sample, mirrored into the rings layer:
+        saving the rings writes it to the existing metadata file."""
+        stem = (temp_dir / "tree").as_posix()
+        (temp_dir / "tree.metadata.json").write_text(
+            json.dumps({"sample_name": "tree", "reference_series": "NA"})
+        )
+        metadata = {"sample_stem_path": stem, "reference_series": "RAL16A"}
+        snapshot = LayerSnapshot(
+            "tree.rings",
+            np.zeros((100, 5), np.uint8),
+            {"features": rings_features(), "metadata": metadata},
+        )
+
+        for _ in save_layers([snapshot]):
+            pass
+
+        saved = json.loads((temp_dir / "tree.metadata.json").read_text())
+        assert saved["reference_series"] == "RAL16A"
+
     def test_round_column_sci(self):
         """Test round_column_sci formatting and handling of values."""
         df = pd.DataFrame({

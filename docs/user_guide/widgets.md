@@ -498,7 +498,7 @@ The plot works like a video editor's timeline:
 - **Partial Overlap**: The sample may extend beyond either end of the reference (e.g., extra rings near the bark or pith that the reference lacks), as long as at least $\max(5, \lceil \frac{2}{3} \cdot N_{\text{sample}} \rceil)$ of its years overlap with it. $r$ and GLK are computed over the overlapping years.
 
 #### Exported Reference Plot
-- Reference plot images (`<sample>_ReferenceSeries.jpg`) are saved when clicking **Export Plot**, **Apply Year** or **Apply & Close**, and during batch measurement runs in [9B - Batch Measure & Update](#9b-batch-measure-update).
+- Reference plot images (`<sample>_ReferenceSeries.jpg`) are written by batch measurement runs in [9B - Batch Measure & Update](#9b-batch-measure-update). Applying a dating writes no files.
 - They are 800 pixels high with a constant scale of **70 pixels per year**, spanning the whole (shifted) sample with a ±10-year margin, so rings outside the reference stay visible.
 - The legend shows the full year span of the sample (`RXS: <sample> (<start_year>-<end_year>)`), including years beyond the reference.
 
@@ -532,11 +532,10 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
     - Because traversal stops at the first directory containing matches, a cross-dating file located in a sample's local subfolder takes precedence over a cross-dating file located in parent or root directories.
 
 ### Files and Layers Saved
-- **In-Memory Modifications**: Clicking **Apply Year** (or **Apply & Close**) updates the year labels on the `Rings Years` text overlay, shifts `.rings` label indices, and marks the `.rings` layer as modified with the new outermost year.
-- **Annotated Overview Image (`<sample>_annotated.jpg`)**: Automatically re-generated and saved to disk with updated ring calendar year labels upon clicking **Apply Year** or **Apply & Close**.
-- **Reference Series Plot (`<sample>_ReferenceSeries.jpg`)**: Generated and saved to disk when clicking **Apply Year**, **Apply & Close** or **Export Plot** (or automatically during batch measurement updates via [9B - Batch Measure & Update](#9b-batch-measure-update)), plotting the sample's ring widths against the selected reference series.
-- **Metadata (`<sample>.metadata.json`)**: Updated with the validated outermost year (`rings_outmost_complete_year`) and the selected reference series column (`reference_series`). The cross-dating file path itself is not stored, enabling portable directory hierarchies.
-- **Ring Table Synchronization (`<sample>.rings_table.csv`)**: If measurement tables already exist on disk, their `YEAR` column is automatically updated to reflect the new dating.
+- **Nothing is written on Apply**: Clicking **Apply Year** (or **Apply & Close**) sets the sample's new outermost year and its reference series, updates the year labels on the `Rings Years` text overlay, shifts the `.rings` label indices, and marks the `.rings` layer as modified.
+- **Metadata (`<sample>.metadata.json`)**: Saving the `.rings` layer writes the outermost year (`rings_outmost_complete_year`) and the reference series column (`reference_series`). The cross-dating file path itself is not stored, enabling portable directory hierarchies.
+- **Annotated Overview Image and Reference Series Plot** (`<sample>_annotated.jpg`, `<sample>_ReferenceSeries.jpg`): not written by cross-dating; batch measurement updates them ([9B - Batch Measure & Update](#9b-batch-measure-update)).
+- **Rings Table (`<sample>.rings_table.csv`)**: Written by measuring only: its `YEAR` column follows the new dating once the sample is measured again.
 
 ### Key Controls & Options
 - **File Dropdown**: Selects among the cross-dating files found for the sample.
@@ -547,9 +546,8 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
 - **Detail View / Arrow Keys**: Drag in the plot or press the left/right arrow keys to shift the sample.
 - **Timeline Window**: Selects the years shown: drag its edges to resize it, drag inside it to move it, click beside it to center it there, double-click the timeline to center it on the sample.
 - **Width Strip Window**: Selects the ring widths (µm) shown; double-click the strip to fit them to the data again.
-- **Apply Year Button**: Confirms the new dating: updates the ring years, shifts the `.rings` layer labels, records the new outermost year in the sample metadata (`rings_outmost_complete_year`), updates `.rings_table.csv`, regenerates `<sample>_annotated.jpg`, and exports `<sample>_ReferenceSeries.jpg`.
+- **Apply Year Button**: Confirms the new dating: updates the ring years, shifts the `.rings` layer labels and sets the sample's outermost year (`rings_outmost_complete_year`) and reference series (`reference_series`), to be saved with the `.rings` layer.
 - **Apply & Close Button**: Does what **Apply Year** does, then closes the cross-dating window.
-- **Export Plot Button**: Saves the current plot as `<sample>_ReferenceSeries.jpg` in the sample directory and records the reference series in `<sample>.metadata.json`, without changing the dating.
 
 ---
 

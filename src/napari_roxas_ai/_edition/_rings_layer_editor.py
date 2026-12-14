@@ -15,6 +15,7 @@ from qtpy.QtWidgets import QMessageBox
 from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._saving import start_saving
 from napari_roxas_ai._settings import SettingsManager
+from napari_roxas_ai._workspace import Key, Workspace
 from napari_roxas_ai._utils._rings_geometry import (
     rearrange_coordinates,
     update_rings_geometries,
@@ -827,6 +828,13 @@ class RingsLayerEditorWidget(Container):
                 layer.features = new_rings_table
                 layer.colormap = new_colormap
                 layer.metadata["_is_dirty"] = True
+
+            # The sample's year: its listeners (e.g. crossdating) follow it
+            sample = Workspace.of(self._viewer).sample
+            if sample is not None:
+                sample.set(
+                    {Key.RINGS_OUTMOST_COMPLETE_YEAR: int(new_outmost_year)}
+                )
 
             # Manually trigger events after the update is complete and consistent
             layer.events.metadata()

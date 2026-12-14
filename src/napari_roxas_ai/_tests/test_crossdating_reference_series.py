@@ -5,106 +5,20 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from napari_roxas_ai._crossdating import _cross_dating_plotter as plotter_module
 from napari_roxas_ai._crossdating import _layer_dating
 from napari_roxas_ai._crossdating._cross_dating_plotter import CrossDatingPlotterWidget
 from napari_roxas_ai._preparation._operations import save_metadata
-from napari_roxas_ai._utils._metadata_keys import NO_REFERENCE_SERIES
-from napari_roxas_ai._workspace import SamplePaths
-
-
-class _Plotter(CrossDatingPlotterWidget):
-    """
-    The plotter reduced to what the export tests touch.
-
-    Built without its __init__, which would need a viewer, a rings layer and a
-    crossdating file to say anything about exporting.
-    """
-
-    def __init__(self, layer, series, metadata_path, exported=True):
-        self._layer = layer
-        self.reference_picker = SimpleNamespace(series_name=series)
-        self._metadata_path = metadata_path
-        self._exported = exported
-
-    @property
-    def _input_layer(self):
-        return self._layer
-
-    def _sample_metadata_path(self):
-        return self._metadata_path
-
-    def save_crossdating_plot_image(self, out_dir, sample_name):
-        return self._metadata_path if self._exported else None
-
-
-@pytest.fixture
-def sample(tmp_path):
-    """A prepared sample: metadata on disk and a layer holding it."""
-    path = tmp_path / "MEN.FICU_RAL16A.metadata.json"
-    stored = {
-        "sample_name": "MEN.FICU_RAL16A",
-        "spatial_resolution": 2.2675,
-        "reference_series": NO_REFERENCE_SERIES,
-    }
-    path.write_text(json.dumps(stored, indent=4), encoding="utf-8")
-
-    layer = SimpleNamespace(name="MEN.FICU_RAL16A.rings", metadata=dict(stored))
-    return layer, path
+from napari_roxas_ai._workspace import (
+    NO_REFERENCE_SERIES,
+    Key,
+    Sample,
+    SamplePaths,
+    Workspace,
+)
 
 
 def _stored(path):
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def test_exporting_a_plot_records_its_reference_series(sample):
-    layer, path = sample
-    plotter = _Plotter(layer, "RAL16A", path)
-
-    plotter._export_plot()
-
-    assert _stored(path)["reference_series"] == "RAL16A"
-    assert layer.metadata["reference_series"] == "RAL16A"
-
-
-def test_a_failed_export_records_nothing(sample):
-    """No plot, no statement about the crossdating."""
-    layer, path = sample
-    plotter = _Plotter(layer, "RAL16A", path, exported=False)
-
-    plotter._export_plot()
-
-    assert _stored(path)["reference_series"] == NO_REFERENCE_SERIES
-    assert layer.metadata["reference_series"] == NO_REFERENCE_SERIES
-
-
-def test_only_the_reference_series_is_written(sample):
-    """The other keys of the shared metadata file must not be touched."""
-    layer, path = sample
-    before = _stored(path)
-    plotter = _Plotter(layer, "RAL16A", path)
-
-    plotter._export_plot()
-
-    after = _stored(path)
-    assert after["spatial_resolution"] == before["spatial_resolution"]
-    assert after["sample_name"] == before["sample_name"]
-    assert set(after) == set(before)
-
-
-def test_a_missing_metadata_file_is_not_created(sample, tmp_path):
-    """
-    The metadata file belongs to the sample, not to the plot export: a sample
-    whose file is gone is a problem to report, not one to paper over with a
-    file holding a single key.
-    """
-    layer, _ = sample
-    missing = tmp_path / "gone.metadata.json"
-    plotter = _Plotter(layer, "RAL16A", missing)
-
-    plotter._export_plot()
-
-    assert not missing.exists()
 
 
 # ------------------------------------------------ the key is always there
@@ -180,6 +94,7 @@ def test_without_a_crossdating_file_only_a_message_is_shown(
     import napari.layers
 
     viewer = make_napari_viewer()
+    Workspace.of(viewer).sample = Sample(SamplePaths(str(tmp_path / "S1")))
     viewer.add_layer(napari.layers.Labels(
         np.zeros((10, 10), dtype=np.uint32),
         name="S1.rings",
@@ -217,12 +132,14 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
         {"RAL16A": reference, "UNRELATED_SERIES": other}, index=pd.Index(years, name="YEAR")
     ).to_csv(tmp_path / "ref.crossdating.txt", sep="\t")
 
-    # A sample without a stem path, so its files are found next to its layer
-    # file instead of in the configured project directory
     metadata_path = tmp_path / "S1.metadata.json"
-    metadata_path.write_text(json.dumps(
-        {"sample_name": "S1", "reference_series": NO_REFERENCE_SERIES}
-    ), encoding="utf-8")
+    metadata_path.write_text(json.dumps({
+        "sample_name": "S1",
+        "reference_series": NO_REFERENCE_SERIES,
+        "rings_outmost_complete_year": 2000,
+        "spatial_resolution": 1.0,
+    }), encoding="utf-8")
+    paths = SamplePaths(str(tmp_path / "S1"))
     image_width, resolution = 10, 1.0
     layer = napari.layers.Labels(
         np.zeros((10, image_width), dtype=np.uint32),
@@ -237,17 +154,18 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
             "rings_outmost_complete_year": 2000,
             "spatial_resolution": resolution,
             "sample_name": "S1",
-            "path": str(tmp_path / "S1.rings.tif"),
-            "file_path": str(tmp_path / "S1.rings.tif"),
+            "sample_stem_path": paths.stem,
+            "path": str(tmp_path / "S1.rings.svg"),
+            "file_path": str(tmp_path / "S1.rings.svg"),
         },
     )
     monkeypatch.setattr(
         _layer_dating, "update_rings_geometries",
         lambda rings_table, last_year, image_shape: (rings_table, layer.data, layer.colormap),
     )
-    monkeypatch.setattr(plotter_module, "TBR_save_layers_annotated_image", lambda *args: None)
 
     viewer = make_napari_viewer()
+    sample = Workspace.of(viewer).sample = Sample(paths)
     viewer.add_layer(layer)
     widget = CrossDatingPlotterWidget(viewer)
     monkeypatch.setattr(widget, "_sync_rings_editor_year", lambda: None)
@@ -255,7 +173,13 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
     widget.native.resize(1200, 800)
     widget.native.show()
     qtbot.waitExposed(widget.native)
-    return SimpleNamespace(widget=widget, layer=layer, metadata_path=metadata_path, tmp_path=tmp_path)
+    return SimpleNamespace(
+        widget=widget,
+        layer=layer,
+        sample=sample,
+        metadata_path=metadata_path,
+        tmp_path=tmp_path,
+    )
 
 
 def _sample_years(widget):
@@ -332,6 +256,7 @@ def test_selecting_a_series_records_nothing(crossdating):
     widget.reference_picker.select_series("UNRELATED_SERIES")
 
     assert widget.reference_picker.series_name == "UNRELATED_SERIES"
+    assert crossdating.sample.metadata[Key.REFERENCE_SERIES] == NO_REFERENCE_SERIES
     assert _stored(crossdating.metadata_path)["reference_series"] == NO_REFERENCE_SERIES
     assert crossdating.layer.metadata.get("reference_series") in (None, NO_REFERENCE_SERIES)
 
@@ -348,12 +273,16 @@ def test_a_sample_without_widths_only_shows_a_message(crossdating):
 
 
 def test_applying_dates_the_sample_and_records_the_series(crossdating):
-    widget, layer = crossdating.widget, crossdating.layer
+    widget, layer, sample = crossdating.widget, crossdating.layer, crossdating.sample
     widget.overlap_picker.option_buttons[0].click()
 
     widget._apply_changes_button.native.click()
 
+    assert sample.metadata[Key.RINGS_OUTMOST_COMPLETE_YEAR] == 2060
+    assert sample.metadata[Key.REFERENCE_SERIES] == "RAL16A"
+    # Mirrored into the layer, whose save writes them
     assert layer.metadata["rings_outmost_complete_year"] == 2060
+    assert layer.metadata["reference_series"] == "RAL16A"
     assert list(layer.features["YEAR"]) == list(range(2051, 2061))
     assert layer.metadata["_is_dirty"] is True
     # The series stays where it is, now without an offset, and so does the view
@@ -361,6 +290,24 @@ def test_applying_dates_the_sample_and_records_the_series(crossdating):
     assert _sample_years(widget) == (2051, 2060)
     assert tuple(round(v) for v in widget.timeline.shown_years) == (1981, 2070)
     assert _checked(widget) == [True, False, False]
-    # Applying exports the plot, which records its reference series
-    assert (crossdating.tmp_path / "S1_ReferenceSeries.jpg").exists()
-    assert _stored(crossdating.metadata_path)["reference_series"] == "RAL16A"
+    # Nothing is written: Save does
+    assert not (crossdating.tmp_path / "S1_ReferenceSeries.jpg").exists()
+    assert _stored(crossdating.metadata_path) == {
+        "sample_name": "S1",
+        "reference_series": NO_REFERENCE_SERIES,
+        "rings_outmost_complete_year": 2000,
+        "spatial_resolution": 1.0,
+    }
+
+
+def test_a_year_set_on_the_sample_drops_the_unapplied_offset(crossdating):
+    """E.g. the rings editor's year: the offset shown was relative to the
+    old year."""
+    widget, sample = crossdating.widget, crossdating.sample
+    widget.overlap_picker.option_buttons[0].click()
+    assert widget.timeline.offset == 60
+
+    sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2010})
+
+    assert widget.timeline.offset == 0
+    assert widget.overlap_picker.year == 2010

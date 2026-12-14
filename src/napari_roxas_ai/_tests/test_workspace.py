@@ -270,6 +270,36 @@ def test_open_reads_the_layers_of_one_sample(
     assert ws.sample.paths.stem == "site/other"
 
 
+def test_values_set_on_the_sample_are_mirrored_into_its_layers(
+    project, make_napari_viewer
+):
+    """Before anyone else hears of the change, and only into the layers of
+    the sample."""
+    viewer = make_napari_viewer()
+    ws = Workspace.of(viewer)
+    sample = ws.sample = Sample(SamplePaths("tree"))
+    own = viewer.add_labels(
+        np.zeros((4, 4), dtype=np.uint8),
+        metadata={"sample_stem_path": "tree"},
+    )
+    other = viewer.add_labels(np.zeros((4, 4), dtype=np.uint8))
+    seen = []
+    sample.changed.connect(
+        lambda keys: seen.append(own.metadata.get("reference_series"))
+    )
+
+    sample.set({Key.REFERENCE_SERIES: "RAL16A"})
+
+    assert own.metadata["reference_series"] == "RAL16A"
+    assert "reference_series" not in other.metadata
+    assert seen == ["RAL16A"]
+
+    # A closed sample's changes go nowhere
+    ws.sample = None
+    sample.set({Key.REFERENCE_SERIES: "OTHER"})
+    assert own.metadata["reference_series"] == "RAL16A"
+
+
 def test_a_sample_without_files_is_closed_again(
     project, make_napari_viewer, sync_runner
 ):

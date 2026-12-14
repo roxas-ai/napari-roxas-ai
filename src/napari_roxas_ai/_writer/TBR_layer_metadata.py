@@ -79,7 +79,12 @@ def TBR_write_layer_metadata(
     prefixes = {
         "scan_file_extension": ("scan_",),
         "cells_file_extension": ("cells_", *RUN_METADATA_PREFIXES),
-        "rings_file_extension": ("rings_", *RUN_METADATA_PREFIXES),
+        # The reference series of the dating, set by crossdating
+        "rings_file_extension": (
+            "rings_",
+            "reference_series",
+            *RUN_METADATA_PREFIXES,
+        ),
     }
     for setting, keys_prefix in prefixes.items():
         if layer_name.endswith(settings.get(f"file_extensions.{setting}")[0]):
