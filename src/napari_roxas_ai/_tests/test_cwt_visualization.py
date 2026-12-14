@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from PIL import Image
 
 from napari_roxas_ai._reader import read_cells_file, read_rings_file
 from napari_roxas_ai._measurements._sample_measurer import (
@@ -467,7 +468,7 @@ def test_batch_sample_measurements_cwt_json_saved(tmp_path, monkeypatch):
 
     sample_name = "batch_sample_01"
     cells_file = tmp_path / f"{sample_name}.cells.png"
-    rings_file = tmp_path / f"{sample_name}.rings.tif"
+    rings_file = tmp_path / f"{sample_name}.rings.svg"
 
     # Create synthetic cells mask (a small rectangle)
     cells_img = np.zeros((30, 30), dtype=np.uint8)
@@ -493,7 +494,9 @@ def test_batch_sample_measurements_cwt_json_saved(tmp_path, monkeypatch):
     }
 
     write_single_layer(str(cells_file), cells_img, cells_meta)
-    write_single_layer(str(rings_file), np.zeros((30, 30), dtype=np.uint8), rings_meta)
+    write_single_layer(
+        str(rings_file), np.zeros((30, 30), dtype=np.uint8), rings_meta
+    )
 
     config = {
         "cluster_dbl_cwt_threshold": 3.0,

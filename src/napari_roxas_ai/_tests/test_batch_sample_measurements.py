@@ -38,7 +38,7 @@ def _touch_sample(directory, name, cells=True, rings=True):
     if cells:
         (directory / f"{name}.cells.png").touch()
     if rings:
-        (directory / f"{name}.rings.tif").touch()
+        (directory / f"{name}.rings.svg").touch()
     return str(directory / name)
 
 
@@ -400,7 +400,8 @@ def test_reference_plot_is_written(project, sample_widths, tmp_path):
 def _measure_samples(stems, should_cancel=None, **options):
     """Run the batch on rings-only samples; returns the outcome and messages."""
     samples = {
-        stem: {"cells": None, "rings": f"{stem}.rings.tif"} for stem in stems
+        stem: {"cells": None, "rings": f"{stem}.rings.svg"}
+        for stem in stems
     }
     outcome = run_job_sync(
         Job(

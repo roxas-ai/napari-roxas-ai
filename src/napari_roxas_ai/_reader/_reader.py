@@ -13,10 +13,12 @@ from PIL import Image
 
 # Import SettingsManager to get file extensions
 from napari_roxas_ai._settings import SettingsManager
-from napari_roxas_ai._utils import (
-    make_binary_labels_colormap,
-    make_rings_colormap,
+from napari_roxas_ai._utils import make_binary_labels_colormap
+from napari_roxas_ai._utils._rings_geometry import (
+    UNDATED_OUTMOST_YEAR,
+    update_rings_geometries,
 )
+from napari_roxas_ai._utils._rings_svg import read_rings_svg
 from napari_roxas_ai._utils._metadata_keys import (
     SAMPLE_METADATA_PREFIXES,
     migrate_legacy_metadata_keys,
@@ -240,7 +242,9 @@ def read_cells_file(path: str) -> Tuple[np.ndarray, dict, str]:
 
 def read_rings_file(path: str) -> Tuple[np.ndarray, dict, str]:
     """
-    Read a rings file and return it as a labels layer.
+    Read a rings file (``<sample>.rings.svg``) and return it as a labels
+    layer: its ring boundaries rasterized at the size of the SVG, labelled
+    by year (counted back from the sample's outmost complete ring year).
 
     Parameters
     ----------
@@ -252,103 +256,39 @@ def read_rings_file(path: str) -> Tuple[np.ndarray, dict, str]:
     tuple
         (data, add_kwargs, layer_type) for the rings image
     """
-    with Image.open(path) as img:
-        data = np.array(img)
-
-    # Create add_kwargs
-    filename = Path(path).name
-    layer_name = Path(filename).stem
-    add_kwargs = {"name": layer_name}
+    rings_path = Path(path)
+    sample_name = rings_path.name[: -len(".rings.svg")]
+    add_kwargs = {"name": f"{sample_name}.rings"}
 
     # Try to get sample scale from metadata file
-    metadata = get_metadata_from_file(path)
-    if metadata and "spatial_resolution" in metadata:
+    metadata = get_metadata_from_file(path) or {}
+    if "spatial_resolution" in metadata:
         scale_value = 1 / float(metadata["spatial_resolution"])
         add_kwargs["scale"] = [scale_value, scale_value]
 
-    # Try to get tabular data associated with the rings
-    rings_table_base = Path(path).parent / (Path(layer_name).stem + ".rings_table")
-
-    rings_table_candidates = [
-        Path(str(rings_table_base) + ".csv"),  # modern
-        Path(str(rings_table_base) + ".txt"),  # legacy
-    ]
-
-    rings_table_path = next((p for p in rings_table_candidates if p.exists()), None)
-
-    if rings_table_path is not None:
-        expected_any = {"boundary_coordinates", "RBXY", "ring_year", "YEAR"}
-
-        # try standard semicolon separator first
-        df = pd.read_csv(
-            rings_table_path,
-            sep=";",
-            index_col=None,
-            converters={
-                "RBXY": ast.literal_eval,
-                "boundary_coordinates": ast.literal_eval,
-            },
-        )
-
-        # fallback: legacy tab-separated
-        if df.empty or expected_any.isdisjoint(set(df.columns)):
-            df = pd.read_csv(
-                rings_table_path,
-                sep="\t",
-                index_col=None,
-                converters={
-                    "RBXY": ast.literal_eval,
-                    "boundary_coordinates": ast.literal_eval,
-                },
-            )
-
-        # normalize column names so downstream code can rely on RBXY + YEAR
-        rename_map = {}
-
-        if "ring_year" in df.columns and "YEAR" not in df.columns:
-            rename_map["ring_year"] = "YEAR"
-
-        # important: keep legacy RBXY if already there; otherwise map boundary_coordinates -> RBXY
-        if "boundary_coordinates" in df.columns and "RBXY" not in df.columns:
-            rename_map["boundary_coordinates"] = "RBXY"
-
-        # legacy
-        if "ring_angle_width" in df.columns and "MRW" not in df.columns:
-            rename_map["ring_angle_width"] = "MRW"
-
-        if rename_map:
-            df = df.rename(columns=rename_map)
-
-        if metadata and "rings_outmost_complete_year" in metadata:
-            try:
-                last_year = int(metadata["rings_outmost_complete_year"])
-                df["YEAR"] = [
-                    a + 1 for a in range(last_year - len(df), last_year)
-                ]
-            except (ValueError, TypeError):
-                pass
-
-        add_kwargs["features"] = df
+    boundaries, image_shape = read_rings_svg(rings_path)
+    last_year = metadata.get("rings_outmost_complete_year")
+    try:
+        last_year = int(last_year)
+    except (ValueError, TypeError):
+        last_year = UNDATED_OUTMOST_YEAR
+    features, data, colormap = update_rings_geometries(
+        rings_table=pd.DataFrame({"RBXY": boundaries}),
+        last_year=last_year,
+        image_shape=image_shape,
+    )
+    add_kwargs["features"] = features
+    add_kwargs["colormap"] = colormap
 
     # Try to get sample metadata and rings metadata from metadata file
-    add_kwargs["metadata"] = {}
-    if metadata:
-        metadata_keys = [
-            key
-            for key in metadata
-            if key.startswith((*SAMPLE_METADATA_PREFIXES, "rings_"))
-        ]
-        add_kwargs["metadata"].update(
-            {key: metadata[key] for key in metadata_keys}
-        )
-
+    add_kwargs["metadata"] = {
+        key: value
+        for key, value in metadata.items()
+        if key.startswith((*SAMPLE_METADATA_PREFIXES, "rings_"))
+    }
     add_kwargs["metadata"]["path"] = path
     # Freshly loaded from disk: nothing to save until the layer is modified
     add_kwargs["metadata"]["_is_dirty"] = False
-    # Create a colormap for the rings
-    unique_rings_raster_values = np.unique(data)
-    colormap = make_rings_colormap(unique_rings_raster_values)
-    add_kwargs["colormap"] = colormap
 
     return data, add_kwargs, "labels"
 

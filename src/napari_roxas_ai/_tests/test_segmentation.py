@@ -584,7 +584,7 @@ class TestBatchSampleSegmentation:
             )
             assert (
                 widget._process_processed_checkbox.tooltip
-                == "Also include images for which a .rings.tif or .cells.png file already exists."
+                == "Also include images for which a rings or cells file already exists."
             )
             assert (
                 widget._handpick_files_checkbox.label
@@ -765,8 +765,8 @@ class TestBatchSampleSegmentation:
         scan1.touch()
         scan2 = tmp_path / "sample2.scan.jpg"
         scan2.touch()
-        # sample2 has an existing .rings.tif
-        rings2 = tmp_path / "sample2.rings.tif"
+        # sample2 has an existing rings file
+        rings2 = tmp_path / "sample2.rings.svg"
         rings2.touch()
 
         with patch(
@@ -782,7 +782,7 @@ class TestBatchSampleSegmentation:
             assert str(scan2) in widget.source_files
             assert len(widget.source_files) == 2
 
-            # When unchecked, scan2 is excluded because sample2.rings.tif exists
+            # When unchecked, scan2 is excluded because its rings file exists
             widget._process_processed_checkbox.value = False
             widget._refresh_file_list()
             assert str(scan1) in widget.source_files

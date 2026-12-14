@@ -29,6 +29,8 @@ if TYPE_CHECKING:
 # Get file extensions from settings
 settings = SettingsManager()
 
+from napari_roxas_ai._utils._rings_svg import write_rings_svg
+from napari_roxas_ai._workspace.paths import SamplePaths
 from napari_roxas_ai._utils._metadata_keys import (
     RUN_METADATA_PREFIXES,
     SAMPLE_METADATA_PREFIXES,
@@ -564,9 +566,6 @@ def format_rings_output_table(df: pd.DataFrame, sample_name: str) -> pd.DataFram
         "TB2",
         "CWA",
         "RWD",
-        "RBXY",
-        "cells_above",
-        "enabled"
     ]
 
     # Keep only those that actually exist in df
@@ -829,6 +828,10 @@ def write_cells_file(
     return written_file_paths
 
 
+# The columns of a rings table that come from its rings file
+RINGS_GEOMETRY_COLUMNS = frozenset({"id", "RBXY", "YEAR", "enabled", "cells_above"})
+
+
 def write_rings_file(
     path: str,
     data: Any,
@@ -836,7 +839,8 @@ def write_rings_file(
     progress_callback: Optional[Callable[[float], None]] = None,
     save_annotated: bool = True,
 ) -> list[str]:
-    """Writes a rings file.
+    """Writes the rings file of a rings layer, its rings table if it has
+    measurements, and its metadata.
 
     Parameters
     ----------
@@ -889,8 +893,19 @@ def write_rings_file(
     )
     written_file_paths.append(metadata_file_path)
 
-    # Save the tabular data
-    if not meta["features"].empty:
+    features = meta["features"]
+    if not features.empty and "RBXY" in features.columns:
+        # The boundaries, in an SVG of the size of the rings image
+        rings_file_path = write_rings_svg(
+            f"{sample_path}.rings.svg",
+            features["RBXY"].tolist(),
+            np.shape(data)[:2],
+            scan=SamplePaths(Path(sample_path).as_posix()).scan,
+        )
+        written_file_paths.append(str(rings_file_path))
+
+    # The measurements, if the rings have any (only measuring adds them)
+    if not RINGS_GEOMETRY_COLUMNS.issuperset(features.columns):
         rings_table_file_extension = "".join(
             settings.get("file_extensions.rings_table_file_extension")
         )
@@ -905,16 +920,6 @@ def write_rings_file(
             index=False,
         )
         written_file_paths.append(rings_table_file_path)
-    if cb:
-        cb(0.3)
-
-    # Save the image data
-    rings_file_extension = "".join(
-        settings.get("file_extensions.rings_file_extension")
-    )
-    rings_file_path = f"{sample_path}{rings_file_extension}"
-    save_image(rings_file_path, data, rescale=False)
-    written_file_paths.append(rings_file_path)
     if cb:
         cb(0.6)
 

@@ -23,7 +23,7 @@ from napari_roxas_ai._assets_files import (
     AssetComboBox,
     ensure_file,
 )
-from napari_roxas_ai._edition import update_rings_geometries
+from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 from napari_roxas_ai._reader import get_metadata_from_file

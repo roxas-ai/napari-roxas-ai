@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING, Optional
 
-from napari_roxas_ai._edition import update_rings_geometries
+from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
 
 if TYPE_CHECKING:
     import napari

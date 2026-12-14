@@ -273,7 +273,6 @@ class TestPreparationWidget:
         (project_dir / "sample1_annotated.jpg").touch()
         (project_dir / "sample1_Preview.jpg").touch()
         (project_dir / "sample1.cells.png").touch()
-        (project_dir / "sample1.rings.tif").touch()
         (project_dir / "sample2.png").touch()
 
         prep_widget.project_directory = str(project_dir)

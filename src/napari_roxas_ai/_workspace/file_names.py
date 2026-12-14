@@ -11,7 +11,7 @@ class Suffix(str, Enum):
     METADATA = ".metadata.json"
     CELLS = ".cells.png"
     CELLS_TABLE = ".cells_table.csv"
-    RINGS = ".rings.tif"
+    RINGS = ".rings.svg"
     RINGS_TABLE = ".rings_table.csv"
     CWT = ".cwt.json"
     ANNOTATED_IMAGE = "_annotated.jpg"

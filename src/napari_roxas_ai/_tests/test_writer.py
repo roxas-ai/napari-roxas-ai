@@ -8,9 +8,11 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import numpy as np
+from PIL import Image
 import pandas as pd
 import pytest
 
+from napari_roxas_ai._utils._rings_svg import read_rings_svg
 from napari_roxas_ai._writer._writer import (
     interpolate_row_at_col,
     round_column,
@@ -283,12 +285,70 @@ class TestWriterModule:
             # Test writing rings file
             result = write_rings_file(str(path), data, meta)
 
-            # Verify results
-            assert (
-                len(result) == 3
-            )  # Should return paths to metadata, features and image files
+            # The metadata and the table; the rings image is never written
+            assert len(result) == 2
             assert mock_update_metadata.called
-            assert mock_save_image.called
+            assert not mock_save_image.called
+
+    def test_write_rings_file_writes_the_svg_and_no_table(self, temp_dir):
+        """Segmented or edited rings: the boundaries go to the SVG, and an
+        existing (stale) table is left as it is."""
+        (temp_dir / "s.rings_table.csv").write_text("stale")
+        Image.fromarray(np.zeros((20, 10), np.uint8)).save(
+            temp_dir / "s.scan.png"
+        )
+        meta = {
+            "name": "s.rings",
+            "features": pd.DataFrame(
+                {
+                    "RBXY": [[[5.5, 0.0], [5.5, 9.0]], [[12.0, 0.0], [12.0, 9.0]]],
+                    "YEAR": [2019, 2020],
+                    "enabled": [False, True],
+                    "cells_above": [55.0, 120.0],
+                }
+            ),
+            "metadata": {"sample_name": "s"},
+        }
+
+        write_rings_file(
+            str(temp_dir / "s"), np.zeros((20, 10), np.uint8), meta,
+            save_annotated=False,
+        )
+
+        boundaries, shape = read_rings_svg(temp_dir / "s.rings.svg")
+        assert boundaries == meta["features"]["RBXY"].tolist()
+        assert shape == (20, 10)
+        # The scan next to it is the background
+        assert '<image href="s.scan.png"' in (
+            temp_dir / "s.rings.svg"
+        ).read_text(encoding="utf-8")
+        assert (temp_dir / "s.rings_table.csv").read_text() == "stale"
+
+    def test_write_rings_file_writes_measurements_to_the_table(self, temp_dir):
+        meta = {
+            "name": "s.rings",
+            "features": pd.DataFrame(
+                {
+                    "RBXY": [[[5.0, 0.0], [5.0, 9.0]]],
+                    "YEAR": [2020],
+                    "enabled": [True],
+                    "cells_above": [50.0],
+                    "MRW": [120.4],
+                }
+            ),
+            "metadata": {"sample_name": "s"},
+        }
+
+        write_rings_file(
+            str(temp_dir / "s"), np.zeros((20, 10), np.uint8), meta,
+            save_annotated=False,
+        )
+
+        table = pd.read_csv(
+            temp_dir / "s.rings_table.csv", sep=";", encoding="utf-8-sig"
+        )
+        assert list(table.columns) == ["ID", "YEAR", "MRW"]
+        assert (temp_dir / "s.rings.svg").exists()
 
     def test_write_single_layer_scan(self, temp_dir, mock_settings):
         """Test write_single_layer with scan layer."""

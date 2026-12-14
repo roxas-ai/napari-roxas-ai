@@ -256,7 +256,7 @@ def test_double_click_while_loading_does_not_load_again(widget):
 
 
 def test_loading_adds_the_sample_layers(
-    make_napari_viewer, settings, sync_runner, sample_data_dir
+    sample_data_dir, make_napari_viewer, settings, sync_runner
 ):
     settings.set("project_directory", str(sample_data_dir))
     widget = SamplesLoadingWidget(make_napari_viewer())

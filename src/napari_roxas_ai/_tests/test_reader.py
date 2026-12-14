@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 from PIL import Image
 
+from napari_roxas_ai._utils._rings_svg import read_rings_svg, write_rings_svg
 from napari_roxas_ai._reader._reader import (
     get_metadata_from_file,
     read_cells_file,
@@ -204,53 +205,6 @@ class TestReaderModule:
                 # Freshly loaded: nothing to save
                 assert add_kwargs["metadata"]["_is_dirty"] is False
 
-    def test_read_rings_file(self, test_files, mock_settings):
-        """Test read_rings_file function."""
-        with patch(
-            "napari_roxas_ai._reader._reader.get_metadata_from_file"
-        ) as mock_get_metadata, patch("PIL.Image.open") as mock_open, patch(
-            "pathlib.Path.exists", return_value=True
-        ), patch(
-            "pandas.read_csv",
-            return_value=pd.DataFrame({"YEAR": [1990, 1991]}),
-        ):
-
-            # Mock Image.open behavior
-            mock_img = MagicMock()
-            mock_img.__enter__.return_value = mock_img
-            mock_img.__exit__.return_value = None
-            mock_open.return_value = mock_img
-            mock_img.format = "TIFF"
-
-            # Mock the np.array conversion and colormap creation
-            with patch(
-                "numpy.array",
-                return_value=np.zeros((100, 100), dtype=np.uint8),
-            ), patch(
-                "napari_roxas_ai._reader._reader.make_rings_colormap"
-            ):
-                # Mock metadata with an updated outmost complete year
-                mock_get_metadata.return_value = {
-                    "spatial_resolution": 2.5,
-                    "sample_name": "test_sample",
-                    "rings_outmost_complete_year": 2020,
-                }
-
-                # Test reading rings file
-                data, add_kwargs, layer_type = read_rings_file(
-                    str(test_files["rings_file"])
-                )
-
-                # Verify results
-                assert isinstance(data, np.ndarray)
-                assert "name" in add_kwargs
-                assert layer_type == "labels"
-                assert "features" in add_kwargs
-                # Expect years to be synchronized with rings_outmost_complete_year (2020)
-                assert add_kwargs["features"]["YEAR"].tolist() == [2019, 2020]
-                # Freshly loaded: nothing to save
-                assert add_kwargs["metadata"]["_is_dirty"] is False
-
     def test_read_scan_file(self, test_files, mock_settings):
         """Test read_scan_file function."""
         with patch(
@@ -284,6 +238,41 @@ class TestReaderModule:
                 assert isinstance(data, np.ndarray)
                 assert "name" in add_kwargs
                 assert layer_type == "image"
+
+
+
+def test_read_rings_file_rasterizes_the_svg(tmp_path):
+    """The rings image is drawn from the SVG's boundaries, at the SVG's
+    size, labelled by year (counted back from the metadata's)."""
+    (tmp_path / "tree.metadata.json").write_text(
+        json.dumps({"sample_name": "tree", "rings_outmost_complete_year": 2020})
+    )
+    write_rings_svg(
+        tmp_path / "tree.rings.svg",
+        [[[5, 0], [5, 9]], [[12, 0], [12, 9]]],
+        (20, 10),
+    )
+
+    data, add_kwargs, layer_type = read_rings_file(
+        str(tmp_path / "tree.rings.svg")
+    )
+
+    assert layer_type == "labels"
+    assert add_kwargs["name"] == "tree.rings"
+    features = add_kwargs["features"]
+    assert features["YEAR"].tolist() == [2019, 2020]
+    assert features["enabled"].tolist() == [False, True]
+    assert data.shape == (20, 10)
+    assert data[8, 5] == 2020  # between the boundaries: the complete ring
+    assert data[2, 5] != 2019  # the first ring is incomplete
+    assert add_kwargs["metadata"]["_is_dirty"] is False
+
+
+def test_rings_svg_round_trip(tmp_path):
+    boundaries = [[[5.25, 0.0], [5.5, 4.125], [6.0, 9.0]], [[12.0, 0.0]]]
+    write_rings_svg(tmp_path / "t.rings.svg", boundaries, (20, 10))
+
+    assert read_rings_svg(tmp_path / "t.rings.svg") == (boundaries, (20, 10))
 
 
 if __name__ == "__main__":

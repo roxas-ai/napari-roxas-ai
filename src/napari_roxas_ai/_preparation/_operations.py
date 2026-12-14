@@ -13,7 +13,7 @@ from PIL import ExifTags, Image
 
 from napari_roxas_ai._jobs import Progress
 
-from .._edition import update_rings_geometries
+from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
 from .._settings._settings_manager import SettingsManager
 from .._utils._metadata_keys import (
     NO_REFERENCE_SERIES,
@@ -46,9 +46,9 @@ Answer = tuple[dict, bool, dict]
 
 def is_roxas_ai_output_file(file_path: str) -> bool:
     """
-    Tell whether a file is an output of ROXAS AI (cells/rings rasters, the
-    annotated rings image or the exported crossdating plot) rather than an
-    input image to prepare.
+    Tell whether a file is an output of ROXAS AI (the cells image, the
+    annotated image or the crossdating plot) rather than an input image to
+    prepare.
 
     Parameters
     ----------
@@ -63,7 +63,6 @@ def is_roxas_ai_output_file(file_path: str) -> bool:
     settings = SettingsManager()
     output_suffixes = (
         "".join(settings.get("file_extensions.cells_file_extension")),
-        "".join(settings.get("file_extensions.rings_file_extension")),
         "_annotated.jpg",
         "_ReferenceSeries.jpg",
     )

@@ -17,6 +17,8 @@ from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._settings._settings_widget import SettingsWidget
+from napari_roxas_ai._workspace import SamplePaths
+from napari_roxas_ai._workspace.file_names import Suffix
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from .._utils._project_files_events import (
@@ -67,7 +69,7 @@ settings = SettingsManager()
 
 def find_samples(directory: str) -> Dict[str, Dict[str, Optional[str]]]:
     """
-    Find the samples of a project that have a cells or a rings file.
+    Find the samples of a project that have a cells file or a rings file.
 
     Returns
     -------
@@ -79,13 +81,14 @@ def find_samples(directory: str) -> Dict[str, Dict[str, Optional[str]]]:
     if not directory or not Path(directory).exists():
         return samples
 
-    for kind in ("cells", "rings"):
-        content_ext = settings.get(f"file_extensions.{kind}_file_extension")[0]
+    for kind, suffix in (
+        ("cells", Suffix.CELLS.value),
+        ("rings", Suffix.RINGS.value),
+    ):
         for file_path in glob.glob(
-            str(Path(directory) / "**" / f"*{content_ext}.*"), recursive=True
+            str(Path(directory) / "**" / f"*{suffix}"), recursive=True
         ):
-            # "<sample>.rings.tif" -> "<sample>"
-            stem = str(Path(file_path).parent / Path(Path(file_path).stem).stem)
+            stem = str(SamplePaths.of_file(file_path).base)
             samples.setdefault(stem, {"cells": None, "rings": None})[kind] = (
                 file_path
             )

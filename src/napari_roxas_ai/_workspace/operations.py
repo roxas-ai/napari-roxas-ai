@@ -14,20 +14,24 @@ TBR_LAYER_STEM = "sample_stem_path"
 
 
 def read_layers(paths: SamplePaths):
-    """Read the scan, cells and rings files of a sample (those it has); yields
-    each layer's data tuple as a ``Partial``."""
-    files = (
+    """Read the scan, cells and rings of a sample (those it has); yields each
+    layer's data tuple as a ``Partial``."""
+    readers = (
         (paths.scan, read_scan_file),
         (paths.cells, read_cells_file),
         (paths.rings, read_rings_file),
     )
-    for step, (file, reader) in enumerate(files):
+    for step, (file, reader) in enumerate(readers):
         if file is None or not file.exists():
             continue
-        yield Progress(step, len(files), f"Loading {file.name}")
+        yield Progress(step, len(readers), f"Loading {file.name}")
         layer_data = reader(str(file))
         if layer_data is None:  # A scan extension the reader refuses
             continue
-        layer_data[1]["metadata"][TBR_LAYER_STEM] = paths.stem
-        yield Partial(layer_data)
-    yield Progress(len(files), len(files))
+        yield _of_sample(layer_data, paths)
+    yield Progress(len(readers), len(readers))
+
+
+def _of_sample(layer_data: tuple, paths: SamplePaths) -> Partial:
+    layer_data[1]["metadata"][TBR_LAYER_STEM] = paths.stem
+    return Partial(layer_data)

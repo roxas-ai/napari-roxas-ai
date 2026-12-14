@@ -5,7 +5,7 @@ from napari_roxas_ai._workspace import Workspace
 
 
 def test_load_sample_data_opens_the_sample(
-    make_napari_viewer, sync_runner, sample_data_dir
+    sample_data_dir, make_napari_viewer, sync_runner
 ):
     viewer = make_napari_viewer()
 
@@ -25,7 +25,7 @@ def test_load_sample_data_opens_the_sample(
 
 
 def test_load_sample_data_while_an_image_is_open_does_nothing(
-    make_napari_viewer, sync_runner, sample_data_dir
+    sample_data_dir, make_napari_viewer, sync_runner
 ):
     viewer = make_napari_viewer()
     load_sample_data()

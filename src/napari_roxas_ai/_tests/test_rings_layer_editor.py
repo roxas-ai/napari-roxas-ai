@@ -7,8 +7,8 @@ from napari_roxas_ai._edition import _rings_layer_editor
 from napari_roxas_ai._edition._rings_layer_editor import (
     UNDO_HISTORY_LIMIT,
     RingsLayerEditorWidget,
-    rearrange_coordinates,
 )
+from napari_roxas_ai._utils._rings_geometry import rearrange_coordinates
 from napari_roxas_ai._edition._tools import (
     DELETE,
     UNDO,

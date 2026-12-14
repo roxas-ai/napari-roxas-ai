@@ -119,7 +119,7 @@ class BatchMeasurer:
         tasks = []
 
         if self.measure_cells or self.measure_rings:
-            rings, rings_written, task = self._measure(files)
+            rings, rings_written, task = self._measure(stem, files)
             tasks.append(task)
 
         if self.update_annotated_images:
@@ -127,17 +127,17 @@ class BatchMeasurer:
                 # Writing a rings file already updates the annotated image
                 tasks.append("Annotated image")
             else:
-                rings = rings or self._read_rings(files)
+                rings = rings or self._read_rings(stem, files)
                 tasks.append(self._update_annotated_image(stem, rings))
 
         if self.update_reference_plots:
-            rings = rings or self._read_rings(files)
+            rings = rings or self._read_rings(stem, files)
             tasks.append(self._update_reference_plot(stem, rings))
 
         return tasks
 
     def _measure(
-        self, files: dict[str, Optional[str]]
+        self, stem: str, files: dict[str, Optional[str]]
     ) -> tuple[Optional[Rings], bool, str]:
         """
         Measure one sample and save the results.
@@ -157,7 +157,9 @@ class BatchMeasurer:
         if self.measure_cells:
             cells_data, cells_add_kwargs, _ = read_cells_file(cells_file_path)
         if self.measure_rings:
-            rings_data, rings_add_kwargs, _ = read_rings_file(rings_file_path)
+            rings_data, rings_add_kwargs, _ = read_rings_file(
+                rings_file_path
+            )
         measured = [
             add_kwargs
             for add_kwargs in (cells_add_kwargs, rings_add_kwargs)
@@ -242,8 +244,10 @@ class BatchMeasurer:
         return (rings_data, rings_add_kwargs), True, task
 
     @staticmethod
-    def _read_rings(files: dict[str, Optional[str]]) -> Optional[Rings]:
-        """Read the rings file of a sample, None if it has none."""
+    def _read_rings(
+        stem: str, files: dict[str, Optional[str]]
+    ) -> Optional[Rings]:
+        """Read the rings of a sample, None if it has none."""
         if files["rings"] is None:
             return None
         rings_data, rings_add_kwargs, _ = read_rings_file(files["rings"])

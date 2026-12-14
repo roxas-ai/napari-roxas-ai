@@ -48,7 +48,7 @@ def test_paths_come_from_the_stem(project):
     assert paths.metadata == project / "site" / "tree.01.metadata.json"
     assert paths.cells == project / "site" / "tree.01.cells.png"
     assert paths.cells_table == project / "site" / "tree.01.cells_table.csv"
-    assert paths.rings == project / "site" / "tree.01.rings.tif"
+    assert paths.rings == project / "site" / "tree.01.rings.svg"
     assert paths.rings_table == project / "site" / "tree.01.rings_table.csv"
     assert paths.cwt == project / "site" / "tree.01.cwt.json"
     assert paths.annotated_image == project / "site" / "tree.01_annotated.jpg"
@@ -61,7 +61,8 @@ def test_stem_is_derived_from_where_the_file_is(project):
     for name in (
         "tree.01.scan.jpg",
         "tree.01.cells.png",
-        "tree.01.rings.tif",
+        "tree.01.rings.svg",
+        "tree.01.rings_table.csv",
         "tree.01.cells_table.csv",
         "tree.01.metadata.json",
     ):
