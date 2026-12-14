@@ -24,6 +24,8 @@ were written against, and are meant to be contributed upstream.
    shapes whose bounding box meets the camera view (plus a margin) are
    displayed, hit-tested and uploaded to the GPU. The visible set is only
    recomputed when the view leaves the margin.
+
+3. GL context fix (``apply_gl_context_patch``, all viewers): see below.
 """
 
 import logging
@@ -380,3 +382,57 @@ def disable_view_culling(layer) -> None:
     if getattr(layer, "_roxas_view_culling", False):
         layer._roxas_view_culling = False
         _set_cull_box(layer, None)
+
+
+# --------------------------------------------------------------------------- #
+# 3. GL context fix
+# --------------------------------------------------------------------------- #
+
+_gl_context_patch_applied = False
+
+
+def apply_gl_context_patch() -> bool:
+    """
+    Make the canvas' GL context current before napari's scenegraph cleanup.
+
+    After a layer is removed (or a batched layer update ends), napari runs all
+    queued OpenGL commands right away (``context.finish``), outside a paint
+    event and without making the canvas' GL context current. Qt may have left
+    another context current (e.g. after compositing the window), and some
+    Windows drivers then crash with an access violation (seen as the second
+    "Apply" of the rings editor failing). vispy itself makes the context
+    current before painting; this does the same before the cleanup.
+
+    Applied once, for the patched napari version only. Returns whether it is
+    active.
+    """
+    global _gl_context_patch_applied
+    if _gl_context_patch_applied:
+        return True
+    import napari
+
+    if napari.__version__ != PATCHED_NAPARI_VERSION:
+        logger.info(
+            "napari %s: GL context patch not applied (written for %s)",
+            napari.__version__,
+            PATCHED_NAPARI_VERSION,
+        )
+        return False
+    try:
+        from napari._vispy.canvas import VispyCanvas
+
+        original = VispyCanvas._clean_and_update_scenegraph
+    except (ImportError, AttributeError):
+        logger.exception("GL context patch failed to apply")
+        return False
+
+    def _clean_and_update_scenegraph(self):
+        try:
+            self._scene_canvas.set_current()
+        except RuntimeError:  # Qt widget already deleted (viewer closing)
+            pass
+        original(self)
+
+    VispyCanvas._clean_and_update_scenegraph = _clean_and_update_scenegraph
+    _gl_context_patch_applied = True
+    return True

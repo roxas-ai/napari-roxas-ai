@@ -56,6 +56,13 @@ try:
 except ImportError:
     pass
 
+# napari patches that apply to the whole viewer (see _napari_patches); each
+# is applied only for the napari version it was written against
+from ._napari_patches import apply_gl_context_patch, apply_shapes_patches
+
+apply_shapes_patches()
+apply_gl_context_patch()
+
 __version__ = "0.2.2"
 
 # Public attribute name -> submodule that defines it.
