@@ -24,6 +24,7 @@ from napari_roxas_ai._edition._tools import (
     VECTOR,
     LassoSelectTool,
 )
+from napari_roxas_ai._workspace import Kind, Sample, SamplePaths, Workspace
 
 
 def test_cells_layer_editor_lasso_selection_and_deletion(make_napari_viewer, qtbot):
@@ -33,7 +34,7 @@ def test_cells_layer_editor_lasso_selection_and_deletion(make_napari_viewer, qtb
     data = np.zeros((50, 50), dtype=np.uint8)
     data[5:15, 5:15] = 1   # Cell 1 (top-left)
     data[30:40, 30:40] = 1 # Cell 2 (bottom-right)
-    cells_layer = viewer.add_labels(data, name="sample.cells")
+    cells_layer = Workspace.of(viewer).add_labels(Kind.CELLS, data, name="sample.cells")
 
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
@@ -69,11 +70,11 @@ def test_layer_visibility_management_on_edit_and_cancel(make_napari_viewer, qtbo
     viewer = make_napari_viewer()
     data = np.zeros((50, 50), dtype=np.uint8)
     data[5:15, 5:15] = 1
-    viewer.add_labels(data, name="sample.cells")
+    Workspace.of(viewer).add_labels(Kind.CELLS, data, name="sample.cells")
 
     rings_data = np.zeros((50, 50), dtype=np.uint8)
-    rings_layer = viewer.add_labels(rings_data, name="sample.rings", visible=True)
-    rings_years_layer = viewer.add_points([[10, 10]], name="Rings Years", visible=True)
+    rings_layer = Workspace.of(viewer).add_labels(Kind.RINGS, rings_data, name="sample.rings", visible=True)
+    rings_years_layer = Workspace.of(viewer).add_points(Kind.RINGS_YEARS, [[10, 10]], name="Rings Years", visible=True)
     other_layer = viewer.add_labels(data.copy(), name="sample.other", visible=True)
 
     widget = CellsLayerEditorWidget(viewer)
@@ -104,12 +105,12 @@ def test_layer_visibility_management_on_apply_and_initially_hidden(make_napari_v
     viewer = make_napari_viewer()
     data = np.zeros((50, 50), dtype=np.uint8)
     data[5:15, 5:15] = 1
-    viewer.add_labels(data, name="sample.cells")
+    Workspace.of(viewer).add_labels(Kind.CELLS, data, name="sample.cells")
 
     rings_data = np.zeros((50, 50), dtype=np.uint8)
-    rings_layer = viewer.add_labels(rings_data, name="sample.rings", visible=True)
+    rings_layer = Workspace.of(viewer).add_labels(Kind.RINGS, rings_data, name="sample.rings", visible=True)
     # rings years layer is initially hidden
-    rings_years_layer = viewer.add_points([[10, 10]], name="Rings Years", visible=False)
+    rings_years_layer = Workspace.of(viewer).add_points(Kind.RINGS_YEARS, [[10, 10]], name="Rings Years", visible=False)
 
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
@@ -135,7 +136,7 @@ def test_save_all_layers_button_lifecycle_and_callback(make_napari_viewer, qtbot
     viewer = make_napari_viewer()
     data = np.zeros((50, 50), dtype=np.uint8)
     data[5:15, 5:15] = 1
-    viewer.add_labels(data, name="sample.cells")
+    Workspace.of(viewer).add_labels(Kind.CELLS, data, name="sample.cells")
 
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
@@ -208,7 +209,7 @@ def test_save_all_layers_button_lifecycle_and_callback(make_napari_viewer, qtbot
 
 
 def _start_vector_editing(viewer, qtbot, data):
-    viewer.add_labels(data, name="sample.cells")
+    Workspace.of(viewer).add_labels(Kind.CELLS, data, name="sample.cells")
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
     widget._edition_mode_choice.value = "Vector"
@@ -221,7 +222,7 @@ def _start_vector_editing(viewer, qtbot, data):
 
 
 def _start_raster_editing(viewer, data):
-    cells_layer = viewer.add_labels(data, name="sample.cells")
+    cells_layer = Workspace.of(viewer).add_labels(Kind.CELLS, data, name="sample.cells")
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
     widget._edition_mode_choice.value = "Raster"
@@ -434,13 +435,15 @@ def test_dims_scroll_disabled_during_raster_editing(make_napari_viewer):
     assert viewer.mouse_wheel_callbacks.count(dims_scroll) == 1
 
 
-def test_mutual_editing_exclusion_cells_and_rings(make_napari_viewer):
+def test_mutual_editing_exclusion_cells_and_rings(make_napari_viewer, tmp_path):
     viewer = make_napari_viewer()
+    # Editing the rings needs an open sample
+    Workspace.of(viewer).sample = Sample(SamplePaths(str(tmp_path / "sample")))
 
     # Add sample.cells layer
     cells_data = np.zeros((50, 50), dtype=np.uint8)
     cells_data[5:15, 5:15] = 1
-    viewer.add_labels(cells_data, name="sample.cells")
+    Workspace.of(viewer).add_labels(Kind.CELLS, cells_data, name="sample.cells")
 
     # Add sample.rings layer
     rings_data = np.zeros((50, 50), dtype=np.uint8)
@@ -450,7 +453,7 @@ def test_mutual_editing_exclusion_cells_and_rings(make_napari_viewer):
         "YEAR": [2020],
         "enabled": [True],
     })
-    viewer.add_labels(rings_data, name="sample.rings", features=rings_features)
+    Workspace.of(viewer).add_labels(Kind.RINGS, rings_data, name="sample.rings", features=rings_features)
 
     cells_widget = CellsLayerEditorWidget(viewer)
     rings_widget = RingsLayerEditorWidget(viewer)
@@ -501,9 +504,8 @@ def test_failed_vectorization_reports_and_leaves_the_editor_usable(
     from napari_roxas_ai._job_runner import _runner
 
     viewer = make_napari_viewer()
-    viewer.add_labels(np.zeros((20, 20), dtype=np.uint8), name="sample.cells")
-    rings = viewer.add_labels(
-        np.zeros((20, 20), dtype=np.uint8), name="sample.rings"
+    Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((20, 20), dtype=np.uint8), name="sample.cells")
+    rings = Workspace.of(viewer).add_labels(Kind.RINGS, np.zeros((20, 20), dtype=np.uint8), name="sample.rings"
     )
     widget = CellsLayerEditorWidget(viewer)
 
@@ -552,7 +554,7 @@ def test_apply_raster_edits_fills_cell_holes(make_napari_viewer):
     viewer = make_napari_viewer()
     data = np.zeros((40, 40), dtype=np.uint8)
     data[5:20, 5:20] = 1
-    cells_layer = viewer.add_labels(data, name="sample.cells")
+    cells_layer = Workspace.of(viewer).add_labels(Kind.CELLS, data, name="sample.cells")
 
     widget = CellsLayerEditorWidget(viewer)
     widget._edition_mode_choice.value = "Raster"
@@ -574,7 +576,7 @@ def test_apply_raster_edits_fills_cell_holes(make_napari_viewer):
 @pytest.mark.parametrize("removed", ["sample.cells", "Cells Modification"])
 def test_removing_session_layer_cancels_edit_session(make_napari_viewer, qtbot, removed):
     viewer = make_napari_viewer()
-    viewer.add_labels(np.zeros((20, 20), dtype=np.uint8), name="sample.cells")
+    Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((20, 20), dtype=np.uint8), name="sample.cells")
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
     widget._edition_mode_choice.value = "Raster"
@@ -593,7 +595,7 @@ def test_removing_session_layer_cancels_edit_session(make_napari_viewer, qtbot, 
 
 def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot):
     viewer = make_napari_viewer()
-    viewer.add_labels(np.zeros((20, 20), dtype=np.uint8), name="sample.cells")
+    Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((20, 20), dtype=np.uint8), name="sample.cells")
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
     widget._edition_mode_choice.value = "Raster"

@@ -1,5 +1,7 @@
 """
-The keys of a sample's metadata (``<sample>.metadata.json``).
+The kinds of the plugin's layers (``Kind``, in their metadata under
+``LayerKey``) and the keys of a sample's metadata
+(``<sample>.metadata.json``).
 
 ``SPEC`` holds the type of each key's values and the decimals floats are
 written with. User-defined fields (``samples_metadata.fields`` in the
@@ -8,6 +10,55 @@ settings) are no ``Key`` members, see ``SampleMetadata.custom``.
 
 from dataclasses import dataclass
 from enum import Enum
+
+
+class Kind(str, Enum):
+    """What a plugin layer is; stored in its metadata (``LayerKey.KIND``)."""
+
+    # The sample's data, read from and written to its files
+    SCAN = "scan"
+    CELLS = "cells"
+    RINGS = "rings"
+    # The editors' working layers
+    CELLS_EDIT = "cells_edit"
+    RINGS_EDIT = "rings_edit"
+    # Drawn from the sample's data, never saved
+    RINGS_YEARS = "rings_years"
+    CWT_CIRCLES = "cwt_circles"
+    PREVIEW = "preview"
+    # The edit tools' companion layers (outline, vertex mirror)
+    OVERLAY = "overlay"
+
+
+# The sample's data: the sample is open while one of them is in the viewer
+DATA = frozenset({Kind.SCAN, Kind.CELLS, Kind.RINGS})
+# Shown, not edited (napari's tools are off)
+VIEW_ONLY = frozenset(
+    {
+        Kind.SCAN,
+        Kind.CELLS,
+        Kind.RINGS,
+        Kind.RINGS_YEARS,
+        Kind.CWT_CIRCLES,
+        Kind.PREVIEW,
+    }
+)
+# Drawn from the sample: removed with it
+GENERATED = frozenset({Kind.RINGS_YEARS, Kind.CWT_CIRCLES, Kind.PREVIEW})
+
+
+class LayerKey(str, Enum):
+    """The entries of a plugin layer's metadata."""
+
+    KIND = "roxas_kind"
+
+
+def kind_in(metadata) -> Kind | None:
+    """The kind in a layer's metadata; None for other layers."""
+    try:
+        return Kind((metadata or {}).get(LayerKey.KIND.value))
+    except ValueError:
+        return None
 
 
 class Key(str, Enum):

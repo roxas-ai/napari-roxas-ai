@@ -14,7 +14,7 @@ import torch
 from PIL import Image
 
 from napari_roxas_ai._jobs import Job, JobStatus, Message, run_job_sync
-from napari_roxas_ai._workspace import Key, Workspace
+from napari_roxas_ai._workspace import Key, Kind, Workspace
 
 
 # Helper function to create a test image
@@ -149,8 +149,7 @@ class TestSingleSampleSegmentation:
         sample = Workspace.of(viewer).sample = Sample(
             SamplePaths("sample_01"), SampleMetadata()
         )
-        scan_layer = viewer.add_image(
-            create_test_image(),
+        scan_layer = Workspace.of(viewer).add_image(Kind.SCAN, create_test_image(),
             name="sample_01.scan",
             metadata={"sample_name": "sample_01", "sample_stem_path": "sample_01"},
         )
@@ -194,8 +193,6 @@ class TestSingleSampleSegmentation:
         ), patch(
             "napari_roxas_ai._segmentation._single_sample_segmentation.SettingsManager",
             return_value=mock_settings,
-        ), patch(
-            "napari_roxas_ai._segmentation._single_sample_segmentation.install_unsaved_changes_guard"
         ):
             viewer = MagicMock()
             viewer.layers = []
@@ -206,33 +203,8 @@ class TestSingleSampleSegmentation:
             == "TEST_FAKE_DEFAULT_v2.0.pt"
         )
 
-    def test_extract_base_name(self, mock_settings):
-        """Test extracting base name from layer name."""
-        from napari_roxas_ai._segmentation._single_sample_segmentation import (
-            SingleSampleSegmentationWidget,
-        )
-
-        # Configure settings
-        mock_settings.get.return_value = [".scan"]
-
-        # Pass static method a mock self
-        mock_self = MagicMock()
-        mock_self.settings = mock_settings
-
-        # Test the method directly
-        base_name = SingleSampleSegmentationWidget._extract_base_name(
-            mock_self, "sample1.scan"
-        )
-        assert base_name == "sample1"
-
-        # Test without scan extension
-        base_name = SingleSampleSegmentationWidget._extract_base_name(
-            mock_self, "other_name"
-        )
-        assert base_name == "other_name"
-
-    def test_widget_structure_and_valid_layers(self, mock_settings):
-        """Test SingleSampleSegmentationWidget elements and layer detection."""
+    def test_widget_structure(self, mock_settings):
+        """Test SingleSampleSegmentationWidget elements."""
         from napari_roxas_ai._segmentation._single_sample_segmentation import (
             SingleSampleSegmentationWidget,
         )
@@ -250,8 +222,6 @@ class TestSingleSampleSegmentation:
             return_value=mock_settings,
         ), patch(
             "napari.layers.Image", (type(image_layer),)
-        ), patch(
-            "napari_roxas_ai._segmentation._single_sample_segmentation.install_unsaved_changes_guard"
         ):
             viewer.layers = [image_layer]
             widget = SingleSampleSegmentationWidget(viewer)
@@ -290,9 +260,6 @@ class TestSingleSampleSegmentation:
             widget._segment_cells_checkbox.value = False
             widget._segment_rings_checkbox.value = True
             assert widget._run_segmentation_button.enabled is True
-
-            valid = widget._get_valid_layers()
-            assert valid == [image_layer]
 
 
 class FakeCellsModel:
@@ -484,8 +451,7 @@ def single_widget(make_napari_viewer, sync_runner):
         SamplePaths("sample_01"),
         SampleMetadata({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2015}),
     )
-    viewer.add_image(
-        create_test_image(),
+    Workspace.of(viewer).add_image(Kind.SCAN, create_test_image(),
         name="sample_01.scan",
         metadata={"sample_name": "sample_01", "sample_stem_path": "sample_01"},
     )
@@ -1022,8 +988,7 @@ def test_run_is_enabled_once_the_models_are_listed(
     monkeypatch.setattr(widget_module, "CELLS_MODELS", cells)
     monkeypatch.setattr(widget_module, "RINGS_MODELS", rings)
     monkeypatch.setattr(widget_module, "DECAY_MODELS", decay)
-    with patch.object(widget_module, "install_unsaved_changes_guard", create=True):
-        widget = getattr(widget_module, widget_class)(make_napari_viewer())
+    widget = getattr(widget_module, widget_class)(make_napari_viewer())
     assert not widget._run_segmentation_button.enabled
 
     # The models are downloaded

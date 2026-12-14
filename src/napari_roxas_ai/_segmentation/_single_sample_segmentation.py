@@ -1,7 +1,6 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
-import napari.layers
 from scipy import ndimage as ndi
 import pandas as pd
 from magicgui.widgets import (
@@ -25,10 +24,9 @@ from napari_roxas_ai._assets_files import (
 from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
-from napari_roxas_ai._saving import install_unsaved_changes_guard
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._utils import make_binary_labels_colormap
-from napari_roxas_ai._workspace import Key, Sample, Workspace
+from napari_roxas_ai._workspace import Key, Kind, Sample, Workspace
 from napari_roxas_ai._writer.annotated import (
     TBR_save_layers_annotated_image,
 )
@@ -62,7 +60,7 @@ def apply_segmentation_results_to_viewer(
     """Apply segmentation outputs to the napari viewer, and the run's
     values (models, dates, the rings' outmost year) to the sample.
 
-    The layers get the sample metadata at *insert time* (viewer.add_labels),
+    The layers get the sample metadata at *insert time* (add_labels),
     so any UI callbacks triggered by layer insertion never see missing keys.
     """
 
@@ -86,15 +84,16 @@ def apply_segmentation_results_to_viewer(
         cells_md.update(sample_metadata)
         cells_md.update({key.value: v for key, v in cells_values.items()})
 
-        try:
-            cells_layer = viewer.layers[cells_name]
+        cells_layer = Workspace.of(viewer).find(Kind.CELLS)
+        if cells_layer is not None:
             cells_layer.data = cells["data"]
             cells_layer.colormap = make_binary_labels_colormap()
             # Update metadata for existing layer as well
             cells_layer.metadata.update(cells_md)
-        except KeyError:
+        else:
             # Important: pass metadata at creation time
-            cells_layer = viewer.add_labels(
+            cells_layer = Workspace.of(viewer).add_labels(
+                Kind.CELLS,
                 cells["data"],
                 name=cells_name,
                 colormap=make_binary_labels_colormap(),
@@ -130,13 +129,14 @@ def apply_segmentation_results_to_viewer(
         rings_md.update(sample_metadata)
         rings_md.update({key.value: v for key, v in rings_values.items()})
 
-        try:
-            rings_layer = viewer.layers[rings_name]
+        rings_layer = Workspace.of(viewer).find(Kind.RINGS)
+        if rings_layer is not None:
             rings_layer.data = rings["data"]
             rings_layer.metadata.update(rings_md)
-        except KeyError:
+        else:
             # pass metadata at creation time
-            rings_layer = viewer.add_labels(
+            rings_layer = Workspace.of(viewer).add_labels(
+                Kind.RINGS,
                 rings["data"],
                 name=rings_name,
                 metadata=rings_md,
@@ -198,7 +198,6 @@ class SingleSampleSegmentationWidget(Container):
         prevent_duplicate_dock_if_already_present(
             self, viewer, "3A - Detect cells & rings (individual image)"
         )
-        install_unsaved_changes_guard(viewer)
         self.settings = SettingsManager()
 
         # Cells segmentation checkbox and model selection
@@ -336,21 +335,6 @@ class SingleSampleSegmentationWidget(Container):
         self._update_decay_model_enabled()
         self._update_run_button_state()
 
-    def _get_valid_layers(self, widget=None) -> list:
-        """Get layers that are both Labels type and match the scan file extension."""
-        scan_extension = self.settings.get(
-            "file_extensions.scan_file_extension"
-        )[0]
-        valid_layers = []
-
-        for layer in self._viewer.layers:
-            if isinstance(layer, napari.layers.Image) and layer.name.endswith(
-                scan_extension
-            ):
-                valid_layers.append(layer)
-
-        return valid_layers
-
     def _update_cells_model_enabled(self) -> None:
         """The cells model can only be chosen if its segmentation is checked."""
         self._cells_model_weights_file.enabled = (
@@ -389,28 +373,18 @@ class SingleSampleSegmentationWidget(Container):
             combo.choices for combo in selected
         )
 
-    def _extract_base_name(self, layer_name: str) -> str:
-        """Extract base name from layer name by removing the extension."""
-        scan_extension = self.settings.get(
-            "file_extensions.scan_file_extension"
-        )[0]
-        if layer_name.endswith(scan_extension):
-            return layer_name[: -len(scan_extension)]
-        return layer_name
-
     def _run_segmentation(self) -> JobHandle | None:
         """Run the segmentation in the background."""
 
         # Get the input layer
-        valid_layers = self._get_valid_layers()
-        if not valid_layers:
+        workspace = Workspace.of(self._viewer)
+        self.input_layer = workspace.find(Kind.SCAN)
+        if self.input_layer is None:
             QMessageBox.warning(
                 None, "Error", "Please open a thin section image first"
             )
             return
-
-        self.input_layer = valid_layers[0]
-        if Workspace.of(self._viewer).sample is None:
+        if workspace.sample is None:
             show_info("Open the image through the loading widget first.")
             return
 
@@ -460,8 +434,8 @@ class SingleSampleSegmentationWidget(Container):
             if not ensure_file(RINGS_MODELS.directory / self.rings_model_file):
                 return
 
-        # Extract base name from input layer
-        base_name = self._extract_base_name(self.input_layer.name)
+        # The layers are named after the sample
+        base_name = workspace.sample.name
         cells_extension = self.settings.get(
             "file_extensions.cells_file_extension"
         )[0]

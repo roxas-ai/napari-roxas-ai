@@ -252,7 +252,7 @@ class TestWriterModule:
         meta = {
             "name": "tree.rings",
             "features": rings_features(),
-            "metadata": {"sample_stem_path": stem},
+            "metadata": {"roxas_kind": "rings", "sample_stem_path": stem},
         }
 
         # The path napari is given doesn't matter: the layer has a stem
@@ -267,7 +267,7 @@ class TestWriterModule:
         meta = {
             "name": "tree.cells",
             "features": pd.DataFrame(),
-            "metadata": {},
+            "metadata": {"roxas_kind": "cells"},
         }
 
         write_single_layer(
@@ -297,7 +297,7 @@ class TestWriterModule:
                 {
                     "name": "tree.cells",
                     "features": pd.DataFrame(),
-                    "metadata": {"sample_stem_path": stem},
+                    "metadata": {"roxas_kind": "cells", "sample_stem_path": stem},
                 },
                 "labels",
             ),
@@ -306,7 +306,7 @@ class TestWriterModule:
                 {
                     "name": "tree.rings",
                     "features": rings_features(),
-                    "metadata": {"sample_stem_path": stem},
+                    "metadata": {"roxas_kind": "rings", "sample_stem_path": stem},
                 },
                 "labels",
             ),
@@ -331,12 +331,18 @@ class TestWriterModule:
             LayerSnapshot(
                 "tree.cells",
                 np.zeros((5, 5), np.uint8),
-                {"features": pd.DataFrame(), "metadata": metadata},
+                {
+                    "features": pd.DataFrame(),
+                    "metadata": {**metadata, "roxas_kind": "cells"},
+                },
             ),
             LayerSnapshot(
                 "tree.rings",
                 np.zeros((100, 5), np.uint8),
-                {"features": rings_features(), "metadata": metadata},
+                {
+                    "features": rings_features(),
+                    "metadata": {**metadata, "roxas_kind": "rings"},
+                },
             ),
         ]
 
@@ -360,7 +366,11 @@ class TestWriterModule:
         (temp_dir / "tree.metadata.json").write_text(
             json.dumps({"sample_name": "tree", "reference_series": "NA"})
         )
-        metadata = {"sample_stem_path": stem, "reference_series": "RAL16A"}
+        metadata = {
+            "sample_stem_path": stem,
+            "reference_series": "RAL16A",
+            "roxas_kind": "rings",
+        }
         snapshot = LayerSnapshot(
             "tree.rings",
             np.zeros((100, 5), np.uint8),
@@ -662,26 +672,18 @@ class TestWriterModule:
         assert not annotated_path.exists()
 
     def test_save_layers_annotated_image_uses_the_sample_layers(self):
-        """The scan, cells and rings of the sample are taken from the layers."""
+        """The scan, cells and rings are taken from the layers, by kind."""
         stem = "sub/sample_layers"
         scan = np.full((100, 100, 3), 200, dtype=np.uint8)
         cells = np.ones((100, 100), dtype=np.uint8)
         features = rings_features()
-        sample = {"sample_stem_path": stem}
         layers = [
-            SimpleNamespace(name="sample_layers.scan", data=scan, metadata=sample),
-            SimpleNamespace(name="sample_layers.cells", data=cells, metadata=sample),
+            SimpleNamespace(data=scan, metadata={"roxas_kind": "scan"}),
+            SimpleNamespace(data=cells, metadata={"roxas_kind": "cells"}),
             SimpleNamespace(
-                name="sample_layers.rings",
-                data=None,
-                features=features,
-                metadata=sample,
+                data=None, features=features, metadata={"roxas_kind": "rings"}
             ),
-            SimpleNamespace(
-                name="other.cells",
-                data=np.zeros((5, 5)),
-                metadata={"sample_stem_path": "sub/other"},
-            ),
+            SimpleNamespace(data=np.zeros((5, 5)), metadata={}),
         ]
 
         with patch.object(annotated, "save_sample_annotated_image") as save:

@@ -17,8 +17,7 @@ from qtpy.QtWidgets import (
 
 from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._settings._settings_manager import SettingsManager
-from napari_roxas_ai._saving import install_unsaved_changes_guard
-from napari_roxas_ai._workspace import SamplePaths, Workspace
+from napari_roxas_ai._workspace import Kind, SamplePaths, Workspace
 from napari_roxas_ai.shortcuts import (
     install_wasd_shortcuts,
     has_shortcuts_applied,
@@ -74,7 +73,6 @@ class SamplesLoadingWidget(Container):
         super().__init__(labels=False)
         self._viewer = viewer
         prevent_duplicate_dock_if_already_present(self, viewer, "2/4 - Load image(s)")
-        install_unsaved_changes_guard(viewer)
         try:
             if not has_shortcuts_applied(viewer):
                 install_wasd_shortcuts(viewer)
@@ -362,14 +360,7 @@ class SamplesLoadingWidget(Container):
         sample = Workspace.of(self._viewer).sample
         if not cwt_enabled or sample is None or sample.cwt is None:
             return
-        cells_layer = next(
-            (
-                layer
-                for layer in self._viewer.layers
-                if layer.name.endswith(".cells")
-            ),
-            None,
-        )
+        cells_layer = Workspace.of(self._viewer).find(Kind.CELLS)
         create_or_update_cwt_circles_layer(
             self._viewer,
             sample,

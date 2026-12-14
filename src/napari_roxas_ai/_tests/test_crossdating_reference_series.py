@@ -11,6 +11,7 @@ from napari_roxas_ai._preparation._operations import save_metadata
 from napari_roxas_ai._workspace import (
     NO_REFERENCE_SERIES,
     Key,
+    Kind,
     Sample,
     SamplePaths,
     Workspace,
@@ -95,7 +96,7 @@ def test_without_a_crossdating_file_only_a_message_is_shown(
 
     viewer = make_napari_viewer()
     Workspace.of(viewer).sample = Sample(SamplePaths(str(tmp_path / "S1")))
-    viewer.add_layer(napari.layers.Labels(
+    Workspace.of(viewer).add(Kind.RINGS, napari.layers.Labels(
         np.zeros((10, 10), dtype=np.uint32),
         name="S1.rings",
         # Searched next to its file, not in the configured project directory
@@ -166,7 +167,7 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
 
     viewer = make_napari_viewer()
     sample = Workspace.of(viewer).sample = Sample(paths)
-    viewer.add_layer(layer)
+    Workspace.of(viewer).add(Kind.RINGS, layer)
     widget = CrossDatingPlotterWidget(viewer)
     qtbot.addWidget(widget.native)
     widget.native.resize(1200, 800)

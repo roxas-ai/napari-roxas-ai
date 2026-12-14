@@ -12,6 +12,7 @@ import pandas as pd
 from PIL import Image, ImageColor
 
 from napari_roxas_ai._settings import SettingsManager
+from napari_roxas_ai._workspace.keys import Kind, kind_in
 from napari_roxas_ai._workspace.paths import SamplePaths
 
 settings = SettingsManager()
@@ -377,22 +378,16 @@ def TBR_save_layers_annotated_image(
         print("Annotated image export skipped: the sample stem is unknown")
         return None
 
-    scan_ext = settings.get("file_extensions.scan_file_extension")[0]
-    cells_ext = settings.get("file_extensions.cells_file_extension")[0]
-    rings_ext = settings.get("file_extensions.rings_file_extension")[0]
-
     scan_data = None
     cells_data = None
     rings_features = pd.DataFrame()
     for layer in layers:
-        layer_meta = getattr(layer, "metadata", None) or {}
-        if layer_meta.get("sample_stem_path") != sample_stem_path:
-            continue
-        if layer.name.endswith(scan_ext):
+        kind = kind_in(getattr(layer, "metadata", None))
+        if kind is Kind.SCAN:
             scan_data = layer.data
-        elif layer.name.endswith(cells_ext):
+        elif kind is Kind.CELLS:
             cells_data = layer.data
-        elif layer.name.endswith(rings_ext):
+        elif kind is Kind.RINGS:
             features = getattr(layer, "features", None)
             if features is not None:
                 rings_features = features

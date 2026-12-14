@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 
-from napari_roxas_ai._settings import SettingsManager
+from napari_roxas_ai._workspace.keys import Kind, kind_in
 from napari_roxas_ai._workspace.operations import TBR_LAYER_STEM
 from napari_roxas_ai._workspace.paths import SamplePaths
 
@@ -22,7 +22,6 @@ if TYPE_CHECKING:
     DataType = Any | Sequence[Any]
     FullLayerData = tuple[DataType, dict, str]
 
-settings = SettingsManager()
 
 
 def layer_paths(path: str, metadata: dict) -> SamplePaths:
@@ -38,26 +37,28 @@ def layer_paths(path: str, metadata: dict) -> SamplePaths:
 
 
 def write_layer(
-    paths: SamplePaths, name: str, data: Any, features: pd.DataFrame
+    paths: SamplePaths,
+    kind: Kind | None,
+    data: Any,
+    features: pd.DataFrame,
 ) -> list[Path]:
     """Write the file of a cells or rings layer (nothing for others): its
     measurement table is written by measuring only."""
-    cells_ext = settings.get("file_extensions.cells_file_extension")[0]
-    rings_ext = settings.get("file_extensions.rings_file_extension")[0]
-    if name.endswith(cells_ext):
+    if kind is Kind.CELLS:
         return write_cells(paths, data)
-    if name.endswith(rings_ext):
+    if kind is Kind.RINGS:
         return write_rings(paths, features, np.shape(data)[:2])
     return []
 
 
 def write_single_layer(path: str, data: Any, meta: dict) -> list[str]:
     """napari's writer of one layer: ``meta`` holds its attributes."""
-    paths = layer_paths(path, meta.get("metadata") or {})
+    metadata = meta.get("metadata") or {}
+    paths = layer_paths(path, metadata)
     features = meta.get("features")
     if features is None:
         features = pd.DataFrame()
-    written = write_layer(paths, meta["name"], data, features)
+    written = write_layer(paths, kind_in(metadata), data, features)
     return [str(file) for file in written]
 
 

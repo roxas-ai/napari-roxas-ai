@@ -10,14 +10,13 @@ from typing import TYPE_CHECKING
 from qtpy.QtWidgets import QMessageBox
 
 from napari_roxas_ai._saving._operations import LayerSnapshot, save_layers
-from napari_roxas_ai._settings._settings_manager import SettingsManager
+from napari_roxas_ai._workspace.keys import Kind, kind_in
 
 if TYPE_CHECKING:
     import napari
 
-settings = SettingsManager()
-
-EDIT_SESSION_LAYERS = ("Cells Modification", "Rings Modification")
+# The editors' working layers: their edits are lost unless applied
+EDIT_SESSION_KINDS = (Kind.CELLS_EDIT, Kind.RINGS_EDIT)
 
 
 def install_unsaved_changes_guard(viewer: "napari.viewer.Viewer") -> None:
@@ -38,11 +37,11 @@ def install_unsaved_changes_guard(viewer: "napari.viewer.Viewer") -> None:
 
 def _confirm_removal(viewer, removed_layers) -> bool:
     """Return True if the layers may be removed, saving them if requested."""
-    exts = (
-        settings.get("file_extensions.cells_file_extension")[0],
-        settings.get("file_extensions.rings_file_extension")[0],
-    )
-    removed_samples = [l for l in removed_layers if l.name.endswith(exts)]
+    removed_samples = [
+        l
+        for l in removed_layers
+        if kind_in(l.metadata) in (Kind.CELLS, Kind.RINGS)
+    ]
     dirty_layers = [
         l for l in removed_samples if l.metadata.get("_is_dirty", False)
     ]
@@ -50,11 +49,11 @@ def _confirm_removal(viewer, removed_layers) -> bool:
     # cells/rings layers they would be applied to are removed. The editors
     # flag the working layer as dirty once the session contains edits.
     active_sessions = [
-        name
-        for name in EDIT_SESSION_LAYERS
-        if name in viewer.layers
-        and viewer.layers[name].metadata.get("_is_dirty", False)
-        and (removed_samples or viewer.layers[name] in removed_layers)
+        layer.name
+        for layer in viewer.layers
+        if kind_in(layer.metadata) in EDIT_SESSION_KINDS
+        and layer.metadata.get("_is_dirty", False)
+        and (removed_samples or layer in removed_layers)
     ]
     if not dirty_layers and not active_sessions:
         return True

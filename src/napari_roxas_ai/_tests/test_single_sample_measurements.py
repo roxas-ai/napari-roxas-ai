@@ -7,7 +7,7 @@ import pytest
 
 from napari_roxas_ai._job_runner import _runner
 from napari_roxas_ai._jobs import Progress
-from napari_roxas_ai._workspace import Key, Sample, SamplePaths, Workspace
+from napari_roxas_ai._workspace import Key, Kind, Sample, SamplePaths, Workspace
 from napari_roxas_ai._measurements import (
     SingleSampleMeasurementsWidget,
     _single_sample_measurements,
@@ -60,9 +60,9 @@ def test_single_sample_measurements_layer_resolution(make_napari_viewer):
     rings_data = np.zeros((20, 20), dtype=np.uint8)
     scan_data = np.zeros((20, 20), dtype=np.uint8)
 
-    cells_layer = viewer.add_labels(cells_data, name="sample_1.cells")
-    rings_layer = viewer.add_labels(rings_data, name="sample_1.rings")
-    scan_layer = viewer.add_image(scan_data, name="sample_1.scan")
+    cells_layer = Workspace.of(viewer).add_labels(Kind.CELLS, cells_data, name="sample_1.cells")
+    rings_layer = Workspace.of(viewer).add_labels(Kind.RINGS, rings_data, name="sample_1.rings")
+    scan_layer = Workspace.of(viewer).add_image(Kind.SCAN, scan_data, name="sample_1.scan")
 
     assert widget._cells_layer == cells_layer
     assert widget._rings_layer == rings_layer
@@ -155,7 +155,8 @@ def add_sample_layer(viewer, directory, kind, **features):
     workspace = Workspace.of(viewer)
     if workspace.sample is None:
         workspace.sample = Sample(SamplePaths(str(directory / "sample_1")))
-    layer = viewer.add_labels(
+    layer = workspace.add_labels(
+        Kind(kind),
         np.zeros((10, 10), dtype=np.uint8),
         name=f"sample_1.{kind}",
         metadata={

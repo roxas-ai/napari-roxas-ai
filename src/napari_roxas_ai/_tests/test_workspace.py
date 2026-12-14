@@ -8,6 +8,7 @@ from PIL import Image
 from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
 from napari_roxas_ai._workspace import (
     Key,
+    Kind,
     Sample,
     SampleMetadata,
     SamplePaths,
@@ -257,6 +258,10 @@ def test_open_reads_the_layers_of_one_sample(
     sample = ws.sample
     assert sample.metadata[Key.SAMPLE_NAME] == "tree"
     assert [layer.name for layer in viewer.layers] == ["tree.scan"]
+    # Found by its kind, whatever its name
+    viewer.layers[0].name = "renamed"
+    assert ws.find(Kind.SCAN) is viewer.layers[0]
+    assert ws.find(Kind.CELLS) is None
     with pytest.raises(RuntimeError):
         ws.open(SamplePaths("site/other"))
 
@@ -264,7 +269,7 @@ def test_open_reads_the_layers_of_one_sample(
     plain = viewer.add_labels(np.zeros((4, 4), dtype=np.uint8))
     viewer.layers.remove(plain)
     assert ws.sample is sample
-    viewer.layers.remove("tree.scan")
+    viewer.layers.remove("renamed")
     assert ws.sample is None
     ws.open(SamplePaths("site/other"))
     assert ws.sample.paths.stem == "site/other"
@@ -273,16 +278,13 @@ def test_open_reads_the_layers_of_one_sample(
 def test_values_set_on_the_sample_are_mirrored_into_its_layers(
     project, make_napari_viewer
 ):
-    """Before anyone else hears of the change, and only into the layers of
-    the sample."""
+    """Before anyone else hears of the change, and only into the sample's
+    data layers."""
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
     sample = ws.sample = Sample(SamplePaths("tree"))
-    own = viewer.add_labels(
-        np.zeros((4, 4), dtype=np.uint8),
-        metadata={"sample_stem_path": "tree"},
-    )
-    other = viewer.add_labels(np.zeros((4, 4), dtype=np.uint8))
+    own = ws.add_labels(Kind.CELLS, np.zeros((4, 4), dtype=np.uint8))
+    other = ws.add_labels(Kind.CELLS_EDIT, np.zeros((4, 4), dtype=np.uint8))
     seen = []
     sample.changed.connect(
         lambda keys: seen.append(own.metadata.get("reference_series"))
@@ -298,6 +300,58 @@ def test_values_set_on_the_sample_are_mirrored_into_its_layers(
     ws.sample = None
     sample.set({Key.REFERENCE_SERIES: "OTHER"})
     assert own.metadata["reference_series"] == "RAL16A"
+
+
+def test_closing_the_sample_removes_its_generated_layers(
+    project, make_napari_viewer
+):
+    viewer = make_napari_viewer()
+    ws = Workspace.of(viewer)
+    ws.sample = Sample(SamplePaths("tree"))
+    rings = ws.add_labels(Kind.RINGS, np.zeros((4, 4), dtype=np.uint8))
+    ws.add_points(Kind.RINGS_YEARS, name="years")
+    ws.add_shapes(Kind.CWT_CIRCLES, name="circles")
+    # The editors' working layers are not generated: theirs to remove
+    edit = ws.add_labels(Kind.CELLS_EDIT, np.zeros((4, 4), dtype=np.uint8))
+
+    viewer.layers.remove(rings)
+
+    assert ws.sample is None
+    assert list(viewer.layers) == [edit]
+
+
+def test_view_only_layers_can_be_selected_but_not_edited(make_napari_viewer):
+    viewer = make_napari_viewer()
+    ws = Workspace.of(viewer)
+    cells = ws.add_labels(Kind.CELLS, np.zeros((4, 4), dtype=np.uint8))
+    edit = ws.add_labels(Kind.CELLS_EDIT, np.zeros((4, 4), dtype=np.uint8))
+
+    assert not cells.editable
+    cells.mode = "paint"
+    assert cells.mode == "pan_zoom"
+    # napari makes layers editable again, e.g. back in 2D
+    cells.editable = True
+    assert not cells.editable
+
+    viewer.layers.selection.active = cells
+    cells.opacity = 0.3
+    assert cells.opacity == 0.3
+
+    # The editors' working layers are edited
+    edit.mode = "paint"
+    assert edit.editable and edit.mode == "paint"
+
+
+def test_the_workspace_guards_the_removal_of_unsaved_layers(
+    make_napari_viewer,
+):
+    viewer = make_napari_viewer()
+    remove_selected = viewer.layers.remove_selected
+
+    Workspace.of(viewer)
+
+    assert viewer.layers.remove_selected is not remove_selected
+    assert viewer.layers.remove_selected._unsaved_changes_guard
 
 
 def test_a_sample_without_files_is_closed_again(

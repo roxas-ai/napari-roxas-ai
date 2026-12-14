@@ -4,6 +4,7 @@ from typing import Any
 import pandas as pd
 
 from napari_roxas_ai._jobs import Progress
+from napari_roxas_ai._workspace.keys import kind_in
 from napari_roxas_ai._workspace.paths import SamplePaths
 from napari_roxas_ai._writer.napari_writer import layer_paths, write_layer
 from napari_roxas_ai._writer.TBR_layer_metadata import TBR_write_layer_metadata
@@ -41,9 +42,10 @@ def save_layers(snapshots: list[LayerSnapshot]):
         if features is None:
             features = pd.DataFrame()
         paths = snapshot_paths(snapshot)
+        kind = kind_in(metadata)
         paths.base.parent.mkdir(parents=True, exist_ok=True)
-        TBR_write_layer_metadata(paths, snapshot.name, metadata)
-        written = write_layer(paths, snapshot.name, snapshot.data, features)
+        TBR_write_layer_metadata(paths, kind, metadata)
+        written = write_layer(paths, kind, snapshot.data, features)
         if paths.cells in written and features.empty:
             # Cells saved without measurements: the CWT file is stale
             paths.cwt.unlink(missing_ok=True)

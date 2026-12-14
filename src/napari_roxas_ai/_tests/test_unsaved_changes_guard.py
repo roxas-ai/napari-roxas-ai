@@ -3,8 +3,8 @@ import pytest
 from qtpy.QtWidgets import QMessageBox
 
 from napari_roxas_ai._saving import _unsaved_changes_guard as guard
-from napari_roxas_ai._saving import install_unsaved_changes_guard
 from napari_roxas_ai._settings import SettingsManager
+from napari_roxas_ai._workspace import Kind, Workspace
 
 
 @pytest.fixture
@@ -32,10 +32,10 @@ def answer(monkeypatch):
 
 def _viewer_with_cells(make_napari_viewer, name, dirty):
     viewer = make_napari_viewer()
-    layer = viewer.add_labels(np.zeros((5, 5), dtype=np.uint8), name=name)
+    layer = Workspace.of(viewer).add_labels(
+        Kind.CELLS, np.zeros((5, 5), dtype=np.uint8), name=name
+    )
     layer.metadata["_is_dirty"] = dirty
-    install_unsaved_changes_guard(viewer)
-    install_unsaved_changes_guard(viewer)  # idempotent
     viewer.layers.selection = {layer}
     return viewer
 
@@ -73,7 +73,7 @@ def test_dirty_layer_save_then_remove(make_napari_viewer, cells_name, answer, mo
 
 def test_edit_session_without_edits_is_ignored(make_napari_viewer, cells_name, answer):
     viewer = _viewer_with_cells(make_napari_viewer, cells_name, dirty=False)
-    session = viewer.add_labels(np.zeros((5, 5), dtype=np.uint8), name="Cells Modification")
+    session = Workspace.of(viewer).add_labels(Kind.CELLS_EDIT, np.zeros((5, 5), dtype=np.uint8), name="Cells Modification")
     session.metadata["_is_dirty"] = False
     viewer.layers.selection = {viewer.layers[cells_name]}
     viewer.layers.remove_selected()
@@ -83,7 +83,7 @@ def test_edit_session_without_edits_is_ignored(make_napari_viewer, cells_name, a
 
 def test_active_edit_session_offers_no_save(make_napari_viewer, cells_name, answer):
     viewer = _viewer_with_cells(make_napari_viewer, cells_name, dirty=True)
-    session = viewer.add_labels(np.zeros((5, 5), dtype=np.uint8), name="Cells Modification")
+    session = Workspace.of(viewer).add_labels(Kind.CELLS_EDIT, np.zeros((5, 5), dtype=np.uint8), name="Cells Modification")
     session.metadata["_is_dirty"] = True
     viewer.layers.selection = {viewer.layers[cells_name]}
     answer["button"] = "Cancel"

@@ -12,7 +12,7 @@ from napari_roxas_ai._measurements._sample_measurer import (
     load_cwt_visualization_json,
 )
 from napari_roxas_ai._settings import SettingsManager
-from napari_roxas_ai._workspace import Sample, SamplePaths, Workspace
+from napari_roxas_ai._workspace import Kind, Sample, SamplePaths, Workspace
 
 
 @pytest.fixture
@@ -305,8 +305,7 @@ def test_single_sample_measurements_cwt_layer_and_json(
     )
     Workspace.of(viewer).sample = Sample(SamplePaths("tree1"))
 
-    viewer.add_labels(
-        np.zeros((50, 50), dtype=np.uint8),
+    Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name="tree1.cells",
         metadata={
             "file_path": str(cells_file),
@@ -424,8 +423,7 @@ def test_single_sample_measurements_cwt_layer_disabled(
     )
     Workspace.of(viewer).sample = Sample(SamplePaths("tree2"))
 
-    viewer.add_labels(
-        np.zeros((50, 50), dtype=np.uint8),
+    Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name="tree2.cells",
         metadata={
             "file_path": str(cells_file),
@@ -676,8 +674,7 @@ def test_on_cwt_mouse_move(make_napari_viewer):
     # The circles are the sample's
     sample = Workspace.of(viewer).sample = Sample(SamplePaths("sample_01"))
     sample.cwt = cwt_data
-    shapes_layer = viewer.add_shapes(
-        [np.array([[90, 90], [90, 110], [110, 110], [110, 90]])],
+    shapes_layer = Workspace.of(viewer).add_shapes(Kind.CWT_CIRCLES, [np.array([[90, 90], [90, 110], [110, 110], [110, 90]])],
         shape_type="ellipse",
         name="sample_01.cwt_circles",
     )
@@ -777,8 +774,7 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
     sample = Sample(SamplePaths(str(tmp_path / sample_name)))
     assert sample.cwt == cwt_data
     Workspace.of(viewer).sample = sample
-    viewer.add_labels(
-        np.zeros((50, 50), dtype=np.uint8),
+    Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name=f"{sample_name}.cells",
         metadata={"sample_name": sample_name},
     )
@@ -805,13 +801,11 @@ def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     viewer = make_napari_viewer()
     sample_name = "sample_test"
 
-    cells_layer = viewer.add_labels(
-        np.zeros((50, 50), dtype=np.uint8),
+    cells_layer = Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name=f"{sample_name}.cells",
         metadata={"sample_name": sample_name},
     )
-    cwt_layer = viewer.add_shapes(
-        [np.array([[5, 5], [5, 15], [15, 15], [15, 5]])],
+    cwt_layer = Workspace.of(viewer).add_shapes(Kind.CWT_CIRCLES, [np.array([[5, 5], [5, 15], [15, 15], [15, 5]])],
         shape_type="ellipse",
         name=f"{sample_name}.cwt_circles",
         metadata={"sample_name": sample_name},
@@ -834,14 +828,14 @@ def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     assert f"{sample_name}.cwt_circles" not in viewer.layers
 
 
-def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer):
+def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     from napari_roxas_ai._edition._rings_layer_editor import RingsLayerEditorWidget
 
     viewer = make_napari_viewer()
     sample_name = "sample_test"
+    Workspace.of(viewer).sample = Sample(SamplePaths(str(tmp_path / sample_name)))
 
-    rings_layer = viewer.add_labels(
-        np.zeros((50, 50), dtype=np.uint8),
+    rings_layer = Workspace.of(viewer).add_labels(Kind.RINGS, np.zeros((50, 50), dtype=np.uint8),
         name=f"{sample_name}.rings",
         metadata={"sample_name": sample_name, "rings_outmost_complete_year": 2020},
         features=pd.DataFrame({
@@ -850,8 +844,7 @@ def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer):
             "enabled": [True, True],
         }),
     )
-    cwt_layer = viewer.add_shapes(
-        [np.array([[5, 5], [5, 15], [15, 15], [15, 5]])],
+    cwt_layer = Workspace.of(viewer).add_shapes(Kind.CWT_CIRCLES, [np.array([[5, 5], [5, 15], [15, 15], [15, 5]])],
         shape_type="ellipse",
         name=f"{sample_name}.cwt_circles",
         metadata={"sample_name": sample_name},
@@ -882,7 +875,7 @@ def test_saving_cells_deletes_stale_cwt_json(tmp_path):
             data,
             {
                 "features": features,
-                "metadata": {"sample_stem_path": paths.stem},
+                "metadata": {"sample_stem_path": paths.stem, "roxas_kind": "cells"},
             },
         )
         for _ in save_layers([snapshot]):

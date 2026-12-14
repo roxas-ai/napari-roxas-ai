@@ -14,7 +14,7 @@ from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._settings._settings_widget import SettingsWidget
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
-from napari_roxas_ai._workspace import Key, Sample, Workspace
+from napari_roxas_ai._workspace import Key, Kind, Sample, Workspace
 from ._actions import start_measuring
 from ._operations import MeasurementResult
 
@@ -111,17 +111,11 @@ def on_cwt_mouse_move(viewer: "napari.viewer.Viewer", event: Any):
     if not hasattr(viewer, "layers"):
         return
 
-    try:
-        cwt_layers = [
-            layer
-            for layer in viewer.layers
-            if (
-                getattr(layer, "name", "").endswith(".cwt_circles")
-                and getattr(layer, "visible", True)
-            )
-        ]
-    except Exception:
-        return
+    cwt_layers = [
+        layer
+        for layer in Workspace.of(viewer).find_all(Kind.CWT_CIRCLES)
+        if layer.visible
+    ]
 
     if not cwt_layers:
         if _last_hovered_cwt_key is not None:
@@ -263,10 +257,7 @@ def create_or_update_cwt_circles_layer(
     sample_name = sample.name
     cwt_vis_data = sample.cwt
     layer_name = f"{sample_name}.cwt_circles"
-    existing_cwt_layer = next(
-        (layer for layer in viewer.layers if layer.name == layer_name),
-        None,
-    )
+    existing_cwt_layer = Workspace.of(viewer).find(Kind.CWT_CIRCLES)
 
     if not cwt_enabled or not cwt_vis_data or not cwt_vis_data.get("circles"):
         if existing_cwt_layer is not None:
@@ -337,7 +328,8 @@ def create_or_update_cwt_circles_layer(
         if existing_cwt_layer is not None:
             viewer.layers.remove(existing_cwt_layer)
         metadata = {"sample_name": sample_name}
-        cwt_layer = viewer.add_shapes(
+        cwt_layer = Workspace.of(viewer).add_shapes(
+            Kind.CWT_CIRCLES,
             shapes_data,
             shape_type="ellipse",
             name=layer_name,
@@ -400,27 +392,17 @@ class SingleSampleMeasurementsWidget(Container):
         """Open SettingsWidget as a floating window centered on the active screen with measurements expanded."""
         SettingsWidget.open_floating(self._viewer, section_name="measurements")
 
-    def _find_layer(
-        self, layer_type: type, extension_key: str
-    ) -> Optional["napari.layers.Layer"]:
-        """The layer of the open sample with the given type and extension."""
-        extension = settings.get(f"file_extensions.{extension_key}")[0]
-        for layer in self._viewer.layers:
-            if isinstance(layer, layer_type) and layer.name.endswith(extension):
-                return layer
-        return None
-
     @property
     def _cells_layer(self) -> Optional["napari.layers.Labels"]:
-        return self._find_layer(napari.layers.Labels, "cells_file_extension")
+        return Workspace.of(self._viewer).find(Kind.CELLS)
 
     @property
     def _rings_layer(self) -> Optional["napari.layers.Labels"]:
-        return self._find_layer(napari.layers.Labels, "rings_file_extension")
+        return Workspace.of(self._viewer).find(Kind.RINGS)
 
     @property
     def _scan_layer(self) -> Optional["napari.layers.Image"]:
-        return self._find_layer(napari.layers.Image, "scan_file_extension")
+        return Workspace.of(self._viewer).find(Kind.SCAN)
 
     def _run_analysis(self) -> JobHandle | None:
         """Measure the open sample; None when nothing was started."""

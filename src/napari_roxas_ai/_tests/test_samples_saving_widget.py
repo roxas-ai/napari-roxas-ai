@@ -11,6 +11,7 @@ from napari_roxas_ai._saving import (
     start_saving,
 )
 from napari_roxas_ai._saving._operations import LayerSnapshot, save_layers
+from napari_roxas_ai._workspace import Kind, Workspace
 
 ACTIONS = "napari_roxas_ai._saving._actions"
 
@@ -42,8 +43,9 @@ def viewer(make_napari_viewer):
 
 
 def add_labels(viewer, name, **metadata):
-    return viewer.add_labels(
-        np.zeros((10, 10), dtype=int), name=name, metadata=metadata
+    kind = Kind.CELLS if name.endswith(".cells") else Kind.RINGS
+    return Workspace.of(viewer).add_labels(
+        kind, np.zeros((10, 10), dtype=int), name=name, metadata=metadata
     )
 
 
@@ -51,7 +53,7 @@ def add_labels(viewer, name, **metadata):
 
 
 def test_only_cells_and_rings_layers_are_saved(viewer, sync_runner, saved):
-    viewer.add_image(np.zeros((10, 10)), name="sample1.scan")
+    Workspace.of(viewer).add_image(Kind.SCAN, np.zeros((10, 10)), name="sample1.scan")
     add_labels(viewer, "sample1.cells")
     add_labels(viewer, "sample1.rings")
     viewer.add_shapes(name="sample1.vectorization_preview")
@@ -61,7 +63,7 @@ def test_only_cells_and_rings_layers_are_saved(viewer, sync_runner, saved):
 
 
 def test_nothing_to_save_is_reported(viewer, sync_runner, messages, saved):
-    viewer.add_image(np.zeros((10, 10)), name="sample1.scan")
+    Workspace.of(viewer).add_image(Kind.SCAN, np.zeros((10, 10)), name="sample1.scan")
 
     assert start_saving(viewer.layers, only_unsaved=False) is None
     assert messages == ["No rings or cells layers to save"]

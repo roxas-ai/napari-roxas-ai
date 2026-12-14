@@ -1,7 +1,6 @@
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
-import napari.layers
 import pandas as pd
 from magicgui.widgets import Container, PushButton
 from napari.utils.notifications import show_info
@@ -21,6 +20,7 @@ from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
 from napari_roxas_ai._workspace import (
     NO_REFERENCE_SERIES,
     Key,
+    Kind,
     Sample,
     Workspace,
 )
@@ -190,13 +190,7 @@ class CrossDatingPlotterWidget(Container):
     @property
     def _input_layer(self) -> Optional["napari.layers.Labels"]:
         """The rings layer in the viewer, if there is one."""
-        rings_extension = settings.get("file_extensions.rings_file_extension")[0]
-        for layer in self._viewer.layers:
-            if isinstance(layer, napari.layers.Labels) and layer.name.endswith(
-                rings_extension
-            ):
-                return layer
-        return None
+        return Workspace.of(self._viewer).find(Kind.RINGS)
 
     @property
     def _sample(self) -> Optional[Sample]:

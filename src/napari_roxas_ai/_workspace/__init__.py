@@ -4,17 +4,31 @@ The sample being worked on: its files (``SamplePaths``), its metadata
 (``Workspace``).
 """
 
-from .keys import NO_REFERENCE_SERIES, Key
+from .keys import (
+    DATA,
+    GENERATED,
+    NO_REFERENCE_SERIES,
+    VIEW_ONLY,
+    Key,
+    Kind,
+    LayerKey,
+)
 from .metadata import SampleMetadata
 from .paths import SamplePaths
 from .sample import Sample
-from .workspace import Workspace
+from .workspace import Workspace, kind_of
 
 __all__ = [
+    "DATA",
+    "GENERATED",
     "NO_REFERENCE_SERIES",
+    "VIEW_ONLY",
     "Key",
+    "Kind",
+    "LayerKey",
     "Sample",
     "SampleMetadata",
     "SamplePaths",
     "Workspace",
+    "kind_of",
 ]

@@ -23,6 +23,7 @@ def _add_rings_layer(viewer):
     sample (opened with the outmost year 2002 if none is)."""
     from napari_roxas_ai._workspace import (
         Key,
+        Kind,
         Sample,
         SampleMetadata,
         SamplePaths,
@@ -47,7 +48,8 @@ def _add_rings_layer(viewer):
             "enabled": [False, True, True],
         }
     )
-    return viewer.add_labels(
+    return workspace.add_labels(
+        Kind.RINGS,
         np.zeros(shape, dtype=np.int32),
         name="sample.rings",
         features=features,

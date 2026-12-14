@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 from typing import Union
 
-from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._utils._metadata_keys import (
     RUN_METADATA_PREFIXES,
     SAMPLE_METADATA_PREFIXES,
@@ -15,10 +14,9 @@ from napari_roxas_ai._utils._metadata_keys import (
     sanitize_metadata_floats,
 )
 from napari_roxas_ai._workspace.file_names import Suffix
+from napari_roxas_ai._workspace.keys import Kind
 from napari_roxas_ai._workspace.operations import TBR_LAYER_STEM
 from napari_roxas_ai._workspace.paths import SamplePaths
-
-settings = SettingsManager()
 
 
 def TBR_update_metadata_file(
@@ -70,26 +68,19 @@ def TBR_update_metadata_file(
 
 
 def TBR_write_layer_metadata(
-    paths: SamplePaths, layer_name: str, metadata: dict
+    paths: SamplePaths, kind: Kind | None, metadata: dict
 ) -> Path | None:
     """
     Write the keys of a scan, cells or rings layer's metadata to its
     sample's metadata file; None for other layers.
     """
     prefixes = {
-        "scan_file_extension": ("scan_",),
-        "cells_file_extension": ("cells_", *RUN_METADATA_PREFIXES),
+        Kind.SCAN: ("scan_",),
+        Kind.CELLS: ("cells_", *RUN_METADATA_PREFIXES),
         # The reference series of the dating, set by crossdating
-        "rings_file_extension": (
-            "rings_",
-            "reference_series",
-            *RUN_METADATA_PREFIXES,
-        ),
+        Kind.RINGS: ("rings_", "reference_series", *RUN_METADATA_PREFIXES),
     }
-    for setting, keys_prefix in prefixes.items():
-        if layer_name.endswith(settings.get(f"file_extensions.{setting}")[0]):
-            TBR_update_metadata_file(
-                str(paths.metadata), metadata, keys_prefix
-            )
-            return paths.metadata
-    return None
+    if kind not in prefixes:
+        return None
+    TBR_update_metadata_file(str(paths.metadata), metadata, prefixes[kind])
+    return paths.metadata

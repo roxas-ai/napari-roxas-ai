@@ -2,7 +2,15 @@
 ``Workspace.of(viewer)``: what the plugin works on in a viewer.
 
 There is one sample at a time (``sample``). ``open`` opens it and reads its
-layers into the viewer; it is closed once none of its layers is left.
+layers into the viewer; it is closed once none of its data layers (``DATA``)
+is left, and its generated layers are removed with it.
+
+The plugin's layers are added through ``add`` / ``add_labels`` / ...,
+which give them their ``Kind``; ``find`` finds them by it. Layers of a
+``VIEW_ONLY`` kind can be selected (opacity, visibility, ...) but not edited:
+they stay non-editable and in pan & zoom. Every plugin layer is added here,
+so the workspace exists before any of them, and it installs the guard against
+removing layers with unsaved changes.
 
 Until no code reads sample values from a layer's metadata, the values set on
 the sample are copied into its layers' metadata (``TBR_mirror``), before
@@ -19,8 +27,8 @@ import napari.layers
 from napari_roxas_ai._job_runner import JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 
-from .keys import Key
-from .operations import TBR_LAYER_STEM, read_layers
+from .keys import DATA, GENERATED, VIEW_ONLY, Key, Kind, LayerKey, kind_in
+from .operations import read_layers
 from .paths import SamplePaths
 from .sample import Sample
 
@@ -30,12 +38,24 @@ _WORKSPACES: WeakKeyDictionary = WeakKeyDictionary()
 _TBR_MIRROR_PRIORITY = 100
 
 
-def TBR_stem_of(layer) -> str | None:
-    """The sample stem in a layer's metadata, if any."""
-    stem = layer.metadata.get(TBR_LAYER_STEM)
-    if not isinstance(stem, str) or not stem.strip():
-        return None
-    return SamplePaths(stem).stem
+def kind_of(layer) -> Kind | None:
+    """The kind of a plugin layer; None for other layers."""
+    return kind_in(layer.metadata)
+
+
+def _keep_view_only(layer) -> None:
+    """Keep ``layer`` non-editable and in pan & zoom, whatever napari or the
+    user sets (napari makes layers editable again, e.g. back in 2D)."""
+
+    def enforce(_event=None):
+        if layer.editable:
+            layer.editable = False
+        if layer.mode != "pan_zoom":
+            layer.mode = "pan_zoom"
+
+    layer.events.editable.connect(enforce)
+    layer.events.mode.connect(enforce)
+    enforce()
 
 
 class Workspace:
@@ -44,6 +64,10 @@ class Workspace:
         self._sample: Sample | None = None
         self._loading: JobHandle | None = None
         viewer.layers.events.removed.connect(self._on_removed)
+        # Imported here: saving uses the workspace's keys
+        from napari_roxas_ai._saving import install_unsaved_changes_guard
+
+        install_unsaved_changes_guard(viewer)
 
     # Singleton!
     @classmethod
@@ -68,12 +92,51 @@ class Workspace:
             )
 
     def TBR_mirror(self, keys: frozenset[Key]) -> None:
-        """Copy the sample's values of ``keys`` into its layers' metadata."""
+        """Copy the sample's values of ``keys`` into its data layers'
+        metadata."""
         sample = self._sample
         values = {key.value: sample.metadata.get(key) for key in keys}
         for layer in self._viewer.layers:
-            if TBR_stem_of(layer) == sample.paths.stem:
+            if kind_of(layer) in DATA:
                 layer.metadata.update(values)
+
+    # -- the plugin's layers --
+
+    def add(self, kind: Kind, layer, *, index: int | None = None):
+        """Add ``layer`` as a layer of ``kind`` (at ``index`` of the layer
+        list, else on top); returns it."""
+        layer.metadata[LayerKey.KIND.value] = kind.value
+        if kind in VIEW_ONLY:
+            _keep_view_only(layer)
+        if index is None:
+            self._viewer.add_layer(layer)
+        else:
+            self._viewer.layers.insert(index, layer)
+        return layer
+
+    def add_image(self, kind: Kind, data, **kwargs):
+        return self.add(kind, napari.layers.Image(data, **kwargs))
+
+    def add_labels(self, kind: Kind, data, **kwargs):
+        return self.add(kind, napari.layers.Labels(data, **kwargs))
+
+    def add_points(self, kind: Kind, data=None, **kwargs):
+        return self.add(kind, napari.layers.Points(data, **kwargs))
+
+    def add_shapes(self, kind: Kind, data=None, **kwargs):
+        return self.add(kind, napari.layers.Shapes(data, **kwargs))
+
+    def find(self, kind: Kind):
+        """The (topmost) layer of ``kind``, if there is one."""
+        for layer in reversed(self._viewer.layers):
+            if kind_of(layer) is kind:
+                return layer
+        return None
+
+    def find_all(self, kind: Kind) -> list:
+        return [
+            layer for layer in self._viewer.layers if kind_of(layer) is kind
+        ]
 
     def open(self, paths: SamplePaths) -> JobHandle:
         """Open the sample of ``paths`` and read its layers into the viewer
@@ -92,11 +155,12 @@ class Workspace:
 
     def _add_read_layer(self, layer_data: tuple) -> None:
         data, add_kwargs, layer_type = layer_data
+        kind = Kind(add_kwargs["metadata"][LayerKey.KIND.value])
         layer = napari.layers.Layer.create(data, add_kwargs, layer_type)
         path = add_kwargs["metadata"].get("path")
         if path:
             layer.metadata["file_path"] = path
-        self._viewer.add_layer(layer)
+        self.add(kind, layer)
 
     def _on_loaded(self, _handle: JobHandle) -> None:
         self._close_without_layers()
@@ -107,8 +171,11 @@ class Workspace:
             self._close_without_layers()
 
     def _close_without_layers(self) -> None:
-        if self.sample is not None and not any(
-            TBR_stem_of(layer) == self.sample.paths.stem
-            for layer in self._viewer.layers
+        if self.sample is None or any(
+            kind_of(layer) in DATA for layer in self._viewer.layers
         ):
-            self.sample = None
+            return
+        self.sample = None
+        for layer in list(self._viewer.layers):
+            if kind_of(layer) in GENERATED:
+                self._viewer.layers.remove(layer)
