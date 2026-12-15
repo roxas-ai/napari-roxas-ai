@@ -9,11 +9,16 @@ from magicgui.widgets import Container
 from qtpy.QtWidgets import QGridLayout, QLabel, QWidget
 
 from napari_roxas_ai._job_runner import JobButton
-from napari_roxas_ai._workspace import Workspace
+from napari_roxas_ai._workspace import (
+    FileState,
+    FileStatus,
+    SampleFile,
+    Workspace,
+    file_states,
+)
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from ._actions import start_saving
-from ._file_states import FileState, file_states
 
 if TYPE_CHECKING:
     import napari
@@ -24,13 +29,10 @@ COLUMNS = 2
 # The light of each state: its mark, color and meaning
 LIGHTS = {
     FileState.SAVED: ("●", "#3fb950", "saved"),
-    FileState.UNSAVED: ("●", "#d29922", "unsaved changes: Save writes them"),
-    FileState.OUTDATED: (
-        "●",
-        "#f85149",
-        "out of date: the cells or rings changed since they were measured "
-        "(measure again)",
-    ),
+    FileState.UNSAVED: ("●", "#e3b341", "unsaved changes: Save writes them"),
+    # Yellow too: either way, Save brings it up to date
+    FileState.REDRAWN: ("●", "#e3b341", "out of date: Save redraws it"),
+    FileState.OUTDATED: ("●", "#f85149", "out of date"),
     FileState.MISSING: ("✕", "#8b949e", "no file"),
 }
 
@@ -68,16 +70,25 @@ class SamplesSavingWidget(Container):
         self._workspace.state_changed.connect(self._refresh)
         self._refresh()
 
+    def _files(self) -> list[tuple[SampleFile, FileStatus]]:
+        if self._workspace.sample is None:
+            return []
+        return file_states(self._workspace.snapshot())
+
     def _refresh(self) -> None:
-        files = file_states(self._workspace)
+        files = self._files()
+        paths = None if not files else self._workspace.sample.paths
         while self._grid.count():
             self._grid.takeAt(0).widget().deleteLater()
-        for index, file in enumerate(files):
-            mark, color, meaning = LIGHTS[file.state]
+        for index, (file, status) in enumerate(files):
+            mark, color, meaning = LIGHTS[status.state]
             light = QLabel(mark)
             light.setStyleSheet(f"QLabel {{ color: {color}; }}")
             name = QLabel(file.label)
-            tooltip = f"{file.path.name}: {meaning}"
+            path = file.path(paths)
+            tooltip = f"{path.name if path else file.label}: {meaning}"
+            if status.detail:
+                tooltip += f" ({status.detail})"
             light.setToolTip(tooltip)
             name.setToolTip(tooltip)
             row, column = divmod(index, COLUMNS)
@@ -87,11 +98,17 @@ class SamplesSavingWidget(Container):
             self._grid.setColumnStretch(2 * column + 1, 1)
         self._lights.setVisible(bool(files))
         self._empty.setVisible(not files)
-        self._save_button.enabled = any(
-            file.state is FileState.UNSAVED for file in files
+        self._save_button.enabled = bool(files) and any(
+            file.needs_saving(self._workspace.snapshot(), status)
+            for file, status in files
         )
 
     @property
     def states(self) -> dict[str, FileState]:
         """The state shown for each file, by label."""
-        return {file.label: file.state for file in file_states(self._workspace)}
+        return {file.label: status.state for file, status in self._files()}
+
+    @property
+    def details(self) -> dict[str, str]:
+        """Why each file has its state, by label."""
+        return {file.label: status.detail for file, status in self._files()}

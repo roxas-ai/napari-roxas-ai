@@ -16,8 +16,10 @@ from napari_roxas_ai._measurements import _batch_sample_measurements as module
 from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
 from napari_roxas_ai._workspace import (
     NO_REFERENCE_SERIES,
+    RINGS,
+    Key,
+    SampleMetadata,
     SamplePaths,
-    rings_fingerprint,
 )
 
 IMAGE_WIDTH = 10
@@ -480,10 +482,17 @@ def test_measured_rings_go_to_the_table_not_the_rings_file(
     table = pd.read_csv(paths.rings_table, sep=";", encoding="utf-8-sig")
     assert list(table["MRW"]) == [100.0] * 3
     assert not paths.rings.exists()
-    # What the rings table was measured from: the measured boundaries
-    metadata = json.loads(paths.metadata.read_text(encoding="utf-8"))
-    assert metadata["measured_from"] == {
-        "rings_table": {"rings": rings_fingerprint(add_kwargs["features"])}
+    # What the rings table was measured from: the measured boundaries and
+    # the metadata values the measurement took
+    metadata = SampleMetadata.load(paths)
+    assert metadata[Key.SPATIAL_RESOLUTION] == SPATIAL_RESOLUTION
+    assert Key.SAMPLE_TYPE not in metadata
+    assert metadata[Key.BUILT_FROM] == {
+        "rings_table": {
+            "rings": RINGS.fingerprint(add_kwargs["features"]),
+            "spatial_resolution": metadata.fingerprint(Key.SPATIAL_RESOLUTION),
+            "sample_type": metadata.fingerprint(Key.SAMPLE_TYPE),
+        }
     }
 
 

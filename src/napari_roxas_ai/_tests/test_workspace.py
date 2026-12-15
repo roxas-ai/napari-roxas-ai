@@ -10,22 +10,29 @@ from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
 from napari_roxas_ai._jobs import Job, JobStatus, run_job_sync
 from napari_roxas_ai._saving._operations import save_sample
 from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
+from napari_roxas_ai._tests._sample_state import as_saved, states, unsaved
 from napari_roxas_ai._workspace import (
-    CELLS_TABLE,
-    RINGS_TABLE,
+    Data,
+    FileState,
     Key,
     Kind,
     Measurements,
-    Output,
     Part,
     Sample,
     SampleMetadata,
     SamplePaths,
+    SaveResult,
     Workspace,
-    cells_fingerprint,
-    measurement_sources,
-    rings_fingerprint,
+    built_from,
+    file_states,
+    files,
 )
+
+
+def save(snapshot):
+    outcome = run_job_sync(Job("save", save_sample, args=(snapshot,)))
+    assert outcome.status is JobStatus.SUCCEEDED, outcome.error
+    return outcome.result
 
 
 @pytest.fixture
@@ -224,7 +231,6 @@ def test_sample_set_reports_changed_keys(project):
     write_metadata(project, "tree", rings_outmost_complete_year=2000)
     sample = Sample(SamplePaths("tree"))
     assert sample.name == "tree"
-    sample.stale.clear()
     reported = []
     sample.changed.connect(lambda keys, part: reported.append((keys, part)))
 
@@ -232,28 +238,22 @@ def test_sample_set_reports_changed_keys(project):
     assert not sample.is_unsaved and reported == []
 
     sample.set({Key.SAMPLE_TYPE: "conifer"})
-    assert sample.dirty == {Part.METADATA}
-    assert sample.stale == set()  # no output is drawn from the sample type
-
+    assert unsaved(sample) == {Data.METADATA}
     sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2001})
-    assert sample.stale == {Output.ANNOTATED_IMAGE, Output.REFERENCE_PLOT}
     assert reported == [
         (frozenset({Key.SAMPLE_TYPE}), Part.METADATA),
         (frozenset({Key.RINGS_OUTMOST_COMPLETE_YEAR}), Part.METADATA),
     ]
-    assert sample.revision == 2
+
+    # Back as the file has it: saved
+    sample.set({Key.SAMPLE_TYPE: None, Key.RINGS_OUTMOST_COMPLETE_YEAR: 2000})
+    assert not sample.is_unsaved
 
 
-def test_outputs_without_a_file_start_stale(project):
-    write_metadata(project, "tree")
-    assert Sample(SamplePaths("tree")).stale == {
-        Output.ANNOTATED_IMAGE,
-        Output.REFERENCE_PLOT,
-    }
-    (project / "tree_annotated.jpg").write_bytes(b"")
-    (project / "tree_ReferenceSeries.jpg").write_bytes(b"")
+def test_a_sample_without_files_has_nothing_unsaved(project):
     sample = Sample(SamplePaths("tree"))
-    assert sample.stale == set() and not sample.is_unsaved
+    assert not sample.is_unsaved
+    assert state_of(sample)["metadata"] is FileState.MISSING
 
 
 def measured_sample(project, year=2000):
@@ -274,6 +274,11 @@ def test_measurements_are_read_with_the_sample(project):
     assert list(sample.measurements.cells["CID"]) == [1, 2]
     assert list(sample.measurements.rings["YEAR"]) == [1999, 2000]
     assert sample.measurements.cwt == {"circles": []}
+    assert not sample.is_unsaved
+    # Fingerprinted as their files are
+    assert sample.fingerprint(Data.CWT) == files.CWT.fingerprint(
+        (project / "tree.cwt.json").read_bytes()
+    )
     assert Sample(SamplePaths("other")).measurements == Measurements()
 
 
@@ -285,11 +290,54 @@ def test_a_new_outmost_year_renumbers_the_measured_years(project):
     assert list(sample.measurements.rings["YEAR"]) == [2009, 2010]
     assert list(sample.measurements.cells["YEAR"]) == [2009, 2010]
     assert sample.measurements.cwt == {"circles": []}
-    assert sample.dirty == {Part.METADATA, Part.MEASUREMENTS}
+    assert unsaved(sample) == {
+        Data.METADATA,
+        Data.CELLS_TABLE,
+        Data.RINGS_TABLE,
+    }
 
+    # Renumbered back: as the files have them
+    sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2000})
+    assert list(sample.measurements.rings["YEAR"]) == [1999, 2000]
+    assert not sample.is_unsaved
+
+
+def test_saving_records_what_was_written(project):
+    write_metadata(project, "tree")
+    sample = Sample(SamplePaths("tree"))
+    sample.set({Key.SAMPLE_TYPE: "conifer"})
+    snapshot = sample.snapshot()
+    result = save(snapshot)
+
+    # Changed while saving: unsaved still
+    sample.set({Key.SAMPLE_TYPE: "broadleaf"})
+    sample.saved(result)
+    assert unsaved(sample) == {Data.METADATA}
+
+    # Values found while saving: set, but not unsaved
+    reported = []
+    sample.changed.connect(lambda keys, part: reported.append(keys))
+    sample.saved(
+        SaveResult(
+            written={
+                Data.METADATA: sample.metadata.with_values(
+                    {Key.REFERENCE_SERIES: "RAL16A"}
+                ).fingerprint()
+            },
+            values={Key.REFERENCE_SERIES: "RAL16A"},
+        )
+    )
+    assert not sample.is_unsaved
+    assert sample.metadata[Key.REFERENCE_SERIES] == "RAL16A"
+    assert reported == [frozenset({Key.REFERENCE_SERIES})]
+
+
+# -- The files of a sample --
 
 CELLS = np.zeros((4, 4), dtype=np.uint8)
 CELLS[1, 1] = 1
+OTHER_CELLS = CELLS.copy()
+OTHER_CELLS[2, 2] = 1
 BOUNDARY = [[1.23456, 0.0], [1.23456, 3.0]]
 
 
@@ -297,77 +345,198 @@ def rings_of(boundary=BOUNDARY, year=2000):
     return pd.DataFrame({"RBXY": [boundary], "YEAR": [year]})
 
 
-def measured_from(sample, measurement, cells=CELLS, rings=None):
-    """Measure (as far as fingerprints go) ``cells`` and ``rings``, the
-    sample's current ones."""
+def state_of(sample) -> dict:
+    return {
+        file.name: status.state
+        for file, status in file_states(sample.snapshot())
+    }
+
+
+def detail_of(sample, name) -> str:
+    return dict(
+        (file.name, status.detail)
+        for file, status in file_states(sample.snapshot())
+    )[name]
+
+
+def segmented(project, scan="scan-1", cells=CELLS, rings=None):
+    """A sample whose cells and rings were segmented from ``scan`` and
+    saved."""
+    sample = measured_sample(project)
     rings = rings_of() if rings is None else rings
-    sample.set({Key.MEASURED_FROM: measurement_sources(measurement, cells, rings)})
-    sample.set_fingerprint(Part.CELLS, cells_fingerprint(cells))
-    sample.set_fingerprint(Part.RINGS, rings_fingerprint(rings))
+    sample.set_fingerprint(Data.SCAN, scan, saved=True)
+    sample.set_fingerprint(Data.CELLS, files.CELLS.fingerprint(cells), saved=True)
+    sample.set_fingerprint(Data.RINGS, files.RINGS.fingerprint(rings), saved=True)
+    sample.built(
+        {
+            **built_from("cells", {Data.SCAN: scan}),
+            **built_from("rings", {Data.SCAN: scan}),
+        }
+    )
+    return sample
 
 
-def test_changed_cells_or_rings_make_their_measurements_out_of_date(project):
-    sample = measured_sample(project)
-    measured = sample.measurements
-    assert sample.out_of_date == frozenset()  # never measured with them
-    measured_from(sample, "both")
-    assert sample.out_of_date == frozenset()
-
-    # Measured both: each table depends on the cells and the rings
-    other = CELLS.copy()
-    other[2, 2] = 1
-    sample.set_fingerprint(Part.CELLS, cells_fingerprint(other))
-    sample.layer_changed(Part.CELLS)
-    assert sample.out_of_date == {CELLS_TABLE, RINGS_TABLE}
-    # Kept: only measuring again replaces them
-    assert sample.measurements is measured
-    assert sample.dirty == {Part.METADATA, Part.CELLS}
-
-    # Changed back: up to date again
-    sample.set_fingerprint(Part.CELLS, cells_fingerprint(CELLS * 255))
-    assert sample.out_of_date == frozenset()
+def measure(sample, *names, inputs=(Data.CELLS, Data.RINGS)):
+    """Record ``names`` as measured from the sample's current ``inputs``."""
+    used = {item: sample.fingerprint(item) for item in inputs}
+    for name in names:
+        sample.built(built_from(name, used))
 
 
-def test_measurements_depend_on_what_was_measured(project):
-    sample = measured_sample(project)
-    measured_from(sample, "rings")
-    other = CELLS.copy()
-    other[2, 2] = 1
+def test_a_changed_input_makes_a_data_file_out_of_date(project):
+    sample = segmented(project)
+    measure(sample, "cells_table", "cwt", "rings_table")
+    as_saved(sample)
+    assert state_of(sample)["cells_table"] is FileState.SAVED
 
-    sample.set_fingerprint(Part.CELLS, cells_fingerprint(other))
-    assert sample.out_of_date == frozenset()
+    sample.set_fingerprint(Data.CELLS, files.CELLS.fingerprint(OTHER_CELLS))
 
+    states = state_of(sample)
+    assert states["cells"] is FileState.UNSAVED  # Save writes the cells
+    # Measured both: each table depends on the cells
+    assert states["cells_table"] is FileState.OUTDATED
+    assert states["cwt"] is FileState.OUTDATED
+    assert states["rings_table"] is FileState.OUTDATED
+    assert detail_of(sample, "cells_table") == "measure again: the cells changed"
+
+    # Back as measured: saved
+    sample.set_fingerprint(Data.CELLS, files.CELLS.fingerprint(CELLS * 255))
+    assert state_of(sample)["cells_table"] is FileState.SAVED
+
+
+def test_out_of_date_beats_unsaved(project):
+    sample = segmented(project)
+    measure(sample, "cells_table")
+    sample.set_measurements(
+        sample.measurements.updated(Measurements(cells=pd.DataFrame({"A": [1]})))
+    )
+    assert state_of(sample)["cells_table"] is FileState.UNSAVED
+
+    sample.set_fingerprint(Data.CELLS, files.CELLS.fingerprint(OTHER_CELLS))
+    assert state_of(sample)["cells_table"] is FileState.OUTDATED
+
+
+def test_out_of_date_spreads_down(project):
+    """A new scan: the cells and rings are out of date, and so is what was
+    measured from them; the annotated image is redrawn."""
+    sample = segmented(project)
+    measure(sample, "cells_table", "rings_table")
+    (project / "tree_annotated.jpg").write_bytes(b"")
+    sample.built(
+        {"annotated_image": files.ANNOTATED_IMAGE.inputs(sample)}
+    )
+    as_saved(sample)
+
+    sample.set_fingerprint(Data.SCAN, "scan-2", saved=True)
+
+    states = state_of(sample)
+    assert states["cells"] is FileState.OUTDATED
+    assert detail_of(sample, "cells") == "segment the cells again: the scan changed"
+    assert states["cells_table"] is FileState.OUTDATED
+    assert detail_of(sample, "cells_table") == (
+        "measure again: the cells and the rings out of date"
+    )
+    assert states["annotated_image"] is FileState.REDRAWN
+    assert states["metadata"] is FileState.SAVED
+
+
+def test_a_file_depends_only_on_what_it_was_measured_from(project):
+    sample = segmented(project)
+    measure(sample, "rings_table", inputs=(Data.RINGS,))
+    as_saved(sample)
+
+    sample.set_fingerprint(Data.CELLS, files.CELLS.fingerprint(OTHER_CELLS))
     # Other years, the same boundaries
-    sample.set_fingerprint(Part.RINGS, rings_fingerprint(rings_of(year=2010)))
-    assert sample.out_of_date == frozenset()
+    sample.set_fingerprint(Data.RINGS, files.RINGS.fingerprint(rings_of(year=2010)))
+    assert state_of(sample)["rings_table"] is FileState.SAVED
 
-    moved = [[2.0, 0.0], [2.0, 3.0]]
-    sample.set_fingerprint(Part.RINGS, rings_fingerprint(rings_of(moved)))
-    assert sample.out_of_date == {RINGS_TABLE}
+    moved = rings_of([[2.0, 0.0], [2.0, 3.0]])
+    sample.set_fingerprint(Data.RINGS, files.RINGS.fingerprint(moved))
+    assert state_of(sample)["rings_table"] is FileState.OUTDATED
 
-    # Without a layer, unknown: not out of date
-    sample.set_fingerprint(Part.RINGS, None)
-    assert sample.out_of_date == frozenset()
+    # Without a rings layer, unknown: not out of date
+    sample.set_fingerprint(Data.RINGS, None)
+    assert state_of(sample)["rings_table"] is FileState.SAVED
 
 
-def test_a_sample_is_saved_unless_it_changed_meanwhile(project):
-    write_metadata(project, "tree")
-    sample = Sample(SamplePaths("tree"))
-    sample.set({Key.SAMPLE_TYPE: "conifer"})
-    snapshot = sample.snapshot()
+def test_files_without_a_record_are_out_of_date(project):
+    # Not known what they were measured from (e.g. measured before records
+    # were kept): a change of the cells could not tell
+    sample = measured_sample(project)
+    (project / "tree.cells.png").write_bytes(b"")
+    sample.set_fingerprint(Data.CELLS, files.CELLS.fingerprint(CELLS), saved=True)
+    states = state_of(sample)
+    assert states["cells_table"] is FileState.OUTDATED
+    assert detail_of(sample, "cells_table") == (
+        "measure again: not known what it was made from"
+    )
+    assert states["cells"] is FileState.OUTDATED
+    assert detail_of(sample, "cells") == (
+        "segment the cells again: not known what it was made from"
+    )
 
-    sample.set({Key.SAMPLE_TYPE: "broadleaf"})
-    sample.saved(snapshot)
-    assert sample.dirty == {Part.METADATA}
 
-    snapshot = sample.snapshot()
-    reported = []
-    sample.changed.connect(lambda keys, part: reported.append(keys))
-    # Found while saving: set, but not unsaved
-    sample.saved(snapshot, {Key.REFERENCE_SERIES: "RAL16A"})
-    assert not sample.is_unsaved and sample.stale == set()
-    assert sample.metadata[Key.REFERENCE_SERIES] == "RAL16A"
-    assert reported == [frozenset({Key.REFERENCE_SERIES})]
+def test_rendered_files_are_redrawn_when_their_inputs_change(project):
+    sample = segmented(project)
+    assert state_of(sample)["reference_plot"] is FileState.REDRAWN  # no file
+
+    # Drawn: its record kept, its file written
+    sample.built({"reference_plot": files.REFERENCE_PLOT.inputs(sample)})
+    (project / "tree_ReferenceSeries.jpg").write_bytes(b"")
+    as_saved(sample)
+    assert state_of(sample)["reference_plot"] is FileState.SAVED
+
+    sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2010})
+    assert state_of(sample)["reference_plot"] is FileState.REDRAWN
+    assert detail_of(sample, "reference_plot") == "the outermost year changed"
+
+    # It can't be drawn without rings
+    sample.set_fingerprint(Data.RINGS, None)
+    assert state_of(sample)["reference_plot"] is FileState.OUTDATED
+
+
+def test_a_rendered_file_that_could_not_be_drawn_is_missing(project):
+    """E.g. no crossdating file: drawn from these inputs, no file."""
+    sample = segmented(project)
+    sample.built({"reference_plot": files.REFERENCE_PLOT.inputs(sample)})
+    assert state_of(sample)["reference_plot"] is FileState.MISSING
+
+    sample.set({Key.REFERENCE_SERIES: "RAL16A"})
+    assert state_of(sample)["reference_plot"] is FileState.REDRAWN
+
+
+def test_rendered_files_without_a_record_are_redrawn(project):
+    sample = segmented(project)
+    (project / "tree_annotated.jpg").write_bytes(b"")
+    as_saved(sample)
+    assert state_of(sample)["annotated_image"] is FileState.REDRAWN
+    assert detail_of(sample, "annotated_image") == (
+        "not known what it was drawn from"
+    )
+
+
+def test_a_rendered_file_is_redrawn_with_what_it_was_drawn_without(project):
+    sample = segmented(project)
+    sample.set_fingerprint(Data.CELLS, None)
+    sample.built({"annotated_image": files.ANNOTATED_IMAGE.inputs(sample)})
+    (project / "tree_annotated.jpg").write_bytes(b"")
+    assert state_of(sample)["annotated_image"] is FileState.SAVED
+
+    sample.set_fingerprint(Data.CELLS, files.CELLS.fingerprint(CELLS))
+    assert state_of(sample)["annotated_image"] is FileState.REDRAWN
+    assert detail_of(sample, "annotated_image") == "the cells changed"
+
+
+def test_the_annotated_image_needs_the_scan_and_cells_or_rings(project):
+    sample = segmented(project)
+    sample.set_fingerprint(Data.RINGS, None)
+    assert state_of(sample)["annotated_image"] is FileState.REDRAWN
+
+    sample.set_fingerprint(Data.CELLS, None)
+    assert state_of(sample)["annotated_image"] is FileState.MISSING
+    sample.set_fingerprint(Data.CELLS, files.CELLS.fingerprint(CELLS))
+    sample.set_fingerprint(Data.SCAN, None)
+    assert state_of(sample)["annotated_image"] is FileState.MISSING
 
 
 # -- Workspace --
@@ -457,7 +626,7 @@ def test_closing_the_sample_removes_its_generated_layers(
     assert list(viewer.layers) == [edit]
 
 
-def test_read_layers_start_saved_and_their_changes_are_the_samples(
+def test_read_layers_are_saved_and_their_changes_are_the_samples(
     project, make_napari_viewer, sync_runner
 ):
     measured_sample(project)
@@ -468,40 +637,37 @@ def test_read_layers_start_saved_and_their_changes_are_the_samples(
     ws = Workspace.of(viewer)
     ws.open(SamplePaths("tree"))
     sample = ws.sample
-    sample.stale.clear()
     assert not ws.is_unsaved
 
     cells = ws.find(Kind.CELLS)
+    original = cells.data
     cells.data = np.ones((4, 4), dtype=int)
 
-    assert sample.dirty == {Part.CELLS}
-    assert sample.stale == {Output.ANNOTATED_IMAGE}
+    assert unsaved(sample) == {Data.CELLS}
     # The measurements are kept
     assert sample.measurements.cells is not None
     assert sample.measurements.cwt is not None
     assert sample.measurements.rings is not None
 
+    # The same cells again: saved
+    cells.data = original.copy()
+    assert not sample.is_unsaved
 
-def test_ring_years_keep_the_rings_measured_their_boundaries_not(
-    project, make_napari_viewer
-):
+
+def test_ring_years_are_no_change_of_the_rings(project, make_napari_viewer):
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
     sample = ws.sample = measured_sample(project)
     rings = ws.add_labels(
         Kind.RINGS, np.zeros((4, 4), dtype=np.uint8), features=rings_of()
     )
-    table = sample.measurements.rings
-    sample.set(
-        {Key.MEASURED_FROM: measurement_sources("rings", rings=rings.features)}
-    )
+    as_saved(sample)
 
     rings.features = rings_of(year=2010)
-    assert sample.out_of_date == frozenset()
+    assert not sample.is_unsaved
 
     rings.features = rings_of([[2.0, 0.0], [2.0, 3.0]], year=2010)
-    assert sample.out_of_date == {RINGS_TABLE}
-    assert sample.measurements.rings is table
+    assert unsaved(sample) == {Data.RINGS}
 
 
 def test_out_of_date_measurements_stay_so_after_saving_and_reloading(
@@ -516,46 +682,46 @@ def test_out_of_date_measurements_stay_so_after_saving_and_reloading(
         ws.open(SamplePaths("tree"))
         return ws.sample
 
-    def save():
-        sample = ws.sample
-        snapshot = ws.snapshot()
-        outcome = run_job_sync(Job("save", save_sample, args=(snapshot,)))
-        assert outcome.status is JobStatus.SUCCEEDED, outcome.error
-        sample.saved(snapshot, outcome.result)
+    def save_open_sample():
+        ws.sample.saved(save(ws.snapshot()))
 
     sample = ws.sample = measured_sample(project)
-    cells = ws.add_labels(Kind.CELLS, CELLS)
+    ws.add_labels(Kind.CELLS, CELLS)
     # Rings as the plugin makes them (completed to the image's edges)
     features, _, _ = update_rings_geometries(rings_of(), 2000, (4, 4))
-    rings = ws.add_labels(
+    ws.add_labels(
         Kind.RINGS, np.zeros((4, 4), dtype=np.uint8), features=features
     )
-    sample.set(
+    # As segmentation records them
+    sample.built(
         {
-            Key.MEASURED_FROM: measurement_sources(
-                "both", cells.data, rings.features
-            )
+            **built_from("cells", {Data.SCAN: "scan-1"}),
+            **built_from("rings", {Data.SCAN: "scan-1"}),
         }
     )
-    save()
+    measure(sample, "cells_table", "cwt", "rings_table")
+    save_open_sample()
+    assert not sample.is_unsaved
 
     # Read back: the same fingerprints
     sample = reopen()
     assert ws.find(Kind.CELLS) is not None and ws.find(Kind.RINGS) is not None
-    assert sample.out_of_date == frozenset()
+    assert not sample.is_unsaved
+    assert states(ws)["cells_table"] is FileState.SAVED
 
     edited = CELLS.copy()
     edited[3, 3] = 1
     ws.find(Kind.CELLS).data = edited
-    assert sample.out_of_date == {CELLS_TABLE, RINGS_TABLE}
-    save()
+    assert states(ws)["cells_table"] is FileState.OUTDATED
+    save_open_sample()
     # The out of date files are kept
     assert (project / "tree.cells_table.csv").exists()
     assert (project / "tree.rings_table.csv").exists()
     assert (project / "tree.cwt.json").exists()
 
-    sample = reopen()
-    assert sample.out_of_date == {CELLS_TABLE, RINGS_TABLE}
+    reopen()
+    assert states(ws)["cells_table"] is FileState.OUTDATED
+    assert states(ws)["rings_table"] is FileState.OUTDATED
 
 
 def test_unapplied_edits_are_unsaved_until_their_layer_goes(

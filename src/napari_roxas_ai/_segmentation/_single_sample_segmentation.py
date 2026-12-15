@@ -26,7 +26,14 @@ from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._utils import make_binary_labels_colormap
-from napari_roxas_ai._workspace import Key, Kind, Sample, Workspace
+from napari_roxas_ai._workspace import (
+    Data,
+    Key,
+    Kind,
+    Sample,
+    Workspace,
+    built_from,
+)
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from .._utils._metadata_keys import SAMPLE_METADATA_PREFIXES
@@ -178,6 +185,17 @@ def apply_segmentation_results_to_viewer(
         rings_layer.data = new_rings_raster
         rings_layer.colormap = new_colormap
 
+    # Segmented from the scan (see ``_workspace.files``)
+    scan = sample.fingerprint(Data.SCAN)
+    if scan is not None:
+        records = {}
+        for name in ("cells", "rings"):
+            if name in results:
+                records.update(built_from(name, {Data.SCAN: scan}))
+        values[Key.BUILT_FROM] = {
+            **(sample.metadata.get(Key.BUILT_FROM) or {}),
+            **records,
+        }
     sample.set(values)
 
 

@@ -15,14 +15,14 @@ from napari.utils.notifications import show_error
 from qtpy.QtWidgets import QMessageBox
 
 from napari_roxas_ai._jobs import Job, JobStatus, run_job_sync
-from napari_roxas_ai._workspace import DATA, Kind, Part, Workspace, kind_of
+from napari_roxas_ai._workspace import DATA, Data, Kind, Workspace, kind_of
 
 from ._operations import save_sample
 
 if TYPE_CHECKING:
     import napari
 
-_LAYER_PARTS = {Kind.CELLS: Part.CELLS, Kind.RINGS: Part.RINGS}
+_LAYER_DATA = {Kind.CELLS: Data.CELLS, Kind.RINGS: Data.RINGS}
 
 
 def install_unsaved_changes_guard(viewer: "napari.viewer.Viewer") -> None:
@@ -63,7 +63,8 @@ def _lost_changes(viewer, removed_layers) -> tuple[list[str], list[str]]:
             unsaved += [
                 layer.name
                 for layer in removed_data
-                if _LAYER_PARTS.get(kind_of(layer)) in sample.dirty
+                if kind_of(layer) in _LAYER_DATA
+                and sample.unsaved(_LAYER_DATA[kind_of(layer)])
             ]
     editing = workspace.editing
     not_applied = (
@@ -110,6 +111,6 @@ def _confirm_removal(viewer, removed_layers) -> bool:
         if outcome.status is not JobStatus.SUCCEEDED:
             show_error(f"Saving failed: {outcome.error}")
             return False
-        workspace.sample.saved(snapshot, outcome.result)
+        workspace.sample.saved(outcome.result)
         return True
     return clicked is discard_button

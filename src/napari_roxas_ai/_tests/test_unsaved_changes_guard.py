@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 from qtpy.QtWidgets import QMessageBox
 
+from napari_roxas_ai._tests._sample_state import as_saved
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._workspace import Key, Kind, Sample, SamplePaths, Workspace
 
@@ -38,7 +39,7 @@ def _viewer_with_cells(make_napari_viewer, tmp_path, name, dirty):
         Kind.CELLS, np.zeros((5, 5), dtype=np.uint8), name=name
     )
     if not dirty:
-        ws.sample.dirty.clear()
+        as_saved(ws.sample)
     viewer.layers.selection = {layer}
     return viewer
 

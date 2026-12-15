@@ -92,9 +92,9 @@ class Key(str, Enum):
     MEAS_CREATED_AT = "meas_created_at"
     MEAS_BY = "meas_by"
     SW_VERSION = "sw_version"
-    # What each measurement file was measured from: the fingerprints of the
-    # cells and rings (see ``fingerprints``)
-    MEASURED_FROM = "measured_from"
+    # What each file of the sample was made from: the fingerprints of its
+    # inputs when it was made (see ``files``)
+    BUILT_FROM = "built_from"
 
     # The measurement parameters (cell wall thickness processing); also the
     # keys of the measurement config
@@ -144,7 +144,7 @@ SPEC: dict[Key, KeySpec] = {
     Key.MEAS_CREATED_AT: KeySpec(str),
     Key.MEAS_BY: KeySpec(str),
     Key.SW_VERSION: KeySpec(str),
-    Key.MEASURED_FROM: KeySpec(dict),
+    Key.BUILT_FROM: KeySpec(dict),
     Key.CLUSTER_DBL_CWT_THRESHOLD: KeySpec(float, decimals=2),
     Key.RELWIDTH_CWT_INTEGRATION: KeySpec(float, decimals=2),
     Key.LOWER_LIMIT_CWT_IQR_MULTIPLIER: KeySpec(float, decimals=2),
@@ -159,7 +159,7 @@ NO_REFERENCE_SERIES = "NA"
 
 
 class Part(Enum):
-    """What of a sample can be unsaved."""
+    """What of a sample changed (see ``Sample.changed``)."""
 
     CELLS = "cells"
     RINGS = "rings"
@@ -175,23 +175,23 @@ class Output(Enum):
     REFERENCE_PLOT = "reference_plot"
 
 
-# What each output is drawn from: a change to one of its parts or keys
-# makes it stale
-OUTPUT_INPUTS: dict[Output, tuple[frozenset[Part], frozenset[Key]]] = {
-    Output.ANNOTATED_IMAGE: (
-        frozenset({Part.CELLS, Part.RINGS}),
-        frozenset({Key.RINGS_OUTMOST_COMPLETE_YEAR}),
-    ),
-    Output.REFERENCE_PLOT: (
-        frozenset({Part.RINGS}),
-        frozenset(
-            {
-                Key.RINGS_OUTMOST_COMPLETE_YEAR,
-                Key.REFERENCE_SERIES,
-                Key.SPATIAL_RESOLUTION,
-            }
-        ),
-    ),
-}
+class Data(Enum):
+    """What a sample holds, each kept in a file of its own; its value names
+    it in ``Key.BUILT_FROM``."""
+
+    SCAN = "scan"
+    CELLS = "cells"
+    RINGS = "rings"
+    METADATA = "metadata"
+    CELLS_TABLE = "cells_table"
+    RINGS_TABLE = "rings_table"
+    CWT = "cwt"
+
+
+# Something a file is made from: data, or a metadata value
+Input = Data | Key
 
 assert set(SPEC) == set(Key), "every Key needs a KeySpec"
+assert not {data.value for data in Data} & {key.value for key in Key}, (
+    "inputs are named by their value in Key.BUILT_FROM"
+)

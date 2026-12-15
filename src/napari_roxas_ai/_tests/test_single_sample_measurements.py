@@ -6,12 +6,13 @@ import pandas as pd
 import pytest
 
 from napari_roxas_ai._job_runner import _runner
+from napari_roxas_ai._tests._sample_state import as_saved, states, unsaved
 from napari_roxas_ai._workspace import (
-    CELLS_TABLE as CELLS_TABLE_FILE,
+    Data,
     Key,
     Kind,
     Measurements,
-    Part,
+    FileState,
     Sample,
     SamplePaths,
     Workspace,
@@ -155,15 +156,21 @@ def measuring(monkeypatch):
     return calls
 
 
+SEGMENTED = {"cells": {"scan": "scan"}, "rings": {"scan": "scan"}}
+
+
 def add_sample_layer(viewer, directory, kind, **features):
     """A layer of the sample "sample_1" in ``directory``, with its metadata
-    file; the sample is open."""
+    file (its cells and rings as segmentation records them); the sample is
+    open."""
     metadata = {
         "sample_name": "sample_1",
         "spatial_resolution": 1.0,
         "sample_type": "conifer",
     }
-    (directory / "sample_1.metadata.json").write_text(json.dumps(metadata))
+    (directory / "sample_1.metadata.json").write_text(
+        json.dumps({**metadata, "built_from": SEGMENTED})
+    )
     workspace = Workspace.of(viewer)
     if workspace.sample is None:
         workspace.sample = Sample(SamplePaths(str(directory / "sample_1")))
@@ -190,7 +197,7 @@ def test_measuring_writes_nothing_the_results_are_unsaved(
         viewer, project, "rings", RBXY=[[[0, 0], [0, 9]]], YEAR=[2019]
     )
     sample = Workspace.of(viewer).sample
-    sample.dirty.clear()
+    as_saved(sample)
     widget = SingleSampleMeasurementsWidget(viewer)
 
     widget._run_analysis_button.press()
@@ -202,8 +209,26 @@ def test_measuring_writes_nothing_the_results_are_unsaved(
     assert sample.measurements.rings is RINGS_TABLE
     # The layers keep their geometry only
     assert list(rings.features["YEAR"]) == [2019]
-    # The cleaned cells, the measurements and the run's values
-    assert sample.dirty == {Part.CELLS, Part.MEASUREMENTS, Part.METADATA}
+    # The measurements and the run's values; the cleaning changed no cell
+    assert unsaved(sample) == {
+        Data.CELLS_TABLE,
+        Data.RINGS_TABLE,
+        Data.CWT,
+        Data.METADATA,
+    }
+    # What they were measured from
+    measured_from = {
+        "cells": sample.fingerprint(Data.CELLS),
+        "rings": sample.fingerprint(Data.RINGS),
+        "spatial_resolution": sample.fingerprint(Key.SPATIAL_RESOLUTION),
+        "sample_type": sample.fingerprint(Key.SAMPLE_TYPE),
+    }
+    assert sample.metadata[Key.BUILT_FROM] == {
+        **SEGMENTED,
+        "cells_table": measured_from,
+        "cwt": measured_from,
+        "rings_table": measured_from,
+    }
     assert sample.metadata[Key.MEAS_CREATED_AT]
     assert isinstance(sample.metadata[Key.CLUSTER_DBL_CWT_THRESHOLD], float)
     assert widget._run_analysis_button.enabled
@@ -226,12 +251,14 @@ def test_measured_cells_show_their_cwt_circles(
     circles = Workspace.of(viewer).find(Kind.CWT_CIRCLES)
     assert circles is not None and "cwt_data" not in circles.metadata
 
-    assert sample.out_of_date == frozenset()
+    workspace = Workspace.of(viewer)
+    assert states(workspace)["cells_table"] is FileState.UNSAVED
 
     # New cells: the circles stay, out of date with the cells table
     cells.data = np.ones((10, 10), dtype=np.uint8)
-    assert Workspace.of(viewer).find(Kind.CWT_CIRCLES) is circles
-    assert sample.out_of_date == {CELLS_TABLE_FILE}
+    assert workspace.find(Kind.CWT_CIRCLES) is circles
+    assert states(workspace)["cells_table"] is FileState.OUTDATED
+    assert states(workspace)["cwt"] is FileState.OUTDATED
 
 
 def test_measuring_the_cells_keeps_the_rings_table(

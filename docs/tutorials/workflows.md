@@ -206,7 +206,7 @@ Open **Plugins > ROXAS AI > 7 - Visual crossdating** to verify ring counts and c
 
 ### Step 6: Saving Verified Annotations
 
-Click **Save** in **8 - Save cells & rings editing**, at the bottom of the Manual Editing group. Its lights show which files are saved (green), unsaved (yellow), out of date (red) or absent (gray ✕).
+Click **Save** in **8 - Save cells & rings editing**, at the bottom of the Manual Editing group. Its lights show which files are saved (green), unsaved or redrawn by Save (yellow), out of date until made again (red) or absent (gray ✕).
 
 - **Everything is kept in memory until saved**: segmentation, edits, year changes, cross-dating and measurements. Saving writes only what changed:
     - `.cells.png`, `.rings.svg` and `.metadata.json`;

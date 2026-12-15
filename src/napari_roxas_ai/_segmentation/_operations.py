@@ -13,7 +13,14 @@ from PIL import Image
 from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
 from napari_roxas_ai._jobs import Message, Progress
 from napari_roxas_ai._reader import read_scan_file
-from napari_roxas_ai._workspace import Key, SampleMetadata, SamplePaths
+from napari_roxas_ai._workspace import (
+    SCAN,
+    Data,
+    Key,
+    SampleMetadata,
+    SamplePaths,
+    built_from,
+)
 from napari_roxas_ai._writer import write_cells, write_rings
 from napari_roxas_ai._writer.annotated import save_sample_annotated_image
 
@@ -182,6 +189,17 @@ def segment_samples(
                     datetime.now().isoformat()
                 )
 
+            # Segmented from the scan (see ``_workspace.files``)
+            scan = {Data.SCAN: SCAN.fingerprint(scan_data)}
+            records = {}
+            if cells_model is not None:
+                records.update(built_from("cells", scan))
+            if rings_model is not None:
+                records.update(built_from("rings", scan))
+            values[Key.BUILT_FROM] = {
+                **(metadata.get(Key.BUILT_FROM) or {}),
+                **records,
+            }
             metadata.with_values(values).save(paths)
 
             # Annotated image: cells and rings (if any) drawn onto the scan.

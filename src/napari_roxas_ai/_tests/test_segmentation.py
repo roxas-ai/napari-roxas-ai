@@ -14,7 +14,8 @@ import torch
 from PIL import Image
 
 from napari_roxas_ai._jobs import Job, JobStatus, Message, run_job_sync
-from napari_roxas_ai._workspace import Key, Kind, Part, Workspace
+from napari_roxas_ai._tests._sample_state import unsaved
+from napari_roxas_ai._workspace import Data, Key, Kind, Workspace
 
 
 # Helper function to create a test image
@@ -129,17 +130,17 @@ class TestSingleSampleSegmentation:
     """Tests for single sample segmentation functionality."""
 
     def test_added_result_layers_are_unsaved(self, make_napari_viewer, tmp_path):
-        """New segmentation layers are unsaved, and so are the outputs drawn
-        from them; nothing is written."""
+        """New segmentation layers are unsaved, recorded as segmented from
+        the scan; nothing is written."""
         from napari_roxas_ai._segmentation import _single_sample_segmentation
         from napari_roxas_ai._segmentation._single_sample_segmentation import (
             SingleSampleSegmentationWidget,
         )
 
+        from napari_roxas_ai._tests._sample_state import unsaved
         from napari_roxas_ai._workspace import (
+            Data,
             Key,
-            Output,
-            Part,
             Sample,
             SampleMetadata,
             SamplePaths,
@@ -150,7 +151,6 @@ class TestSingleSampleSegmentation:
         sample = Workspace.of(viewer).sample = Sample(
             SamplePaths((tmp_path / "sample_01").as_posix()), SampleMetadata()
         )
-        sample.stale.clear()
         scan_layer = Workspace.of(viewer).add_image(Kind.SCAN, create_test_image(),
             name="sample_01.scan",
             metadata={"sample_name": "sample_01", "sample_stem_path": "sample_01"},
@@ -171,8 +171,10 @@ class TestSingleSampleSegmentation:
         }
         SingleSampleSegmentationWidget._add_result_layers(dummy_self, results)
 
-        assert sample.dirty == {Part.CELLS, Part.METADATA}
-        assert sample.stale == {Output.ANNOTATED_IMAGE}
+        assert unsaved(sample) == {Data.CELLS, Data.METADATA}
+        assert sample.metadata[Key.BUILT_FROM] == {
+            "cells": {"scan": sample.fingerprint(Data.SCAN)}
+        }
         assert list(tmp_path.iterdir()) == []
         # The run's values are the sample's
         assert sample.metadata[Key.CELLS_SEGMENTATION_MODEL] == "TEST_FAKE_CELLS.pth"
@@ -472,7 +474,7 @@ class TestSingleSegmentationWidget:
         widget._run_segmentation_button.press()
 
         sample = Workspace.of(viewer).sample
-        assert {Part.CELLS, Part.RINGS} <= sample.dirty
+        assert {Data.CELLS, Data.RINGS} <= unsaved(sample)
         # Without the decay analysis
         assert viewer.layers["sample_01.cells"].metadata["cells_decay_model"] is None
         # The two found ring boundaries, dated from the sample's year

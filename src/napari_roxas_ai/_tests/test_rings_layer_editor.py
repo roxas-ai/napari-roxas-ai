@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 from napari.layers import Shapes
 
+from napari_roxas_ai._tests._sample_state import as_saved
 from napari_roxas_ai._edition import _rings_layer_editor
 from napari_roxas_ai._edition._rings_layer_editor import (
     UNDO_HISTORY_LIMIT,
@@ -60,7 +61,7 @@ def _add_rings_layer(viewer):
         },
     )
     # As loaded: saved
-    workspace.sample.dirty.clear()
+    as_saved(workspace.sample)
     return layer
 
 
@@ -478,21 +479,23 @@ def test_open_visual_crossdating_again_shows_the_same_popup(
 
 
 def test_update_layer_year_leaves_the_sample_unsaved(make_napari_viewer):
-    """The new years and the outputs drawn from them are saved by Save."""
-    from napari_roxas_ai._workspace import Output, Part, Workspace
+    """The new year is saved by Save, which redraws the reference plot;
+    the ring boundaries are the same."""
+    from napari_roxas_ai._tests._sample_state import redrawn, unsaved
+    from napari_roxas_ai._workspace import Data, Workspace
 
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
-    sample = Workspace.of(viewer).sample
-    sample.dirty.clear()
-    sample.stale.clear()
+    workspace = Workspace.of(viewer)
+    sample = workspace.sample
     widget = RingsLayerEditorWidget(viewer)
 
     widget._last_year_spinbox.value = 2010
     widget._update_layer_year()
 
-    assert sample.dirty == {Part.METADATA, Part.RINGS}
-    assert sample.stale == set(Output)
+    assert unsaved(sample) == {Data.METADATA}
+    # Without a scan, no annotated image
+    assert redrawn(workspace) == {"reference_plot"}
 
 
 def test_undo_history_keeps_only_last_edits(make_napari_viewer, qtbot):
@@ -974,3 +977,35 @@ def test_year_spinbox_follows_the_sample(make_napari_viewer):
     Workspace.of(viewer).sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 1990})
 
     assert widget._last_year_spinbox.value == 1990
+
+
+def test_rings_drawn_from_scratch_are_made_from_the_scan(make_napari_viewer):
+    from napari_roxas_ai._workspace import (
+        Data,
+        Key,
+        Kind,
+        Sample,
+        SamplePaths,
+        Workspace,
+    )
+    from napari_roxas_ai._workspace.files import RINGS
+
+    viewer = make_napari_viewer()
+    workspace = Workspace.of(viewer)
+    workspace.sample = Sample(SamplePaths("sample"))
+    workspace.add_image(Kind.SCAN, np.zeros((60, 50), dtype=np.uint8))
+    widget = RingsLayerEditorWidget(viewer)
+    widget.show()
+    widget._edit_rings_geometries()
+    viewer.layers["Rings Modification"].data = [BENT_RINGS[0].copy()]
+
+    widget._apply_rings_geometries()
+
+    sample = workspace.sample
+    assert workspace.find(Kind.RINGS) is not None
+    assert sample.metadata[Key.BUILT_FROM]["rings"] == {
+        "scan": sample.fingerprint(Data.SCAN)
+    }
+    assert sample.fingerprint(Data.RINGS) == RINGS.fingerprint(
+        workspace.find(Kind.RINGS).features
+    )

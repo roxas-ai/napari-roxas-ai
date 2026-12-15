@@ -5,10 +5,10 @@ There is one sample at a time (``sample``). ``open`` opens it and reads its
 layers into the viewer; it is closed once none of its data layers (``DATA``)
 is left, and its generated layers are removed with it.
 
-The cells and rings layers report their changes to the sample (its parts
-``CELLS`` and ``RINGS`` are then unsaved), and their fingerprints, which tell
-whether its measurements are out of date: layers read by ``open`` start
-saved, layers added otherwise (e.g. a segmentation) unsaved. ``editing`` is
+The cells and rings layers report their changes to the sample, and the
+scan, cells and rings layers their fingerprints (see ``Sample``): layers
+read by ``open`` are what their files hold (saved), layers added otherwise
+(e.g. a segmentation) are not. ``editing`` is
 the editors' working layer while it has edits not applied yet.
 
 The plugin's layers are added through ``add`` / ``add_labels`` / ...,
@@ -34,10 +34,11 @@ from psygnal import Signal
 from napari_roxas_ai._job_runner import JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 
-from .fingerprints import cells_fingerprint, rings_fingerprint
+from .files import HELD_FILES
 from .keys import (
     DATA,
     GENERATED,
+    Data,
     VIEW_ONLY,
     Key,
     Kind,
@@ -56,12 +57,15 @@ _TBR_MIRROR_PRIORITY = 100
 
 # The layers whose changes are the sample's
 _PARTS = {Kind.CELLS: Part.CELLS, Kind.RINGS: Part.RINGS}
+# The layers whose data is the sample's (see ``Sample.set_fingerprint``)
+_DATA = {Kind.SCAN: Data.SCAN, Kind.CELLS: Data.CELLS, Kind.RINGS: Data.RINGS}
 
 
-def _fingerprint(layer, part: Part) -> str:
-    if part is Part.CELLS:
-        return cells_fingerprint(layer.data)
-    return rings_fingerprint(layer.features)
+def _fingerprint(layer, data: Data) -> str | None:
+    """The fingerprint of a layer's content: the rings are their features
+    (the boundaries), the others their data."""
+    content = layer.features if data is Data.RINGS else layer.data
+    return HELD_FILES[data].fingerprint(content)
 
 
 def kind_of(layer) -> Kind | None:
@@ -124,10 +128,14 @@ class Workspace:
                 self.TBR_mirror, priority=_TBR_MIRROR_PRIORITY
             )
             sample.state_changed.connect(self._on_state_changed)
-            for kind, part in _PARTS.items():
+            for kind, data in _DATA.items():
                 layer = self.find(kind)
                 if layer is not None:
-                    sample.set_fingerprint(part, _fingerprint(layer, part))
+                    sample.set_fingerprint(
+                        data,
+                        _fingerprint(layer, data),
+                        saved=data is Data.SCAN,
+                    )
         self.state_changed.emit()
 
     @property
@@ -184,21 +192,26 @@ class Workspace:
             self._viewer.add_layer(layer)
         else:
             self._viewer.layers.insert(index, layer)
+        if kind in _DATA and self._sample is not None:
+            data = _DATA[kind]
+            # The scan is never written: what is read is what there is
+            saved = not unsaved or data is Data.SCAN
+            self._sample.set_fingerprint(
+                data, _fingerprint(layer, data), saved=saved
+            )
         if kind in _PARTS:
-            part = _PARTS[kind]
-            self._join(layer, part)
-            if self._sample is not None:
-                self._sample.set_fingerprint(part, _fingerprint(layer, part))
-                if unsaved:
-                    self._sample.layer_changed(part)
+            self._join(layer, kind)
+            if unsaved and self._sample is not None:
+                self._sample.layer_changed(_PARTS[kind])
         return layer
 
-    def _join(self, layer, part: Part) -> None:
+    def _join(self, layer, kind: Kind) -> None:
         """Report the changes of ``layer`` to the open sample."""
+        part, data = _PARTS[kind], _DATA[kind]
 
         def on_change(_event=None):
             if self._sample is not None and layer in self._viewer.layers:
-                self._sample.set_fingerprint(part, _fingerprint(layer, part))
+                self._sample.set_fingerprint(data, _fingerprint(layer, data))
                 self._sample.layer_changed(part)
 
         layer.events.data.connect(on_change)
@@ -265,9 +278,9 @@ class Workspace:
         if self.editing is not None and self.editing not in self._viewer.layers:
             self.editing = None
         if self._sample is not None:
-            for kind, part in _PARTS.items():
+            for kind, data in _DATA.items():
                 if self.find(kind) is None:
-                    self._sample.set_fingerprint(part, None)
+                    self._sample.set_fingerprint(data, None)
         self.state_changed.emit()
         # While loading, the layers are still to come
         if self._loading is None or not self._loading.is_running:

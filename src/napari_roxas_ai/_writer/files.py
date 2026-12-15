@@ -275,9 +275,18 @@ def round_column_sci(df, col, decimals):
     return df
 
 
-def _write_table(path: Path, table: pd.DataFrame) -> Path:
-    table.to_csv(path, sep=";", encoding="utf-8-sig", index=False)
-    return path
+def _table_bytes(table: pd.DataFrame) -> bytes:
+    return table.to_csv(sep=";", index=False).encode("utf-8-sig")
+
+
+def cells_table_bytes(features: pd.DataFrame, sample_name: str) -> bytes:
+    """What ``write_cells_table`` writes, byte for byte."""
+    return _table_bytes(format_cells_output_table(features, sample_name))
+
+
+def rings_table_bytes(features: pd.DataFrame, sample_name: str) -> bytes:
+    """What ``write_rings_table`` writes, byte for byte."""
+    return _table_bytes(format_rings_output_table(features, sample_name))
 
 
 def write_cells(paths: SamplePaths, data: np.ndarray) -> list[Path]:
@@ -289,8 +298,8 @@ def write_cells(paths: SamplePaths, data: np.ndarray) -> list[Path]:
 def write_cells_table(paths: SamplePaths, features: pd.DataFrame) -> Path:
     """Write the cells measurements to the cells table (only measuring
     writes it). Returns the file written."""
-    table = format_cells_output_table(features, paths.name)
-    return _write_table(paths.cells_table, table)
+    paths.cells_table.write_bytes(cells_table_bytes(features, paths.name))
+    return paths.cells_table
 
 
 def write_rings(
@@ -316,5 +325,5 @@ def write_rings(
 def write_rings_table(paths: SamplePaths, features: pd.DataFrame) -> Path:
     """Write the rings measurements to the rings table (only measuring
     writes it). Returns the file written."""
-    table = format_rings_output_table(features, paths.name)
-    return _write_table(paths.rings_table, table)
+    paths.rings_table.write_bytes(rings_table_bytes(features, paths.name))
+    return paths.rings_table

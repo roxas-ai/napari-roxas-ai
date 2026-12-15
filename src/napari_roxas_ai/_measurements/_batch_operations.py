@@ -11,10 +11,13 @@ from napari_roxas_ai._jobs import Message, Progress
 from napari_roxas_ai._reader import read_cells_file, read_rings_file
 from napari_roxas_ai._saving._outputs import render_reference_plot
 from napari_roxas_ai._workspace import (
+    CELLS,
+    RINGS,
+    Data,
     Key,
     SampleMetadata,
     SamplePaths,
-    measurement_sources,
+    built_from,
 )
 from napari_roxas_ai._writer import (
     write_cells,
@@ -203,14 +206,26 @@ class BatchMeasurer:
             rings_add_kwargs["features"] = rings_table
             write_rings_table(paths, rings_table)
 
-        sources = measurement_sources(
-            measurement,
-            cells=cells_data,
-            rings=measured_rings if self.measure_rings else None,
-        )
-        values[Key.MEASURED_FROM] = {
-            **(metadata.get(Key.MEASURED_FROM) or {}),
-            **sources,
+        # What the files were measured from (see ``_workspace.files``)
+        inputs = {
+            key: metadata.fingerprint(key)
+            for key in (Key.SPATIAL_RESOLUTION, Key.SAMPLE_TYPE)
+        }
+        made = []
+        if self.measure_cells:
+            inputs[Data.CELLS] = CELLS.fingerprint(cells_data)
+            made += ["cells_table", "cwt"]
+        if self.measure_rings:
+            rings_fp = RINGS.fingerprint(measured_rings)
+            if rings_fp is not None:
+                inputs[Data.RINGS] = rings_fp
+            made.append("rings_table")
+        records = {}
+        for name in made:
+            records.update(built_from(name, inputs))
+        values[Key.BUILT_FROM] = {
+            **(metadata.get(Key.BUILT_FROM) or {}),
+            **records,
         }
         metadata.with_values(values).save(paths)
 

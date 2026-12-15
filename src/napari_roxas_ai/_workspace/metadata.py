@@ -5,6 +5,7 @@ It is read from and written to the sample's ``.metadata.json``. Saving
 merges into the existing file.
 """
 
+import hashlib
 import json
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -154,6 +155,18 @@ class SampleMetadata(Mapping):
         data.update(self._custom)
         return data
 
+    def fingerprint(self, key: Key | None = None) -> str:
+        """The fingerprint of a value (None when not set), or with no
+        ``key``, of all of it as its file holds it: a value of None is no
+        value. It tells whether a file holds the metadata (see ``files``),
+        and records what a file was made from (``Key.BUILT_FROM``)."""
+        if key is not None:
+            return _json_fingerprint(self.get(key))
+        values = self.to_json()
+        return _json_fingerprint(
+            {name: value for name, value in values.items() if value is not None}
+        )
+
     # -- Files --
 
     @classmethod
@@ -180,3 +193,8 @@ class SampleMetadata(Mapping):
         with file.open("w", encoding="utf-8") as f:
             json.dump(existing, f, indent=4)
         return file
+
+
+def _json_fingerprint(value: Any) -> str:
+    text = json.dumps(value, sort_keys=True, default=str)
+    return hashlib.sha1(text.encode()).hexdigest()

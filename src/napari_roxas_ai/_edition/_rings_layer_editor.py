@@ -13,7 +13,14 @@ from qtpy.QtCore import QTimer
 from qtpy.QtWidgets import QMessageBox
 
 from napari_roxas_ai._settings import SettingsManager
-from napari_roxas_ai._workspace import Key, Kind, Workspace, kind_of
+from napari_roxas_ai._workspace import (
+    Data,
+    Key,
+    Kind,
+    Workspace,
+    built_from,
+    kind_of,
+)
 from napari_roxas_ai._utils._rings_geometry import (
     UNDATED_OUTMOST_YEAR,
     rearrange_coordinates,
@@ -1119,6 +1126,13 @@ class RingsLayerEditorWidget(Container):
                     # Follow it and ensure it's selected
                     self._follow()
                     self._viewer.layers.selection.active = input_layer
+
+                    # Drawn on the scan, as if segmented from it
+                    scan = self._sample.fingerprint(Data.SCAN)
+                    if scan is not None:
+                        self._sample.built(
+                            built_from("rings", {Data.SCAN: scan})
+                        )
 
                 # Update the rings layer with the new geometries
                 new_rings_table, new_rings_raster, new_colormap = (

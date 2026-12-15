@@ -7,18 +7,23 @@ import pandas as pd
 
 from napari_roxas_ai._jobs import Progress
 from napari_roxas_ai._workspace import (
+    CELLS,
     CELLS_TABLE,
+    CWT,
+    RINGS,
     RINGS_TABLE,
+    Data,
     Key,
-    measurement_sources,
+    Measurements,
 )
+from napari_roxas_ai._writer import cells_table_bytes, rings_table_bytes
 
 from .._utils._metadata_keys import MEASUREMENT_PARAMETER_KEYS
 from .._utils._version_utils import (
     get_measurement_operator,
     get_software_version,
 )
-from ._sample_measurer import SampleAnalyzer
+from ._sample_measurer import SampleAnalyzer, cwt_visualization_json_bytes
 
 
 def measure_sample(
@@ -71,9 +76,21 @@ class MeasurementResult:
     cells_data: np.ndarray | None = None
     # The sample's metadata values of the run
     values: dict[Key, Any] = field(default_factory=dict)
-    # What each measured file was measured from (see
-    # ``fingerprints.measurement_sources``), for ``Key.MEASURED_FROM``
-    measured_from: dict[str, dict[str, str]] = field(default_factory=dict)
+    # The fingerprints of the cells and rings measured (see
+    # ``_workspace.files``)
+    inputs: dict[Data, str] = field(default_factory=dict)
+    # The fingerprints of the files that will hold what was measured
+    fingerprints: dict[Data, str] = field(default_factory=dict)
+
+    @property
+    def measurements(self) -> Measurements:
+        """What was measured (None: not measured)."""
+        return Measurements(
+            cells=self.cells,
+            rings=self.rings,
+            cwt=self.cwt,
+            fingerprints=self.fingerprints,
+        )
 
 
 def measure(
@@ -82,12 +99,15 @@ def measure(
     cells_data: np.ndarray,
     rings_table: pd.DataFrame | None,
     sample_name: str,
+    file_name: str | None = None,
 ):
     """
     Measure a sample ("both", "cells" or "rings"; the rings need a cells
     array of the sample's shape only). Writes nothing: returns a
-    MeasurementResult.
+    MeasurementResult. ``file_name``: the name of the sample's files (its
+    tables are written with it), else ``sample_name``.
     """
+    file_name = file_name or sample_name
     yield Progress(0, 1, "Measuring…")
     measured_rings = rings_table  # the input (the output replaces it)
     cells_table, rings_table, cleaned_cells_array, cwt_vis_data = (
@@ -122,18 +142,30 @@ def measure(
         )
     if not rings_table.empty:
         result.rings = rings_table
-    sources = measurement_sources(
-        measurement,
-        cells=result.cells_data if result.cells_data is not None else cells_data,
-        rings=measured_rings,
-    )
-    measured = {
-        CELLS_TABLE: result.cells is not None,
-        RINGS_TABLE: result.rings is not None,
-    }
-    result.measured_from = {
-        file: inputs for file, inputs in sources.items() if measured[file]
-    }
+
+    # What was measured: the cleaned cells, the rings given
+    if measurement in ("both", "cells"):
+        measured_cells = (
+            result.cells_data if result.cells_data is not None else cells_data
+        )
+        result.inputs[Data.CELLS] = CELLS.fingerprint(measured_cells)
+    if measurement in ("both", "rings"):
+        rings_fp = RINGS.fingerprint(measured_rings)
+        if rings_fp is not None:
+            result.inputs[Data.RINGS] = rings_fp
+    # The files that will hold it, byte for byte
+    if result.cells is not None:
+        result.fingerprints[Data.CELLS_TABLE] = CELLS_TABLE.fingerprint(
+            cells_table_bytes(result.cells, file_name)
+        )
+    if result.rings is not None:
+        result.fingerprints[Data.RINGS_TABLE] = RINGS_TABLE.fingerprint(
+            rings_table_bytes(result.rings, file_name)
+        )
+    if result.cwt is not None:
+        result.fingerprints[Data.CWT] = CWT.fingerprint(
+            cwt_visualization_json_bytes(result.cwt)
+        )
     yield Progress(1, 1)
     return result
 

@@ -557,15 +557,20 @@ The **Samples Saving Widget** shows the state of each file of the open image and
 
 ### How It Works
 - **Everything is kept in memory until saved**: segmentation, edits, year changes, cross-dating and measurements change the open image only. An image loaded from disk starts saved.
-- **Only what changed is written**, in a non-blocking background worker thread, then the overview images drawn from what changed are redrawn (an overview image missing on disk is drawn on the first save).
+- **Only what changed is written**, in a non-blocking background worker thread: a file is compared with the image by its content (a fingerprint), so an edit undone, or a measurement that gives the same table, leaves nothing to save. Then the overview images whose inputs changed are redrawn (an overview image missing on disk is drawn on the first save).
 - Removing the image's layers with unsaved changes, or an editing layer with edits not applied, asks whether to save, discard or cancel.
 
 ### File Lights
-Each file of the image (cells, rings, metadata, cells table, rings table, CWT circles, annotated image, reference plot) has a light, updated as the image changes; hover it for the file name:
+Each file of the image (scan, cells, rings, metadata, cells table, CWT circles, rings table, annotated image, reference plot) has a light, updated as the image changes; hover it for the file name and why it has that state:
 - **Green dot**: saved, the file holds what the image has.
-- **Yellow dot**: unsaved changes; **Save** writes (or redraws) it.
-- **Red dot**: out of date: measurements of cells or rings that changed since they were measured. Measure again; until then the file is kept as it is, and stays red after saving and reopening (see `measured_from` in the [Technical Reference](../reference/technical_reference.md#3-processing-traceability)). Changing the cells or rings back as they were measured makes it green again.
-- **Gray ✕**: no such file (e.g. never measured), and saving writes none.
+- **Yellow dot**: unsaved changes, or an overview image drawn from cells, rings or values that changed since; **Save** writes or redraws it.
+- **Red dot**: out of date, made from something that changed since, and saving can't fix it:
+    - the cells and rings, when the scan changed: segment again;
+    - the measurement tables and CWT circles, when the cells, the rings, the spatial resolution or the sample type changed since they were measured: measure again;
+    - a file without a record of what it was made from (made by an older version, not converted): segment or measure again.
+
+    Red beats yellow, and spreads to what is made from a red file (measurements of cells that are out of date are out of date too). The file is kept as it is, and stays red after saving and reopening (see `built_from` in the [Technical Reference](../reference/technical_reference.md#3-processing-traceability)). Changing the inputs back as they were makes it green again.
+- **Gray ✕**: no such file (e.g. never measured), or an overview image that can't be drawn (no scan, no rings, no cross-dating file); saving writes none.
 
 ### Files and Layers Saved
 - **Cell Masks (`<sample>.cells.png`)** and **Ring Boundaries (`<sample>.rings.svg`)**: when changed.
