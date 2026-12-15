@@ -30,6 +30,7 @@ date is out of date too.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from ..keys import Key
@@ -46,6 +47,7 @@ from .base import (
     LayerFile,
     RenderedFile,
     SampleFile,
+    _labels,
     input_name,
 )
 from .images import CellsFile, ScanFile
@@ -100,7 +102,9 @@ __all__ = [
     "SampleFile",
     "ScanFile",
     "TableFile",
+    "FileChange",
     "built_from",
+    "file_changes",
     "layer_file",
     "file_states",
     "save_records",
@@ -201,6 +205,51 @@ def file_states(sample: SampleSnapshot) -> list[tuple[SampleFile, FileStatus]]:
             upstream[file] = status
         states.append((file, status))
     return states
+
+
+@dataclass(frozen=True)
+class FileChange:
+    """What a run does to a file of each sample it processes."""
+
+    changes: bool
+    # Why, for the user (e.g. "redrawn: the cells changed")
+    detail: str = ""
+
+
+def file_changes(
+    made: Mapping[HeldFile, str],
+) -> list[tuple[SampleFile, FileChange]]:
+    """What a run that makes the files of ``made`` (and saves, as Save
+    does) does to each file of a sample, in ``SAMPLE_FILES`` order; ``made``
+    gives each file why it changes (e.g. "segmented"). A file the run
+    writes changes, even when it writes what the file already held.
+
+    The metadata changes with them (the run's values and records); a
+    rendered file made from them is redrawn; a data file made from them is
+    out of date afterwards: Save can't make it again."""
+    changes = []
+    for file in SAMPLE_FILES:
+        changed = [item for item in file.made_from if item in made]
+        why = f": {_labels(changed)} change"
+        if file in made:
+            change = FileChange(True, made[file])
+        elif file is METADATA and made:
+            change = FileChange(True, "the run's values and records")
+        elif isinstance(file, RenderedFile):
+            change = (
+                FileChange(True, f"redrawn{why}")
+                if changed
+                else FileChange(False, "redrawn only if out of date")
+            )
+        elif changed and isinstance(file, DataFile):
+            change = FileChange(
+                False,
+                f"out of date afterwards{why} ({file.fix})",
+            )
+        else:
+            change = FileChange(False, "unchanged")
+        changes.append((file, change))
+    return changes
 
 
 def files_to_save(sample: SampleSnapshot) -> list[SampleFile]:

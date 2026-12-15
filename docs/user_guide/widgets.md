@@ -312,6 +312,7 @@ The **Batch Sample Segmentation Widget** executes AI detection across multiple s
 - **Reverse Selection**: Inverts current sample selections in the list.
 - **Segmentation Targets**: Checkboxes for **Segment Cells** and **Segment Rings**.
 - **Model Dropdowns**: Select weights for cell and ring models.
+- **File Preview** (above the run button): what the run does to the files of each sample, following the checkboxes: a blue dot for a file it changes, a gray circle for one it leaves as it is. Hover a file to see why (e.g. "redrawn: the rings change", or "out of date afterwards" for measurements of replaced cells or rings).
 - **Run Segmentation Button**: Launches the batch worker with overall progress tracking.
 
 ---
@@ -654,6 +655,7 @@ The **Batch Sample Measurements Widget** runs high-throughput anatomical trait e
     - **Measure Cells**: Extracts cell lumen and cell wall thickness metrics to `<sample>.cells_table.csv` and saves `<sample>.cwt.json`.
     - **Measure Rings**: Extracts ring-width and ring-level aggregate metrics to `<sample>.rings_table.csv`.
 - **Check Settings Button**: Opens the floating Settings window focused directly on the measurement parameters.
+- **File Preview** (above the run button): what the run does to the files of each sample, following the checkboxes: a blue dot for a file it changes (the cell mask too: measuring cleans it), a gray circle for one it leaves as it is. Hover a file to see why. Rendered files that are already out of date are redrawn either way.
 - **Measure & Update Button**: Measures and saves the samples one after the other, with a progress bar.
 
 ---

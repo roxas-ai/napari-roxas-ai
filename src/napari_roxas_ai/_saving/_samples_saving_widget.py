@@ -6,7 +6,7 @@ showing whether it is saved.
 from typing import TYPE_CHECKING
 
 from magicgui.widgets import Container
-from qtpy.QtWidgets import QGridLayout, QLabel, QWidget
+from qtpy.QtWidgets import QLabel
 
 from napari_roxas_ai._job_runner import JobButton
 from napari_roxas_ai._workspace import (
@@ -19,12 +19,12 @@ from napari_roxas_ai._workspace import (
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from ._actions import start_saving
+from ._lights import FileLights
 
 if TYPE_CHECKING:
     import napari
 
 TITLE = "8 - Save cells & rings editing"
-COLUMNS = 2
 
 # The light of each state: its mark, color and meaning
 LIGHTS = {
@@ -50,11 +50,7 @@ class SamplesSavingWidget(Container):
         self._viewer = viewer
         prevent_duplicate_dock_if_already_present(self, viewer, TITLE)
 
-        self._lights = QWidget()
-        self._grid = QGridLayout(self._lights)
-        self._grid.setContentsMargins(2, 2, 2, 2)
-        self._grid.setHorizontalSpacing(6)
-        self._grid.setVerticalSpacing(2)
+        self._lights = FileLights()
         self._empty = QLabel("No image is open.")
         self._empty.setStyleSheet("QLabel { color: #8b949e; }")
         self.native.layout().addWidget(self._lights)
@@ -78,24 +74,15 @@ class SamplesSavingWidget(Container):
     def _refresh(self) -> None:
         files = self._files()
         paths = None if not files else self._workspace.sample.paths
-        while self._grid.count():
-            self._grid.takeAt(0).widget().deleteLater()
-        for index, (file, status) in enumerate(files):
+        lights = []
+        for file, status in files:
             mark, color, meaning = LIGHTS[status.state]
-            light = QLabel(mark)
-            light.setStyleSheet(f"QLabel {{ color: {color}; }}")
-            name = QLabel(file.label)
             path = file.path(paths)
             tooltip = f"{path.name if path else file.label}: {meaning}"
             if status.detail:
                 tooltip += f" ({status.detail})"
-            light.setToolTip(tooltip)
-            name.setToolTip(tooltip)
-            row, column = divmod(index, COLUMNS)
-            self._grid.addWidget(light, row, 2 * column)
-            self._grid.addWidget(name, row, 2 * column + 1)
-        for column in range(COLUMNS):
-            self._grid.setColumnStretch(2 * column + 1, 1)
+            lights.append((mark, color, file.label, tooltip))
+        self._lights.show_lights(lights)
         self._lights.setVisible(bool(files))
         self._empty.setVisible(not files)
         self._save_button.enabled = bool(files) and any(

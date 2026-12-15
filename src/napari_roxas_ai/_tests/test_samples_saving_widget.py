@@ -267,7 +267,7 @@ def test_the_save_button_saves_the_sample(viewer, sample, monkeypatch):
 
 def shown_lights(widget) -> dict[str, str]:
     """The style of the light next to each file label, as on screen."""
-    grid = widget._grid
+    grid = widget._lights._grid
     shown = {}
     for index in range(0, grid.count(), 2):
         light = grid.itemAt(index).widget()
