@@ -482,7 +482,7 @@ def test_update_layer_year_leaves_the_sample_unsaved(make_napari_viewer):
     """The new year is saved by Save, which redraws the reference plot;
     the ring boundaries are the same."""
     from napari_roxas_ai._tests._sample_state import redrawn, unsaved
-    from napari_roxas_ai._workspace import Data, Workspace
+    from napari_roxas_ai._workspace import METADATA, Workspace
 
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
@@ -493,7 +493,7 @@ def test_update_layer_year_leaves_the_sample_unsaved(make_napari_viewer):
     widget._last_year_spinbox.value = 2010
     widget._update_layer_year()
 
-    assert unsaved(sample) == {Data.METADATA}
+    assert unsaved(sample) == {METADATA}
     # Without a scan, no annotated image
     assert redrawn(workspace) == {"reference_plot"}
 
@@ -981,7 +981,7 @@ def test_year_spinbox_follows_the_sample(make_napari_viewer):
 
 def test_rings_drawn_from_scratch_are_made_from_the_scan(make_napari_viewer):
     from napari_roxas_ai._workspace import (
-        Data,
+        SCAN,
         Key,
         Kind,
         Sample,
@@ -1004,8 +1004,8 @@ def test_rings_drawn_from_scratch_are_made_from_the_scan(make_napari_viewer):
     sample = workspace.sample
     assert workspace.find(Kind.RINGS) is not None
     assert sample.metadata[Key.BUILT_FROM]["rings"] == {
-        "scan": sample.fingerprint(Data.SCAN)
+        "scan": sample.fingerprint(SCAN)
     }
-    assert sample.fingerprint(Data.RINGS) == RINGS.fingerprint(
+    assert sample.fingerprint(RINGS) == RINGS.fingerprint(
         Rings.of(workspace.find(Kind.RINGS).features)
     )

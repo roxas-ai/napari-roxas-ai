@@ -14,7 +14,8 @@ from qtpy.QtWidgets import QMessageBox
 
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._workspace import (
-    Data,
+    RINGS,
+    SCAN,
     Key,
     Kind,
     Workspace,
@@ -777,7 +778,7 @@ class RingsLayerEditorWidget(Container):
         # collides with the scenegraph
         self._years_update_timer.start(50)
 
-    def _on_sample_changed(self, keys: frozenset):
+    def _on_sample_changed(self, _file, keys: frozenset):
         if Key.RINGS_OUTMOST_COMPLETE_YEAR in keys:
             self._update_year_spinbox()
             self._years_update_timer.start(50)
@@ -1128,11 +1129,9 @@ class RingsLayerEditorWidget(Container):
                     self._viewer.layers.selection.active = input_layer
 
                     # Drawn on the scan, as if segmented from it
-                    scan = self._sample.fingerprint(Data.SCAN)
+                    scan = self._sample.fingerprint(SCAN)
                     if scan is not None:
-                        self._sample.built(
-                            built_from("rings", {Data.SCAN: scan})
-                        )
+                        self._sample.built(built_from(RINGS, {SCAN: scan}))
 
                 # Update the rings layer with the new geometries
                 new_rings_table, new_rings_raster, new_colormap = (

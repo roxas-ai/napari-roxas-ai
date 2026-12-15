@@ -8,10 +8,8 @@ import pytest
 from napari_roxas_ai._job_runner import _runner
 from napari_roxas_ai._tests._sample_state import as_saved, states, unsaved
 from napari_roxas_ai._workspace import (
-    Data,
     Key,
     Kind,
-    Measurements,
     FileState,
     Sample,
     SamplePaths,
@@ -211,21 +209,21 @@ def test_measuring_writes_nothing_the_results_are_unsaved(
     assert sorted(p.name for p in project.iterdir()) == [
         "sample_1.metadata.json"
     ]
-    assert sample.measurements.cells.equals(kept(files.CELLS_TABLE, CELLS_TABLE))
-    assert sample.measurements.rings.equals(kept(files.RINGS_TABLE, RINGS_TABLE))
+    assert sample.content(files.CELLS_TABLE).equals(kept(files.CELLS_TABLE, CELLS_TABLE))
+    assert sample.content(files.RINGS_TABLE).equals(kept(files.RINGS_TABLE, RINGS_TABLE))
     # The layers keep their geometry only
     assert list(rings.features["YEAR"]) == [2019]
     # The measurements and the run's values; the cleaning changed no cell
     assert unsaved(sample) == {
-        Data.CELLS_TABLE,
-        Data.RINGS_TABLE,
-        Data.CWT,
-        Data.METADATA,
+        files.CELLS_TABLE,
+        files.RINGS_TABLE,
+        files.CWT,
+        files.METADATA,
     }
     # What they were measured from
     measured_from = {
-        "cells": sample.fingerprint(Data.CELLS),
-        "rings": sample.fingerprint(Data.RINGS),
+        "cells": sample.fingerprint(files.CELLS),
+        "rings": sample.fingerprint(files.RINGS),
         "spatial_resolution": sample.fingerprint(Key.SPATIAL_RESOLUTION),
         "sample_type": sample.fingerprint(Key.SAMPLE_TYPE),
     }
@@ -251,7 +249,7 @@ def test_measured_cells_show_their_cwt_circles(
     widget._run_analysis_button.press()
 
     sample = Workspace.of(viewer).sample
-    cwt = sample.measurements.cwt
+    cwt = sample.content(files.CWT)
     assert cwt["circles"] == CWT_DATA["circles"]
     assert cwt["sample_name"] == "sample_1"
     circles = Workspace.of(viewer).find(Kind.CWT_CIRCLES)
@@ -277,15 +275,15 @@ def test_measuring_the_cells_keeps_the_rings_table(
     )
     sample = Workspace.of(viewer).sample
     rings_table = pd.DataFrame({"YEAR": [2019], "MRW": [1.0]})
-    sample.set_measurements(Measurements(rings=rings_table))
+    sample.set_content(files.RINGS_TABLE, rings_table)
     widget = SingleSampleMeasurementsWidget(viewer)
     widget._measure_rings_checkbox.value = False
 
     widget._run_analysis_button.press()
 
     assert measuring["measure"] == ["cells"]
-    assert sample.measurements.cells.equals(kept(files.CELLS_TABLE, CELLS_TABLE))
-    assert sample.measurements.rings is rings_table
+    assert sample.content(files.CELLS_TABLE).equals(kept(files.CELLS_TABLE, CELLS_TABLE))
+    assert sample.content(files.RINGS_TABLE) is rings_table
 
 
 def test_measuring_needs_no_project_directory(
@@ -298,7 +296,7 @@ def test_measuring_needs_no_project_directory(
 
     widget._run_analysis_button.press()
 
-    assert Workspace.of(viewer).sample.measurements.cells.equals(
+    assert Workspace.of(viewer).sample.content(files.CELLS_TABLE).equals(
         kept(files.CELLS_TABLE, CELLS_TABLE)
     )
 
@@ -321,12 +319,12 @@ def test_failed_measurement_reports_and_leaves_the_widget_usable(
     monkeypatch.setattr(_runner, "show_error", errors.append)
 
     sample = Workspace.of(viewer).sample
-    measurements = sample.measurements
+    held = dict(sample.current)
 
     widget._run_analysis_button.press()
 
     assert errors == ["Measuring failed: no rings found"]
-    assert sample.measurements is measurements
+    assert sample.current == held
     assert widget._run_analysis_button.enabled
 
 

@@ -7,8 +7,8 @@ which says how it is saved and so what its state means, and of its content
 kept: ``decode``, ``encode`` and ``fingerprint``. Reading and writing the
 bytes is the same for every file (``storage``).
 
-Each declares what it is made from (``made_from``: data, or metadata
-values). When a file is made, what it was made from is recorded in the
+Each declares what it is made from (``made_from``: files before it, or
+metadata values). When a file is made, what it was made from is recorded in the
 metadata (``Key.BUILT_FROM``: by file name, the fingerprints of its
 inputs): by segmenting (cells, rings), measuring (tables, CWT data) or Save
 (rendered files). Comparing them with the current fingerprints gives its
@@ -25,17 +25,19 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from ..keys import Data, Input, Key, Output
+from ..keys import Key, Output
 from .base import (
     DataFile,
     FileState,
     FileStatus,
     HeldFile,
+    Input,
     InputFile,
     LayerData,
     LayerFile,
     RenderedFile,
     SampleFile,
+    input_name,
 )
 from .images import CellsFile, ScanFile
 from .metadata import MetadataFile
@@ -57,7 +59,6 @@ __all__ = [
     "CELLS_TABLE",
     "CWT",
     "FILES_BY_NAME",
-    "HELD_FILES",
     "METADATA",
     "REFERENCE_PLOT",
     "RINGS",
@@ -71,6 +72,7 @@ __all__ = [
     "FileState",
     "FileStatus",
     "HeldFile",
+    "Input",
     "InputFile",
     "JsonFile",
     "LAYER_FILES",
@@ -90,27 +92,26 @@ __all__ = [
     "files_to_save",
 ]
 
-# What a measurement can be made from (measuring both, each table depends on
-# the cells and the rings: cells per ring, the ring of each cell)
-MEASURED_FROM = (
-    Data.CELLS,
-    Data.RINGS,
-    Key.SPATIAL_RESOLUTION,
-    Key.SAMPLE_TYPE,
-)
-
 SCAN = ScanFile("scan", "Scan")
 CELLS = CellsFile(
     "cells",
     "Cells",
-    made_from=(Data.SCAN,),
+    made_from=(SCAN,),
     fix="segment the cells again",
 )
 RINGS = RingsFile(
     "rings",
     "Rings",
-    made_from=(Data.SCAN,),
+    made_from=(SCAN,),
     fix="segment the rings again",
+)
+# What a measurement can be made from (measuring both, each table depends on
+# the cells and the rings: cells per ring, the ring of each cell)
+MEASURED_FROM = (
+    CELLS,
+    RINGS,
+    Key.SPATIAL_RESOLUTION,
+    Key.SAMPLE_TYPE,
 )
 METADATA = MetadataFile("metadata", "Metadata")
 CELLS_TABLE = CellsTableFile(
@@ -125,16 +126,16 @@ RINGS_TABLE = RingsTableFile(
 ANNOTATED_IMAGE = RenderedFile(
     Output.ANNOTATED_IMAGE.value,
     "Annotated image",
-    needs=(Data.SCAN,),
-    needs_one_of=(Data.CELLS, Data.RINGS),
-    made_from=(Data.SCAN, Data.CELLS, Data.RINGS, Key.RINGS_OUTMOST_COMPLETE_YEAR),
+    needs=(SCAN,),
+    needs_one_of=(CELLS, RINGS),
+    made_from=(SCAN, CELLS, RINGS, Key.RINGS_OUTMOST_COMPLETE_YEAR),
 )
 REFERENCE_PLOT = RenderedFile(
     Output.REFERENCE_PLOT.value,
     "Reference plot",
-    needs=(Data.RINGS,),
+    needs=(RINGS,),
     made_from=(
-        Data.RINGS,
+        RINGS,
         Key.RINGS_OUTMOST_COMPLETE_YEAR,
         Key.REFERENCE_SERIES,
         Key.SPATIAL_RESOLUTION,
@@ -155,6 +156,9 @@ SAMPLE_FILES: tuple[SampleFile, ...] = (
 )
 
 FILES_BY_NAME = {file.name: file for file in SAMPLE_FILES}
+assert not set(FILES_BY_NAME) & {key.value for key in Key}, (
+    "inputs are named by their name in Key.BUILT_FROM"
+)
 # The files shown as layers
 LAYER_FILES: tuple[LayerFile, ...] = (SCAN, CELLS, RINGS)
 
@@ -167,11 +171,6 @@ def layer_file(kind) -> LayerFile | None:
     return None
 
 
-# The file holding each data
-HELD_FILES: dict[Data, HeldFile] = {
-    file.data: file for file in SAMPLE_FILES if isinstance(file, HeldFile)
-}
-
 
 def file_states(sample: SampleSnapshot) -> list[tuple[SampleFile, FileStatus]]:
     """Each file of the sample and its state, in ``SAMPLE_FILES`` order
@@ -180,7 +179,7 @@ def file_states(sample: SampleSnapshot) -> list[tuple[SampleFile, FileStatus]]:
     for file in SAMPLE_FILES:
         status = file.status(sample, upstream)
         if isinstance(file, HeldFile):
-            upstream[file.data] = status
+            upstream[file] = status
         states.append((file, status))
     return states
 
@@ -195,12 +194,11 @@ def files_to_save(sample: SampleSnapshot) -> list[SampleFile]:
 
 
 def built_from(
-    file_name: str, inputs: Mapping[Input, str]
+    file: SampleFile, inputs: Mapping[Input, str]
 ) -> dict[str, dict[str, str]]:
-    """The record of what ``file_name`` was made from (``inputs``: the
+    """The record of what ``file`` was made from (``inputs``: the
     fingerprints of what it was made from, among its ``made_from``)."""
-    file = FILES_BY_NAME[file_name]
     unknown = set(inputs) - set(file.made_from)
-    assert not unknown, f"{file_name} is not made from {unknown}"
-    return {file_name: {item.value: fp for item, fp in inputs.items()}}
+    assert not unknown, f"{file.name} is not made from {unknown}"
+    return {file.name: {input_name(item): fp for item, fp in inputs.items()}}
 

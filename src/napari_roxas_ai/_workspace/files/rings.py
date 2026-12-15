@@ -22,7 +22,7 @@ from napari_roxas_ai._utils._rings_geometry import (
     update_rings_geometries,
 )
 
-from ..keys import Key, Kind, Part
+from ..keys import Key, Kind
 from .base import DataFile, LayerData, LayerFile, sha1
 
 SVG_NAMESPACE = "http://www.w3.org/2000/svg"
@@ -61,7 +61,6 @@ class RingsFile(DataFile, LayerFile):
     boundaries (``RBXY``) and what is computed from them."""
 
     kind = Kind.RINGS
-    TBR_part = Part.RINGS
 
     def content_of(self, layer) -> Rings:
         return Rings.of(layer.features, layer.data.shape)

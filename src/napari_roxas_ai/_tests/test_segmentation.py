@@ -16,8 +16,11 @@ from PIL import Image
 from napari_roxas_ai._jobs import Job, JobStatus, Message, run_job_sync
 from napari_roxas_ai._tests._sample_state import unsaved
 from napari_roxas_ai._workspace import (
+    CELLS,
+    METADATA,
+    RINGS,
+    SCAN,
     CellsFile,
-    Data,
     Key,
     Kind,
     RingsFile,
@@ -147,7 +150,6 @@ class TestSingleSampleSegmentation:
 
         from napari_roxas_ai._tests._sample_state import unsaved
         from napari_roxas_ai._workspace import (
-            Data,
             Key,
             Sample,
             SampleMetadata,
@@ -179,9 +181,9 @@ class TestSingleSampleSegmentation:
         }
         SingleSampleSegmentationWidget._add_result_layers(dummy_self, results)
 
-        assert unsaved(sample) == {Data.CELLS, Data.METADATA}
+        assert unsaved(sample) == {CELLS, METADATA}
         assert sample.metadata[Key.BUILT_FROM] == {
-            "cells": {"scan": sample.fingerprint(Data.SCAN)}
+            "cells": {"scan": sample.fingerprint(SCAN)}
         }
         assert list(tmp_path.iterdir()) == []
         # The run's values are the sample's
@@ -482,7 +484,7 @@ class TestSingleSegmentationWidget:
         widget._run_segmentation_button.press()
 
         sample = Workspace.of(viewer).sample
-        assert {Data.CELLS, Data.RINGS} <= unsaved(sample)
+        assert {CELLS, RINGS} <= unsaved(sample)
         # Without the decay analysis
         assert viewer.layers["sample_01.cells"].metadata["cells_decay_model"] is None
         # The two found ring boundaries, dated from the sample's year

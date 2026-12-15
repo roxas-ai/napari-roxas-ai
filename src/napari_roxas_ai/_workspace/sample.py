@@ -1,21 +1,22 @@
 """
 ``Sample``: the sample being worked on, held in memory until it is saved.
 
-- ``metadata`` is loaded once and changed with ``set``;
-- ``measurements`` (cells table, rings table, CWT data) are loaded once and
-  replaced by ``set_measurements``; a new outmost year renumbers the ring
-  years in the tables;
+It holds the content of its files (``content(file)``), each changed as a
+whole, never in place:
+
+- the metadata (``metadata``), changed with ``set``;
+- the measurements (cells table, rings table, CWT data), changed with
+  ``set_content``; a new outmost year renumbers the ring years in the tables;
 - its scan, cells and rings are layers (see ``Workspace``), which report
-  their changes through ``layer_changed`` and their fingerprints through
-  ``set_fingerprint``.
+  their changes (``layer_changed``) and fingerprints (``set_fingerprint``).
 
-Every change is reported by ``changed(keys, part)``: the metadata keys that
-changed (none for other parts) and the part.
+Every change is reported by ``changed(file, keys)``: the file whose content
+changed, and for the metadata the keys whose value changed.
 
-What is saved is told by fingerprints (see ``files``) of each
-``Data``: ``current`` (what the sample holds) and ``on_disk`` (what its
-files hold: set when they are read, and when saved). Data is unsaved while
-they differ. What each file was made from is recorded in the metadata
+What is saved is told by fingerprints (see ``files``) of each file's
+content: ``current`` (what the sample holds) and ``on_disk`` (what its files
+hold: set when they are read, and when saved). A file is unsaved while they
+differ. What each file was made from is recorded in the metadata
 (``Key.BUILT_FROM``); ``files`` tells from both the state of each file.
 
 Saving takes a ``snapshot`` and, once written, ``saved(result)``
@@ -27,20 +28,30 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
-import numpy as np
 import pandas as pd
 from psygnal import Signal
 
 from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
 
-from .files import METADATA, HeldFile, Rings
-from .keys import Data, Input, Key, Part
-from .measurements import Measurements
+from .files import (
+    CELLS_TABLE,
+    CWT,
+    METADATA,
+    RINGS_TABLE,
+    HeldFile,
+    Input,
+    LayerFile,
+    TableFile,
+)
+from .keys import Key
 from .metadata import SampleMetadata
 from .paths import SamplePaths
 
-# What the sample itself holds; the layers' data comes from the workspace
-_MEASURED = (Data.CELLS_TABLE, Data.RINGS_TABLE, Data.CWT)
+# The files whose content the sample holds itself; the layers' content is
+# the workspace's
+_OWN: tuple[HeldFile, ...] = (METADATA, CELLS_TABLE, RINGS_TABLE, CWT)
+# The tables whose ring years follow the sample's outmost year
+_DATED: tuple[TableFile, ...] = (CELLS_TABLE, RINGS_TABLE)
 
 
 @dataclass(frozen=True, eq=False)
@@ -52,36 +63,44 @@ class SampleSnapshot:
     """
 
     paths: SamplePaths
-    metadata: SampleMetadata
-    measurements: Measurements
+    # The content of each file the sample has (its layers' too)
+    contents: Mapping[HeldFile, Any]
     # The fingerprints of what the sample holds, and of what its files hold
-    current: Mapping[Data, str]
-    on_disk: Mapping[Data, str]
-    cells: np.ndarray | None = None
-    rings: pd.DataFrame | None = None  # the rings layer's features
-    image_shape: tuple[int, ...] | None = None  # of the rings layer
-    scan: np.ndarray | None = None
+    current: Mapping[HeldFile, str]
+    on_disk: Mapping[HeldFile, str]
+    # The rings layer's features, for drawing (until the rendered files
+    # draw from the files' content)
+    TBR_rings: pd.DataFrame | None = None
+
+    @property
+    def metadata(self) -> SampleMetadata:
+        return self.contents[METADATA]
+
+    def content(self, file: HeldFile) -> Any:
+        """The content of ``file``; None when the sample has none."""
+        return self.contents.get(file)
+
+    def with_metadata(self, metadata: SampleMetadata) -> "SampleSnapshot":
+        return SampleSnapshot(
+            paths=self.paths,
+            contents={**self.contents, METADATA: metadata},
+            current=self.current,
+            on_disk=self.on_disk,
+            TBR_rings=self.TBR_rings,
+        )
 
     def fingerprint(self, item: Input) -> str | None:
-        """The current fingerprint of data or of a metadata value."""
+        """The current fingerprint of a file's content or of a metadata
+        value."""
         if isinstance(item, Key):
             return self.metadata.fingerprint(item)
         return self.current.get(item)
 
-    def unsaved(self, data: Data) -> bool:
-        """Whether the sample has ``data`` and its file doesn't hold it."""
-        current = self.current.get(data)
-        return current is not None and current != self.on_disk.get(data)
-
-    def TBR_content(self, file: HeldFile) -> Any:
-        """What the sample holds of ``file`` (until it holds it by file)."""
-        if file.data is Data.CELLS:
-            return self.cells
-        if file.data is Data.RINGS:
-            return Rings.of(self.rings, self.image_shape)
-        if file.data is Data.METADATA:
-            return self.metadata
-        return self.measurements.value(file.data)
+    def unsaved(self, file: HeldFile) -> bool:
+        """Whether the sample has content of ``file`` the file doesn't
+        hold."""
+        current = self.current.get(file)
+        return current is not None and current != self.on_disk.get(file)
 
     def built_from(self, name: str) -> Mapping[str, str] | None:
         """What the file ``name`` was made from (see ``files``)."""
@@ -92,11 +111,11 @@ class SampleSnapshot:
 
 @dataclass(frozen=True)
 class SaveResult:
-    """What saving wrote: the fingerprint of each data written, the metadata
+    """What saving wrote: the fingerprint of each file written, the metadata
     values found (the reference series of the plot) and what each drawn
     file was made from."""
 
-    written: Mapping[Data, str] = field(default_factory=dict)
+    written: Mapping[HeldFile, str] = field(default_factory=dict)
     values: Mapping[Key, Any] = field(default_factory=dict)
     drawn: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
 
@@ -104,90 +123,91 @@ class SaveResult:
 class Sample:
     """A sample (see the module docstring)."""
 
-    # The metadata keys that changed (none for other parts), and the part
-    changed = Signal(frozenset, object)
+    # The file whose content changed, and the metadata keys that changed
+    changed = Signal(object, frozenset)
     # What the sample holds or its files hold changed
     state_changed = Signal()
 
     def __init__(
-        self,
-        paths: SamplePaths,
-        metadata: SampleMetadata | None = None,
-        measurements: Measurements | None = None,
+        self, paths: SamplePaths, metadata: SampleMetadata | None = None
     ):
+        """The sample of ``paths``, holding what its files hold (its
+        ``metadata`` instead, when given: as read)."""
         self.paths = paths
-        self._metadata = (
-            metadata if metadata is not None else METADATA.read(paths)
-        )
-        self._measurements = (
-            measurements
-            if measurements is not None
-            else Measurements.read(paths)
-        )
-        self._current: dict[Data, str] = {}
-        self._on_disk: dict[Data, str] = {}
-        self._update_measured()
-        self._update_metadata()
-        # As read (a missing metadata file reads as no metadata)
+        self._contents: dict[HeldFile, Any] = {}
+        self._current: dict[HeldFile, str] = {}
+        self._on_disk: dict[HeldFile, str] = {}
+        for file in _OWN:
+            loaded = (
+                (metadata, METADATA.fingerprint(metadata))
+                if file is METADATA and metadata is not None
+                else file.load(paths)
+            )
+            if loaded is not None:
+                self._hold(file, *loaded)
+        # As read
         self._on_disk.update(self._current)
 
     @property
     def metadata(self) -> SampleMetadata:
-        return self._metadata
+        return self._contents[METADATA]
 
-    @property
-    def measurements(self) -> Measurements:
-        return self._measurements
+    def content(self, file: HeldFile) -> Any:
+        """What the sample holds of ``file`` (not of its layers); None when
+        it has none."""
+        return self._contents.get(file)
 
     @property
     def name(self) -> str:
         """The sample's name (from its metadata, else its stem)."""
-        return self._metadata.get(Key.SAMPLE_NAME) or self.paths.name
+        return self.metadata.get(Key.SAMPLE_NAME) or self.paths.name
 
     # -- fingerprints --
 
     @property
-    def current(self) -> Mapping[Data, str]:
+    def current(self) -> Mapping[HeldFile, str]:
         return MappingProxyType(self._current)
 
     @property
-    def on_disk(self) -> Mapping[Data, str]:
+    def on_disk(self) -> Mapping[HeldFile, str]:
         return MappingProxyType(self._on_disk)
 
     def fingerprint(self, item: Input) -> str | None:
-        """The current fingerprint of data or of a metadata value."""
+        """The current fingerprint of a file's content or of a metadata
+        value."""
         if isinstance(item, Key):
-            return self._metadata.fingerprint(item)
+            return self.metadata.fingerprint(item)
         return self._current.get(item)
 
     def set_fingerprint(
-        self, data: Data, fingerprint: str | None, saved: bool = False
+        self, file: LayerFile, fingerprint: str | None, saved: bool = False
     ) -> None:
-        """The fingerprint of a layer's data (None: no such layer);
-        ``saved``: its file holds it (the layer was read from it)."""
-        before = (self._current.get(data), self._on_disk.get(data))
+        """The fingerprint of what a layer shows of ``file`` (None: no such
+        layer); ``saved``: the file holds it (the layer was read from it)."""
+        before = (self._current.get(file), self._on_disk.get(file))
         if fingerprint is None:
-            self._current.pop(data, None)
+            self._current.pop(file, None)
         else:
-            self._current[data] = fingerprint
+            self._current[file] = fingerprint
             if saved:
-                self._on_disk[data] = fingerprint
-        if (self._current.get(data), self._on_disk.get(data)) != before:
+                self._on_disk[file] = fingerprint
+        if (self._current.get(file), self._on_disk.get(file)) != before:
             self.state_changed.emit()
 
-    def unsaved(self, data: Data) -> bool:
-        """Whether the sample has ``data`` and its file doesn't hold it."""
-        current = self._current.get(data)
-        return current is not None and current != self._on_disk.get(data)
+    def unsaved(self, file: HeldFile) -> bool:
+        """Whether the sample has content of ``file`` the file doesn't
+        hold."""
+        current = self._current.get(file)
+        return current is not None and current != self._on_disk.get(file)
 
     @property
     def is_unsaved(self) -> bool:
-        return any(self.unsaved(data) for data in Data)
+        return any(self.unsaved(file) for file in self._current)
 
     def built(self, records: Mapping[str, Mapping[str, str]]) -> None:
         """Record what files were made from (by file name, see ``files``):
         what segmenting or measuring made them from."""
-        built_from = {**(self._metadata.get(Key.BUILT_FROM) or {}), **records}
+        built_from = {**(self.metadata.get(Key.BUILT_FROM) or {}), **records}
         self.set({Key.BUILT_FROM: built_from})
 
     # -- changes --
@@ -195,64 +215,79 @@ class Sample:
     def set(self, values: Mapping[Key, Any]) -> frozenset[Key]:
         """Set metadata ``values``; returns (and reports) the keys whose
         value changed."""
-        new = self._metadata.with_values(values)
-        changed = _changed_keys(self._metadata, new, values)
+        old = self.metadata
+        new = old.with_values(values)
+        changed = _changed_keys(old, new, values)
         if not changed:
             return changed
-        old_year = self._metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
-        self._metadata = new
-        self._update_metadata()
+        self._hold(METADATA, new, METADATA.fingerprint(new))
         new_year = new.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
         if Key.RINGS_OUTMOST_COMPLETE_YEAR in changed and new_year is not None:
             # The rings are the same, only their years change
-            offset = new_year - (
-                old_year if old_year is not None else UNDATED_OUTMOST_YEAR
+            old_year = old.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
+            self._renumber(
+                new_year
+                - (old_year if old_year is not None else UNDATED_OUTMOST_YEAR)
             )
-            current = self._measurements
-            shifted = current.shifted(offset)
-            if shifted.cells is not current.cells or (
-                shifted.rings is not current.rings
-            ):
-                self.set_measurements(shifted)
-        self._changed(Part.METADATA, changed)
+        self._changed(METADATA, changed)
         return changed
 
-    def set_measurements(self, measurements: Measurements) -> None:
-        self._measurements = measurements
-        self._update_measured()
-        self._changed(Part.MEASUREMENTS)
+    def set_content(
+        self, file: HeldFile, content: Any, fingerprint: str | None = None
+    ) -> None:
+        """Hold ``content`` of ``file`` (a measurement; None: none), with its
+        ``fingerprint`` when known (else taken here)."""
+        assert file in _OWN and file is not METADATA, "set metadata with set"
+        if fingerprint is None and content is not None:
+            fingerprint = file.fingerprint(content)
+        self._hold(file, content, fingerprint)
+        self._changed(file)
 
-    def layer_changed(self, part: Part) -> None:
-        """The cells or rings layer changed."""
-        self._changed(part)
+    def layer_changed(self, file: LayerFile) -> None:
+        """The layer showing ``file`` changed."""
+        self._changed(file)
 
-    def _changed(self, part: Part, keys: frozenset[Key] = frozenset()) -> None:
-        self.changed.emit(keys, part)
+    def _hold(self, file: HeldFile, content, fingerprint: str | None) -> None:
+        if content is None:
+            self._contents.pop(file, None)
+            self._current.pop(file, None)
+        else:
+            self._contents[file] = content
+            self._current[file] = fingerprint
+
+    def _renumber(self, offset: int) -> None:
+        """Shift the ring years of the tables by ``offset``."""
+        for file in _DATED:
+            table = self._contents.get(file)
+            if table is None:
+                continue
+            renumbered = file.renumbered(table, offset)
+            if renumbered is not table:
+                self.set_content(
+                    file,
+                    renumbered,
+                    file.shifted(self._current[file], offset),
+                )
+
+    def _changed(self, file: HeldFile, keys: frozenset[Key] = frozenset()):
+        self.changed.emit(file, keys)
         self.state_changed.emit()
-
-    def _update_measured(self) -> None:
-        for data in _MEASURED:
-            fingerprint = self._measurements.fingerprint(data)
-            if fingerprint is None:
-                self._current.pop(data, None)
-            else:
-                self._current[data] = fingerprint
-
-    def _update_metadata(self) -> None:
-        self._current[Data.METADATA] = self._metadata.fingerprint()
 
     # -- saving --
 
-    def snapshot(self, **layers) -> SampleSnapshot:
-        """The sample as it is; ``layers`` are the layer values (see
-        ``SampleSnapshot``)."""
+    def snapshot(
+        self,
+        layers: Mapping[LayerFile, Any] | None = None,
+        TBR_rings: pd.DataFrame | None = None,
+    ) -> SampleSnapshot:
+        """The sample as it is; ``layers``: the content of each layer file
+        (see ``Workspace.snapshot``)."""
         return SampleSnapshot(
             paths=self.paths,
-            metadata=self._metadata,
-            measurements=self._measurements,
+            contents={**self._contents, **(layers or {})},
             current=dict(self._current),
             on_disk=dict(self._on_disk),
-            **layers,
+            TBR_rings=TBR_rings,
         )
 
     def saved(self, result: SaveResult) -> None:
@@ -263,14 +298,13 @@ class Sample:
         self._on_disk.update(result.written)
         values = dict(result.values)
         if result.drawn:
-            built_from = self._metadata.get(Key.BUILT_FROM) or {}
+            built_from = self.metadata.get(Key.BUILT_FROM) or {}
             values[Key.BUILT_FROM] = {**built_from, **result.drawn}
-        new = self._metadata.with_values(values)
-        changed = _changed_keys(self._metadata, new, values)
+        new = self.metadata.with_values(values)
+        changed = _changed_keys(self.metadata, new, values)
         if changed:
-            self._metadata = new
-            self._update_metadata()
-            self.changed.emit(changed, Part.METADATA)
+            self._hold(METADATA, new, METADATA.fingerprint(new))
+            self.changed.emit(METADATA, changed)
         self.state_changed.emit()
 
     def __repr__(self) -> str:

@@ -15,7 +15,6 @@ from napari_roxas_ai._workspace import (
     Key,
     Kind,
     Rings,
-    Measurements,
     Sample,
     SamplePaths,
     Workspace,
@@ -355,7 +354,7 @@ def test_single_sample_measurements_cwt_layer_and_json(
 
     # Kept by the sample until it is saved
     assert not (tmp_path / "tree1.cwt.json").exists()
-    cwt = Workspace.of(viewer).sample.measurements.cwt
+    cwt = Workspace.of(viewer).sample.content(CWT)
     assert cwt["sample_name"] == "tree1"
     assert len(cwt["circles"]) == 2
 
@@ -455,7 +454,7 @@ def test_single_sample_measurements_cwt_layer_disabled(
     )
 
     # The sample still has the circles
-    assert Workspace.of(viewer).sample.measurements.cwt is not None
+    assert Workspace.of(viewer).sample.content(CWT) is not None
     # But shapes layer is not added
     assert "tree2.cwt_circles" not in viewer.layers
 
@@ -666,7 +665,7 @@ def test_on_cwt_mouse_move(make_napari_viewer):
 
     # The circles are the sample's
     sample = Workspace.of(viewer).sample = Sample(SamplePaths("sample_01"))
-    sample.set_measurements(Measurements(cwt=cwt_data))
+    sample.set_content(CWT, cwt_data)
     shapes_layer = Workspace.of(viewer).add_shapes(Kind.CWT_CIRCLES, [np.array([[90, 90], [90, 110], [110, 110], [110, 90]])],
         shape_type="ellipse",
         name="sample_01.cwt_circles",
@@ -764,7 +763,7 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
 
     # The opened sample reads its CWT file
     sample = Sample(SamplePaths(str(tmp_path / sample_name)))
-    assert sample.measurements.cwt == cwt_data
+    assert sample.content(CWT) == cwt_data
     # As read: the cells are the saved ones
     Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name=f"{sample_name}.cells",
@@ -802,7 +801,7 @@ def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
         metadata={"sample_name": sample_name},
     )
     circle = {"center_yx": [10.0, 10.0], "radius_px": 5.0}
-    sample.set_measurements(Measurements(cwt={"circles": [circle]}))
+    sample.set_content(CWT, {"circles": [circle]})
     show_cwt_circles(viewer, sample)
     cwt_layer = ws.find(Kind.CWT_CIRCLES)
 
@@ -821,7 +820,7 @@ def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     # cells changed) and shown again
     editor._edit_cells_geometries()
     editor._apply_cells_geometries()
-    assert sample.measurements.cwt == {"circles": [circle]}
+    assert sample.content(CWT) == {"circles": [circle]}
     assert ws.find(Kind.CWT_CIRCLES) is cwt_layer
     assert cwt_layer.visible
 

@@ -21,6 +21,10 @@ A file whose content is shown as a napari layer (``LayerFile``: the scan,
 cells and rings) also knows its layer: its ``kind``, how to take its content
 from a layer (``content_of``) and how to make a layer of it (``layer_from``).
 It holds no layer: the workspace finds them by kind.
+
+A file is made from other files (``HeldFile``) and metadata values (``Key``):
+its inputs (``Input``), named in ``Key.BUILT_FROM`` by the file's name or
+the key's value.
 """
 
 from __future__ import annotations
@@ -31,11 +35,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Union
 
 import numpy as np
 
-from ..keys import Data, Input, Key, Kind, Part
+from ..keys import Key, Kind
 from . import storage
 
 if TYPE_CHECKING:
@@ -46,6 +50,10 @@ if TYPE_CHECKING:
 # A layer's data, its attributes (napari's ``add_*`` keyword arguments) and
 # its type: napari's layer data tuple
 LayerData = tuple[Any, dict[str, Any], str]
+
+# What a file is made from: a file the sample holds, or a metadata value
+Input = Union["HeldFile", Key]
+
 
 class FileState(Enum):
     # The file holds what the sample has, made from its current data
@@ -85,7 +93,7 @@ class SampleFile(ABC):
 
     @abstractmethod
     def status(
-        self, sample: SampleSnapshot, upstream: Mapping[Data, FileStatus]
+        self, sample: SampleSnapshot, upstream: Mapping[HeldFile, FileStatus]
     ) -> FileStatus:
         """The state of the file; ``upstream``: that of the data files
         before it."""
@@ -99,10 +107,11 @@ class SampleFile(ABC):
     def recorded_inputs(self, sample: SampleSnapshot) -> dict[Input, str]:
         """What it was made from, as recorded; empty without a record."""
         record = sample.built_from(self.name) or {}
+        inputs = {input_name(item): item for item in self.made_from}
         return {
-            _input(name): fingerprint
+            inputs[name]: fingerprint
             for name, fingerprint in record.items()
-            if _input(name) is not None
+            if name in inputs
         }
 
     def changed_inputs(self, sample: SampleSnapshot) -> list[Input]:
@@ -122,7 +131,7 @@ class SampleFile(ABC):
         for item in self.made_from:
             fingerprint = sample.fingerprint(item)
             if fingerprint is not None:
-                inputs[item.value] = fingerprint
+                inputs[input_name(item)] = fingerprint
         return inputs
 
 
@@ -130,10 +139,6 @@ class SampleFile(ABC):
 class HeldFile(SampleFile):
     """A file whose content the sample holds (a layer's, the metadata, a
     measurement)."""
-
-    @property
-    def data(self) -> Data:
-        return Data(self.name)
 
     @abstractmethod
     def fingerprint(self, content) -> str | None:
@@ -149,6 +154,20 @@ class HeldFile(SampleFile):
         path = self.path(paths)
         data = None if path is None else storage.read_file(path)
         return None if data is None else self.decode(data)
+
+    def load(self, paths: SamplePaths) -> tuple[Any, str | None] | None:
+        """The content of the sample's file and its fingerprint; None
+        without the file."""
+        path = self.path(paths)
+        data = None if path is None else storage.read_file(path)
+        if data is None:
+            return None
+        content = self.decode(data)
+        return content, self.fingerprint_read(content, data)
+
+    def fingerprint_read(self, content, data: bytes) -> str | None:
+        """The fingerprint of ``content``, read as ``data``."""
+        return self.fingerprint(content)
 
 
 @dataclass(frozen=True)
@@ -185,7 +204,7 @@ class DataFile(HeldFile):
         return path
 
     def status(self, sample, upstream) -> FileStatus:
-        has_data = sample.current.get(self.data) is not None
+        has_data = sample.current.get(self) is not None
         if not has_data and not self.exists(sample):
             return FileStatus(FileState.MISSING)
         if self.made_from and sample.built_from(self.name) is None:
@@ -201,7 +220,7 @@ class DataFile(HeldFile):
         outdated = [
             item
             for item in self.recorded_inputs(sample)
-            if isinstance(item, Data)
+            if isinstance(item, HeldFile)
             and upstream.get(item, FileStatus(FileState.SAVED)).state
             is FileState.OUTDATED
         ]
@@ -210,14 +229,14 @@ class DataFile(HeldFile):
                 FileState.OUTDATED,
                 f"{self.fix}: {_labels(outdated)} out of date",
             )
-        if sample.unsaved(self.data):
+        if sample.unsaved(self):
             return FileStatus(FileState.UNSAVED)
         if self.exists(sample):
             return FileStatus(FileState.SAVED)
         return FileStatus(FileState.MISSING)
 
     def needs_saving(self, sample, status) -> bool:
-        return sample.unsaved(self.data)
+        return sample.unsaved(self)
 
 
 @dataclass(frozen=True)
@@ -226,8 +245,8 @@ class RenderedFile(SampleFile):
     It can't be drawn without the data it ``needs``, nor without one of
     ``needs_one_of``."""
 
-    needs: tuple[Data, ...] = ()
-    needs_one_of: tuple[Data, ...] = ()
+    needs: tuple[HeldFile, ...] = ()
+    needs_one_of: tuple[HeldFile, ...] = ()
 
     def status(self, sample, upstream) -> FileStatus:
         exists = self.exists(sample)
@@ -275,23 +294,19 @@ class RenderedFile(SampleFile):
     def _missing(self, sample: SampleSnapshot) -> str:
         """What it can't be drawn without that the sample doesn't have
         ("" when it can be drawn)."""
-        missing = [data for data in self.needs if data not in sample.current]
+        missing = [file for file in self.needs if file not in sample.current]
         labels = [_labels(missing)] if missing else []
         if self.needs_one_of and not any(
-            data in sample.current for data in self.needs_one_of
+            file in sample.current for file in self.needs_one_of
         ):
             labels.append(_labels(self.needs_one_of, "or"))
         return " and ".join(labels)
-
 
 
 class LayerFile(ABC):
     """A file whose content is shown as a napari layer (of ``kind``)."""
 
     kind: ClassVar[Kind]
-    # What of the sample changes with the layer (until the sample reports
-    # its changes by file)
-    TBR_part: ClassVar[Part | None] = None
 
     @abstractmethod
     def content_of(self, layer) -> Any:
@@ -323,25 +338,20 @@ def array_bytes(array: np.ndarray) -> memoryview:
 
 # -- Labels for the user --
 
+# By input name, where it isn't its name in words
 _LABELS = {
-    Key.RINGS_OUTMOST_COMPLETE_YEAR: "the outermost year",
-    Data.CELLS_TABLE: "the cells table",
-    Data.RINGS_TABLE: "the rings table",
-    Data.CWT: "the CWT data",
+    Key.RINGS_OUTMOST_COMPLETE_YEAR.value: "the outermost year",
+    "cwt": "the CWT data",
 }
 
 
 def _labels(items, conjunction: str = "and") -> str:
     return f" {conjunction} ".join(
-        _LABELS.get(item, f"the {item.value.replace('_', ' ')}")
-        for item in items
+        _LABELS.get(name, f"the {name.replace('_', ' ')}")
+        for name in map(input_name, items)
     )
 
 
-def _input(name: str) -> Input | None:
-    for kind in (Data, Key):
-        try:
-            return kind(name)
-        except ValueError:
-            pass
-    return None
+def input_name(item: Input) -> str:
+    """The name of an input in ``Key.BUILT_FROM``."""
+    return item.value if isinstance(item, Key) else item.name

@@ -122,7 +122,7 @@ class Workspace:
                 layer = self.find(file.kind)
                 if layer is not None:
                     sample.set_fingerprint(
-                        file.data,
+                        file,
                         _fingerprint(file, layer),
                         saved=not isinstance(file, DataFile),
                     )
@@ -148,17 +148,17 @@ class Workspace:
 
     def snapshot(self) -> SampleSnapshot:
         """What saving the open sample needs (see ``Sample.snapshot``)."""
-        cells, rings, scan = (
-            self.find(kind) for kind in (Kind.CELLS, Kind.RINGS, Kind.SCAN)
-        )
+        layers = {}
+        for file in LAYER_FILES:
+            layer = self.find(file.kind)
+            if layer is not None:
+                layers[file] = file.content_of(layer)
+        rings = self.find(Kind.RINGS)
         return self._sample.snapshot(
-            cells=None if cells is None else cells.data,
-            rings=None if rings is None else rings.features,
-            image_shape=None if rings is None else rings.data.shape,
-            scan=None if scan is None else scan.data,
+            layers, TBR_rings=None if rings is None else rings.features
         )
 
-    def TBR_mirror(self, keys: frozenset[Key]) -> None:
+    def TBR_mirror(self, _file, keys: frozenset[Key]) -> None:
         """Copy the sample's values of ``keys`` into its data layers'
         metadata."""
         sample = self._sample
@@ -187,12 +187,12 @@ class Workspace:
             # An input file is never written: what is read is what there is
             saved = not unsaved or not isinstance(file, DataFile)
             self._sample.set_fingerprint(
-                file.data, _fingerprint(file, layer), saved=saved
+                file, _fingerprint(file, layer), saved=saved
             )
         if isinstance(file, DataFile):
             self._join(layer, file)
             if unsaved and self._sample is not None:
-                self._sample.layer_changed(file.TBR_part)
+                self._sample.layer_changed(file)
         return layer
 
     def _join(self, layer, file: LayerFile) -> None:
@@ -201,10 +201,8 @@ class Workspace:
 
         def on_change(_event=None):
             if self._sample is not None and layer in self._viewer.layers:
-                self._sample.set_fingerprint(
-                    file.data, _fingerprint(file, layer)
-                )
-                self._sample.layer_changed(file.TBR_part)
+                self._sample.set_fingerprint(file, _fingerprint(file, layer))
+                self._sample.layer_changed(file)
 
         layer.events.data.connect(on_change)
         layer.events.features.connect(on_change)
@@ -296,7 +294,7 @@ class Workspace:
         if self._sample is not None:
             for file in LAYER_FILES:
                 if self.find(file.kind) is None:
-                    self._sample.set_fingerprint(file.data, None)
+                    self._sample.set_fingerprint(file, None)
         self.state_changed.emit()
         # While loading, the layers are still to come
         if self._loading is None or not self._loading.is_running:

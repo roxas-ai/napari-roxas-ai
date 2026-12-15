@@ -58,16 +58,11 @@ def _apply(
     if result.cells_data is not None:
         # The cleaned cells, which were measured
         cells_layer.data = result.cells_data
-    sample.set_measurements(sample.measurements.updated(result.measurements))
     inputs = {**result.inputs, **values_used}
     records = {}
-    for name, value in (
-        ("cells_table", result.cells),
-        ("cwt", result.cwt),
-        ("rings_table", result.rings),
-    ):
-        if value is not None:
-            records.update(built_from(name, inputs))
+    for file, content in result.measured.items():
+        sample.set_content(file, content, result.fingerprints[file])
+        records.update(built_from(file, inputs))
     recorded = {**(sample.metadata.get(Key.BUILT_FROM) or {}), **records}
     sample.set({**result.values, Key.BUILT_FROM: recorded})
     show_info("Measurements completed. Save the image to keep them.")

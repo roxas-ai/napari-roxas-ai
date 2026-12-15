@@ -1,7 +1,7 @@
 """
 The kinds of the plugin's layers (``Kind``, in their metadata under
 ``LayerKey``), the keys of a sample's metadata (``<sample>.metadata.json``),
-and what of a sample can be unsaved (``Part``) or stale (``Output``).
+and the files drawn from a sample (``Output``).
 
 ``SPEC`` holds the type of each key's values and the decimals floats are
 written with. User-defined fields (``samples_metadata.fields`` in the
@@ -158,16 +158,6 @@ SPEC: dict[Key, KeySpec] = {
 NO_REFERENCE_SERIES = "NA"
 
 
-class Part(Enum):
-    """What of a sample changed (see ``Sample.changed``)."""
-
-    CELLS = "cells"
-    RINGS = "rings"
-    METADATA = "metadata"
-    # The cells table, rings table and CWT data
-    MEASUREMENTS = "measurements"
-
-
 class Output(Enum):
     """What is drawn from a sample when it is saved."""
 
@@ -175,23 +165,4 @@ class Output(Enum):
     REFERENCE_PLOT = "reference_plot"
 
 
-class Data(Enum):
-    """What a sample holds, each kept in a file of its own; its value names
-    it in ``Key.BUILT_FROM``."""
-
-    SCAN = "scan"
-    CELLS = "cells"
-    RINGS = "rings"
-    METADATA = "metadata"
-    CELLS_TABLE = "cells_table"
-    RINGS_TABLE = "rings_table"
-    CWT = "cwt"
-
-
-# Something a file is made from: data, or a metadata value
-Input = Data | Key
-
 assert set(SPEC) == set(Key), "every Key needs a KeySpec"
-assert not {data.value for data in Data} & {key.value for key in Key}, (
-    "inputs are named by their value in Key.BUILT_FROM"
-)

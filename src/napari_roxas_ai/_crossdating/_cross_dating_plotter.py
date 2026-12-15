@@ -262,7 +262,7 @@ class CrossDatingPlotterWidget(Container):
     def _on_rings_changed(self, _event=None):
         self._update_plot()
 
-    def _on_sample_changed(self, keys: frozenset):
+    def _on_sample_changed(self, _file, keys: frozenset):
         if Key.RINGS_OUTMOST_COMPLETE_YEAR not in keys or self._applying:
             return
         # A new outmost year set elsewhere replaces any alignment that was

@@ -17,7 +17,7 @@ from qtpy.QtWidgets import (
 
 from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._settings._settings_manager import SettingsManager
-from napari_roxas_ai._workspace import SamplePaths, Workspace
+from napari_roxas_ai._workspace import CWT, SamplePaths, Workspace
 from napari_roxas_ai.shortcuts import (
     install_wasd_shortcuts,
     has_shortcuts_applied,
@@ -361,7 +361,7 @@ class SamplesLoadingWidget(Container):
         if not cwt_enabled or sample is None:
             return
         show_cwt_circles(self._viewer, sample)
-        if sample.measurements.cwt is not None:
+        if sample.content(CWT) is not None:
             show_info(
                 f"Loaded CWT visualization from {sample.paths.cwt.name}"
             )

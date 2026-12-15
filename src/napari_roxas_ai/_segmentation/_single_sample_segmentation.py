@@ -27,7 +27,9 @@ from napari_roxas_ai._jobs import Job, JobTag
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._utils import make_binary_labels_colormap
 from napari_roxas_ai._workspace import (
-    Data,
+    CELLS,
+    RINGS,
+    SCAN,
     Key,
     Kind,
     Sample,
@@ -186,12 +188,12 @@ def apply_segmentation_results_to_viewer(
         rings_layer.colormap = new_colormap
 
     # Segmented from the scan (see ``_workspace.files``)
-    scan = sample.fingerprint(Data.SCAN)
+    scan = sample.fingerprint(SCAN)
     if scan is not None:
         records = {}
-        for name in ("cells", "rings"):
-            if name in results:
-                records.update(built_from(name, {Data.SCAN: scan}))
+        for file in (CELLS, RINGS):
+            if file.name in results:
+                records.update(built_from(file, {SCAN: scan}))
         values[Key.BUILT_FROM] = {
             **(sample.metadata.get(Key.BUILT_FROM) or {}),
             **records,

@@ -10,7 +10,7 @@ from PIL import Image
 
 from napari_roxas_ai._utils._colormap_utils import make_binary_labels_colormap
 
-from ..keys import Kind, Part
+from ..keys import Kind
 from .base import DataFile, InputFile, LayerData, LayerFile, array_bytes, sha1
 
 # Scans are large on purpose
@@ -48,7 +48,6 @@ class CellsFile(DataFile, LayerFile):
     is a labels array, cells where it is not 0: a labels layer."""
 
     kind = Kind.CELLS
-    TBR_part = Part.CELLS
 
     def content_of(self, layer) -> np.ndarray:
         return layer.data

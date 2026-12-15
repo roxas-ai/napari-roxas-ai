@@ -16,11 +16,14 @@ from napari_roxas_ai._saving import (
 from napari_roxas_ai._saving._operations import save_sample
 from napari_roxas_ai._tests._sample_state import as_saved, unsaved
 from napari_roxas_ai._workspace import (
-    Data,
+    CELLS_TABLE,
+    CWT,
+    METADATA,
+    RINGS_TABLE,
+    SCAN,
     FileState,
     Key,
     Kind,
-    Measurements,
     Sample,
     SamplePaths,
     Workspace,
@@ -85,7 +88,7 @@ def rings_features(years=(2022,)):
 
 # What segmentation records (the cells made from a scan the sample
 # doesn't have open)
-SEGMENTED = built_from("cells", {Data.SCAN: "scan"})
+SEGMENTED = built_from(CELLS, {SCAN: "scan"})
 
 
 def save(snapshot):
@@ -100,18 +103,20 @@ def save(snapshot):
 def test_only_what_the_files_dont_hold_is_written(sample, tmp_path, drawn):
     cells = np.zeros((10, 10), dtype=np.uint8)
     rings = rings_features()
-    sample.set_fingerprint(Data.CELLS, CELLS.fingerprint(cells), saved=True)
-    sample.set_fingerprint(Data.RINGS, RINGS.fingerprint(Rings.of(rings)))
+    sample.set_fingerprint(CELLS, CELLS.fingerprint(cells), saved=True)
+    sample.set_fingerprint(RINGS, RINGS.fingerprint(Rings.of(rings)))
 
     result = save(
-        sample.snapshot(cells=cells, rings=rings, image_shape=(10, 10))
+        sample.snapshot(
+            {CELLS: cells, RINGS: Rings.of(rings, (10, 10))}, TBR_rings=rings
+        )
     )
 
     # The rings, and the reference plot drawn from them (the annotated image
     # needs a scan); the metadata records what it was drawn from
     assert drawn == ["reference_plot"]
     assert files_in(tmp_path) == ["s1.metadata.json", "s1.rings.svg"]
-    assert set(result.written) == {Data.RINGS, Data.METADATA}
+    assert set(result.written) == {RINGS, METADATA}
     stored = json.loads((tmp_path / "s1.metadata.json").read_text())
     assert stored["built_from"]["reference_plot"]["rings"] == (
         RINGS.fingerprint(Rings.of(rings))
@@ -124,13 +129,11 @@ def test_only_what_the_files_dont_hold_is_written(sample, tmp_path, drawn):
 def test_measurement_files_are_written_and_never_removed(
     sample, tmp_path, drawn
 ):
-    sample.set_measurements(
-        Measurements(
-            cells=pd.DataFrame({"CID": [1], "LA": [12.3]}),
-            rings=pd.DataFrame({"YEAR": [2022], "MRW": [1.5]}),
-            cwt={"circles": []},
-        )
+    sample.set_content(CELLS_TABLE, pd.DataFrame({"CID": [1], "LA": [12.3]}))
+    sample.set_content(
+        RINGS_TABLE, pd.DataFrame({"YEAR": [2022], "MRW": [1.5]})
     )
+    sample.set_content(CWT, {"circles": []})
     sample.saved(save(sample.snapshot()))
     assert files_in(tmp_path) == [
         "s1.cells_table.csv",
@@ -141,12 +144,8 @@ def test_measurement_files_are_written_and_never_removed(
 
     # Measured again: only what changed is written
     (tmp_path / "s1.rings_table.csv").write_text("kept")
-    sample.set_measurements(
-        sample.measurements.updated(
-            Measurements(cells=pd.DataFrame({"CID": [1], "LA": [20.0]}))
-        )
-    )
-    assert unsaved(sample) == {Data.CELLS_TABLE}
+    sample.set_content(CELLS_TABLE, pd.DataFrame({"CID": [1], "LA": [20.0]}))
+    assert unsaved(sample) == {CELLS_TABLE}
     sample.saved(save(sample.snapshot()))
     assert (tmp_path / "s1.rings_table.csv").read_text() == "kept"
     assert "20.0" in (tmp_path / "s1.cells_table.csv").read_text()
@@ -156,8 +155,8 @@ def test_rendered_files_are_drawn_from_the_snapshot(sample):
     scan = np.zeros((10, 10, 3), dtype=np.uint8)
     cells = np.zeros((10, 10), dtype=np.uint8)
     rings = rings_features()
-    sample.set_fingerprint(Data.SCAN, "scan", saved=True)
-    sample.set_fingerprint(Data.RINGS, RINGS.fingerprint(Rings.of(rings)), saved=True)
+    sample.set_fingerprint(SCAN, "scan", saved=True)
+    sample.set_fingerprint(RINGS, RINGS.fingerprint(Rings.of(rings)), saved=True)
     with (
         patch.object(_operations, "save_sample_annotated_image") as annotate,
         patch.object(
@@ -168,7 +167,8 @@ def test_rendered_files_are_drawn_from_the_snapshot(sample):
     ):
         result = save(
             sample.snapshot(
-                cells=cells, rings=rings, image_shape=(10, 10), scan=scan
+                {SCAN: scan, CELLS: cells, RINGS: Rings.of(rings, (10, 10))},
+                TBR_rings=rings,
             )
         )
 
@@ -242,7 +242,7 @@ def test_failed_save_is_reported_and_the_sample_stays_unsaved(
     assert handle.status is JobStatus.FAILED
     assert errors == ["Saving failed: disk full"]
     assert messages == []  # no "Saved ..." message
-    assert unsaved(sample) == {Data.METADATA}
+    assert unsaved(sample) == {METADATA}
 
 
 # -- The widget --
@@ -338,10 +338,8 @@ def test_new_measurements_are_unsaved(viewer, sample):
     Workspace.of(viewer).sample = sample
     widget = SamplesSavingWidget(viewer)
 
-    sample.set_measurements(
-        Measurements(cells=pd.DataFrame({"ID": [1]}), rings=None, cwt=None)
-    )
-    sample.built(built_from("cells_table", {}))  # as measuring records
+    sample.set_content(CELLS_TABLE, pd.DataFrame({"ID": [1]}))
+    sample.built(built_from(CELLS_TABLE, {}))  # as measuring records
 
     assert widget.states["Cells table"] is FileState.UNSAVED
     assert widget.states["Rings table"] is FileState.MISSING
@@ -354,14 +352,14 @@ def test_measurements_of_changed_cells_are_out_of_date(
     cells_data = np.zeros((10, 10), dtype=np.uint8)
     (tmp_path / "s1.cells_table.csv").write_text("ID;YEAR\n1;2022\n")
     (tmp_path / "s1.cwt.json").write_text("{}")
-    measured_from = {Data.CELLS: CELLS.fingerprint(cells_data)}
+    measured_from = {CELLS: CELLS.fingerprint(cells_data)}
     (tmp_path / "s1.metadata.json").write_text(
         json.dumps(
             {
                 "built_from": {
                     **SEGMENTED,
-                    **built_from("cells_table", measured_from),
-                    **built_from("cwt", measured_from),
+                    **built_from(CELLS_TABLE, measured_from),
+                    **built_from(CWT, measured_from),
                 }
             }
         )

@@ -16,7 +16,6 @@ from napari_roxas_ai._workspace import (
     METADATA,
     RINGS,
     RINGS_TABLE,
-    Data,
     Key,
     Rings,
     SamplePaths,
@@ -210,16 +209,16 @@ class BatchMeasurer:
         }
         made = []
         if self.measure_cells:
-            inputs[Data.CELLS] = CELLS.fingerprint(cells_data)
-            made += ["cells_table", "cwt"]
+            inputs[CELLS] = CELLS.fingerprint(cells_data)
+            made += [CELLS_TABLE, CWT]
         if self.measure_rings:
             rings_fp = RINGS.fingerprint(Rings.of(measured_rings))
             if rings_fp is not None:
-                inputs[Data.RINGS] = rings_fp
-            made.append("rings_table")
+                inputs[RINGS] = rings_fp
+            made.append(RINGS_TABLE)
         records = {}
-        for name in made:
-            records.update(built_from(name, inputs))
+        for file in made:
+            records.update(built_from(file, inputs))
         values[Key.BUILT_FROM] = {
             **(metadata.get(Key.BUILT_FROM) or {}),
             **records,

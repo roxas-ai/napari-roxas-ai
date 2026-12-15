@@ -4,7 +4,11 @@ CWT data (JSON).
 
 They are kept as measured, byte for byte: their fingerprint is that of their
 bytes. Measuring encodes them in its job (tables of tens of thousands of
-rows take a second), and reading has the bytes already.
+rows take a second), and reading has the bytes already. A table renumbered
+to new ring years (``renumbered``) is not encoded again: its fingerprint is
+derived from the table's (``shifted``).
+
+An unreadable file is read as none.
 """
 
 from __future__ import annotations
@@ -22,6 +26,10 @@ from napari_roxas_ai._utils._metadata_keys import sanitize_metadata_floats
 from ._table_formats import format_cells_output_table, format_rings_output_table
 from .base import DataFile, sha1
 
+_YEAR = "YEAR"
+# Separates a table's fingerprint from the years it was renumbered by
+_SHIFTED = "@"
+
 
 @dataclass(frozen=True)
 class BytesFile(DataFile):
@@ -35,6 +43,15 @@ class BytesFile(DataFile):
     def fingerprint_bytes(data: bytes) -> str:
         """The fingerprint of the file's bytes."""
         return sha1(data)
+
+    def fingerprint_read(self, content, data: bytes) -> str:
+        return self.fingerprint_bytes(data)
+
+    def load(self, paths):
+        try:
+            return super().load(paths)
+        except ValueError:  # Unreadable: as if there were none
+            return None
 
 
 @dataclass(frozen=True)
@@ -53,12 +70,27 @@ class TableFile(BytesFile):
         return pd.read_csv(io.BytesIO(data), sep=";", encoding="utf-8-sig")
 
     @staticmethod
+    def renumbered(table: pd.DataFrame, offset: int) -> pd.DataFrame:
+        """The table with its ring years shifted by ``offset`` (the same
+        table if it has none)."""
+        if _YEAR not in table.columns or not offset:
+            return table
+        shifted = table.copy()
+        shifted[_YEAR] = pd.to_numeric(shifted[_YEAR], errors="coerce") + offset
+        if shifted[_YEAR].notna().all():
+            shifted[_YEAR] = shifted[_YEAR].astype(int)
+        return shifted
+
+    @staticmethod
     def shifted(fingerprint: str | None, offset: int) -> str | None:
         """The fingerprint of a table renumbered by ``offset`` years, from
-        the table's: renumbering back gives the table's again."""
+        the table's: renumbering back gives the table's again (the offset
+        since the table as encoded is part of the fingerprint)."""
         if fingerprint is None or not offset:
             return fingerprint
-        return sha1(fingerprint, "+", offset)
+        encoded, _, earlier = fingerprint.partition(_SHIFTED)
+        total = int(earlier or 0) + offset
+        return f"{encoded}{_SHIFTED}{total:+d}" if total else encoded
 
 
 @dataclass(frozen=True)

@@ -18,6 +18,15 @@ class MetadataFile(DataFile):
         metadata = super().read(paths)
         return SampleMetadata() if metadata is None else metadata
 
+    def load(self, paths):
+        """The sample's metadata and its fingerprint; empty without a
+        metadata file (as if it held no values)."""
+        loaded = super().load(paths)
+        if loaded is None:
+            empty = SampleMetadata()
+            return empty, self.fingerprint(empty)
+        return loaded
+
     def decode(self, data: bytes) -> SampleMetadata:
         return SampleMetadata.from_json(json.loads(data.decode("utf-8")))
 

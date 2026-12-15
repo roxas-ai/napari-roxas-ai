@@ -83,7 +83,7 @@ def _is_unsaved(sample, layer) -> bool:
     """Whether ``layer`` shows a data file of the sample with unsaved
     changes."""
     file = layer_file(kind_of(layer))
-    return isinstance(file, DataFile) and sample.unsaved(file.data)
+    return isinstance(file, DataFile) and sample.unsaved(file)
 
 
 def _confirm_removal(viewer, removed_layers) -> bool:

@@ -3,13 +3,14 @@ Saving a sample: what its files say Save does (see ``_workspace.files``).
 """
 
 from collections.abc import Callable
-from dataclasses import replace
 from typing import Any
 
 from napari_roxas_ai._jobs import Progress
 from napari_roxas_ai._workspace import (
+    CELLS,
     METADATA,
-    Data,
+    RINGS,
+    SCAN,
     DataFile,
     Key,
     Output,
@@ -25,9 +26,9 @@ from ._outputs import render_reference_plot
 def _draw_annotated_image(snapshot: SampleSnapshot) -> dict[Key, Any]:
     save_sample_annotated_image(
         snapshot.paths,
-        snapshot.rings,
-        cells_data=snapshot.cells,
-        scan_data=snapshot.scan,
+        snapshot.TBR_rings,
+        cells_data=snapshot.content(CELLS),
+        scan_data=snapshot.content(SCAN),
     )
     return {}
 
@@ -35,8 +36,8 @@ def _draw_annotated_image(snapshot: SampleSnapshot) -> dict[Key, Any]:
 def _draw_reference_plot(snapshot: SampleSnapshot) -> dict[Key, Any]:
     reference_series, _message = render_reference_plot(
         snapshot.paths,
-        snapshot.rings,
-        snapshot.image_shape[1],
+        snapshot.TBR_rings,
+        snapshot.content(RINGS).image_shape[1],
         snapshot.metadata,
     )
     if reference_series is None:
@@ -76,21 +77,21 @@ def save_sample(snapshot: SampleSnapshot):
     written = {}
     for step, file in enumerate(data_files):
         yield Progress(step, total, f"Saving {file.label.lower()}…")
-        file.write(paths, snapshot.TBR_content(file))
-        written[file.data] = snapshot.current[file.data]
+        file.write(paths, snapshot.content(file))
+        written[file] = snapshot.current[file]
 
     values, drawn = {}, {}
     for step, file in enumerate(rendered, start=len(data_files)):
         yield Progress(step, total, f"Drawing {file.label.lower()}…")
         values.update(_DRAWERS[file.name](snapshot))
         # Made from the values it was drawn with (the reference series)
-        drawn_with = replace(
-            snapshot, metadata=snapshot.metadata.with_values(values)
+        drawn_with = snapshot.with_metadata(
+            snapshot.metadata.with_values(values)
         )
         drawn[file.name] = file.inputs(drawn_with)
 
     yield Progress(total - 1, total, "Saving metadata…")
-    if snapshot.unsaved(Data.METADATA) or values or drawn:
+    if snapshot.unsaved(METADATA) or values or drawn:
         metadata = snapshot.metadata.with_values(values)
         if drawn:
             built_from = metadata.get(Key.BUILT_FROM) or {}
@@ -98,6 +99,6 @@ def save_sample(snapshot: SampleSnapshot):
                 {Key.BUILT_FROM: {**built_from, **drawn}}
             )
         METADATA.write(paths, metadata)
-        written[Data.METADATA] = metadata.fingerprint()
+        written[METADATA] = METADATA.fingerprint(metadata)
     yield Progress(total, total)
     return SaveResult(written=written, values=values, drawn=drawn)

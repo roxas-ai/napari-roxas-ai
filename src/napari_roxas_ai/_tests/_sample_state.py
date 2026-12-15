@@ -1,6 +1,11 @@
 """Helpers for tests about what of a sample is saved."""
 
-from napari_roxas_ai._workspace import Data, FileState, file_states
+from napari_roxas_ai._workspace import (
+    SAMPLE_FILES,
+    FileState,
+    HeldFile,
+    file_states,
+)
 
 
 def as_saved(sample) -> None:
@@ -8,9 +13,13 @@ def as_saved(sample) -> None:
     sample._on_disk.update(sample.current)
 
 
-def unsaved(sample) -> set[Data]:
-    """The data of the sample its files don't hold."""
-    return {data for data in Data if sample.unsaved(data)}
+def unsaved(sample) -> set[HeldFile]:
+    """The files of the sample that don't hold what it has."""
+    return {
+        file
+        for file in SAMPLE_FILES
+        if isinstance(file, HeldFile) and sample.unsaved(file)
+    }
 
 
 def states(workspace) -> dict[str, FileState]:

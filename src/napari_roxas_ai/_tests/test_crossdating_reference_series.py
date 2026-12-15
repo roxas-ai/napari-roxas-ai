@@ -11,8 +11,8 @@ from napari_roxas_ai._preparation._operations import save_metadata
 from napari_roxas_ai._tests._sample_state import unsaved
 from napari_roxas_ai._workspace import (
     NO_REFERENCE_SERIES,
+    METADATA,
     Key,
-    Data,
     Kind,
     Sample,
     SamplePaths,
@@ -283,7 +283,7 @@ def test_applying_dates_the_sample_and_records_the_series(crossdating):
     assert sample.metadata[Key.REFERENCE_SERIES] == "RAL16A"
     assert list(layer.features["YEAR"]) == list(range(2051, 2061))
     # Unsaved: the dating (the ring boundaries are the same)
-    assert unsaved(sample) == {Data.METADATA}
+    assert unsaved(sample) == {METADATA}
     # The series stays where it is, now without an offset, and so does the view
     assert widget.timeline.offset == 0
     assert _sample_years(widget) == (2051, 2060)

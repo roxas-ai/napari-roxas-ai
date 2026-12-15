@@ -1,8 +1,7 @@
 """
 The sample being worked on: its files (``SamplePaths``, and their state:
-``files``), its metadata (``SampleMetadata``, typed by ``Key``), its
-measurements (``Measurements``) and its state (``Sample``), per viewer
-(``Workspace``).
+``files``), its metadata (``SampleMetadata``, typed by ``Key``) and what it
+holds of its files (``Sample``), per viewer (``Workspace``).
 """
 
 from .files import (
@@ -11,7 +10,6 @@ from .files import (
     CELLS_TABLE,
     CWT,
     FILES_BY_NAME,
-    HELD_FILES,
     LAYER_FILES,
     METADATA,
     REFERENCE_PLOT,
@@ -26,6 +24,7 @@ from .files import (
     FileState,
     FileStatus,
     HeldFile,
+    Input,
     InputFile,
     JsonFile,
     LayerData,
@@ -48,15 +47,11 @@ from .keys import (
     GENERATED,
     NO_REFERENCE_SERIES,
     VIEW_ONLY,
-    Data,
-    Input,
     Key,
     Kind,
     LayerKey,
     Output,
-    Part,
 )
-from .measurements import Measurements
 from .metadata import SampleMetadata
 from .paths import SamplePaths
 from .sample import Sample, SampleSnapshot, SaveResult
@@ -69,7 +64,6 @@ __all__ = [
     "CWT",
     "DATA",
     "FILES_BY_NAME",
-    "HELD_FILES",
     "LAYER_FILES",
     "METADATA",
     "REFERENCE_PLOT",
@@ -93,7 +87,6 @@ __all__ = [
     "NO_REFERENCE_SERIES",
     "SAMPLE_FILES",
     "VIEW_ONLY",
-    "Data",
     "DataFile",
     "FileState",
     "FileStatus",
@@ -102,9 +95,7 @@ __all__ = [
     "Key",
     "Kind",
     "LayerKey",
-    "Measurements",
     "Output",
-    "Part",
     "RenderedFile",
     "Sample",
     "SampleFile",

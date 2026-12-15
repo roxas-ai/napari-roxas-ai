@@ -17,7 +17,6 @@ from napari_roxas_ai._workspace import (
     METADATA,
     RINGS,
     SCAN,
-    Data,
     Key,
     Rings,
     SamplePaths,
@@ -191,12 +190,12 @@ def segment_samples(
                 )
 
             # Segmented from the scan (see ``_workspace.files``)
-            scan = {Data.SCAN: SCAN.fingerprint(scan_data)}
+            scan = {SCAN: SCAN.fingerprint(scan_data)}
             records = {}
             if cells_model is not None:
-                records.update(built_from("cells", scan))
+                records.update(built_from(CELLS, scan))
             if rings_model is not None:
-                records.update(built_from("rings", scan))
+                records.update(built_from(RINGS, scan))
             values[Key.BUILT_FROM] = {
                 **(metadata.get(Key.BUILT_FROM) or {}),
                 **records,

@@ -15,7 +15,7 @@ from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._settings._settings_widget import SettingsWidget
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
-from napari_roxas_ai._workspace import Key, Kind, Part, Sample, Workspace
+from napari_roxas_ai._workspace import CWT, Key, Kind, Sample, Workspace
 from ._actions import start_measuring
 
 import numpy as np
@@ -142,7 +142,7 @@ def on_cwt_mouse_move(viewer: "napari.viewer.Viewer", event: Any):
     min_dist = float("inf")
 
     sample = Workspace.of(viewer).sample
-    cwt = sample.measurements.cwt if sample is not None else None
+    cwt = sample.content(CWT) if sample is not None else None
     circles = (cwt or {}).get("circles", [])
     for layer in cwt_layers if circles else []:
         try:
@@ -234,7 +234,7 @@ def create_or_update_cwt_circles_layer(
     scale: Any = None,
 ) -> Optional["napari.layers.Shapes"]:
     """Create or update a napari.layers.Shapes layer showing the CWT
-    measurement circles of the sample (its ``measurements.cwt``).
+    measurement circles of the sample (its CWT data).
 
     Parameters
     ----------
@@ -255,7 +255,7 @@ def create_or_update_cwt_circles_layer(
         cwt_enabled = True
 
     sample_name = sample.name
-    cwt_vis_data = sample.measurements.cwt
+    cwt_vis_data = sample.content(CWT)
     layer_name = f"{sample_name}.cwt_circles"
     existing_cwt_layer = Workspace.of(viewer).find(Kind.CWT_CIRCLES)
 
@@ -354,16 +354,16 @@ _CWT_SHOWN: WeakKeyDictionary = WeakKeyDictionary()
 
 
 def show_cwt_circles(viewer: "napari.viewer.Viewer", sample: Sample) -> None:
-    """Show the CWT circles of the sample, redrawn whenever its measurements
+    """Show the CWT circles of the sample, redrawn whenever its CWT data
     change (removed when it has none)."""
     if _CWT_SHOWN.get(viewer) is not sample:
         viewer_ref = weakref.ref(viewer)
 
-        def redraw(_keys, part):
+        def redraw(file, _keys):
             viewer = viewer_ref()
             if (
                 viewer is not None
-                and part is Part.MEASUREMENTS
+                and file is CWT
                 and Workspace.of(viewer).sample is sample
             ):
                 _draw_cwt_circles(viewer, sample)
