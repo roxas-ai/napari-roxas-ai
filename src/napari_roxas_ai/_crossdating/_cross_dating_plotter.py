@@ -14,7 +14,6 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
-from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._utils._floating_dock import make_own_dock_popup
 from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
 from napari_roxas_ai._workspace import (
@@ -24,6 +23,7 @@ from napari_roxas_ai._workspace import (
     Sample,
     Workspace,
 )
+from napari_roxas_ai._workspace.file_names import CROSSDATING
 
 from ._layer_dating import shift_rings_layer_years
 from ._analysis._agreement import crossdating_stats
@@ -40,8 +40,6 @@ from ._reference._loader import find_crossdating_files
 
 if TYPE_CHECKING:
     import napari
-
-settings = SettingsManager()
 
 
 class CrossDatingPlotterWidget(Container):
@@ -139,13 +137,10 @@ class CrossDatingPlotterWidget(Container):
             return "Load a rings layer to crossdate it."
         if self._sample is None:
             return "Open the sample through the loading widget to crossdate it."
-        extension = "".join(
-            settings.get("file_extensions.crossdating_file_extension")
-        )
         reference_file = self.reference_picker.reference_file
         if reference_file is None:
             return (
-                f"No crossdating file (*{extension}) found for {layer.name}.\n"
+                f"No crossdating file (*{CROSSDATING}) found for {layer.name}.\n"
                 "It is looked for in the sample's folder and the folders above it."
             )
         if self.reference_picker.series_name is None:

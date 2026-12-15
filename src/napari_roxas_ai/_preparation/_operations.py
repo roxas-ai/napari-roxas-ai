@@ -13,7 +13,6 @@ from PIL import ExifTags, Image
 from napari_roxas_ai._jobs import Progress
 
 from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
-from .._settings._settings_manager import SettingsManager
 from .._workspace import (
     CELLS,
     METADATA,
@@ -24,6 +23,7 @@ from .._workspace import (
     SampleMetadata,
     SamplePaths,
 )
+from .._workspace.file_names import Suffix
 from .._utils._ringtraces_utils import (
     get_instance_labels_linear,
     ring_labels_from_roxas,
@@ -64,11 +64,10 @@ def is_roxas_ai_output_file(file_path: str) -> bool:
     bool
         True if the file was written by ROXAS AI.
     """
-    settings = SettingsManager()
     output_suffixes = (
-        "".join(settings.get("file_extensions.cells_file_extension")),
-        "_annotated.jpg",
-        "_ReferenceSeries.jpg",
+        Suffix.CELLS.value,
+        Suffix.ANNOTATED_IMAGE.value,
+        Suffix.REFERENCE_PLOT.value,
     )
     name = Path(file_path).name.lower()
     return name.endswith(tuple(suffix.lower() for suffix in output_suffixes))
@@ -198,7 +197,7 @@ def prepare_files(
             if apply_to_all and default_metadata:
                 # The metadata of the file answered for all, for this file
                 metadata = default_metadata.copy()
-                metadata["sample_name"] = clean_base_name
+                metadata[Key.SAMPLE_NAME.value] = clean_base_name
                 loading_params = default_loading_params
                 add_image_metadata(metadata, img_metadata)
                 save_metadata(metadata, paths)
@@ -392,12 +391,12 @@ def load_rings_from_roxas_ringtraces(
     try:
         rings_boundaries = ring_labels_from_roxas(
             file_path,
-            image_shape=metadata["scan_size"][::-1],
+            image_shape=metadata[Key.SCAN_SIZE.value][::-1],
             return_img_coordinates=True,
         )
         rings_labels = get_instance_labels_linear(
             rings_boundaries,
-            image_shape=metadata["scan_size"][::-1],
+            image_shape=metadata[Key.SCAN_SIZE.value][::-1],
             draw_lines=False,
         )
         boundary_data = []
@@ -463,10 +462,10 @@ def extract_image_metadata(image_path: str) -> dict:
             # scan without re-encoding it, so this holds for the resulting
             # scan file too.
             img_metadata = {
-                "scan_format": img.format,
-                "scan_size": [img.width, img.height],
-                "scan_mode": img.mode,
-                "img_size": (
+                Key.SCAN_FORMAT.value: img.format,
+                Key.SCAN_SIZE.value: [img.width, img.height],
+                Key.SCAN_MODE.value: img.mode,
+                Key.IMG_SIZE.value: (
                     f"{Path(image_path).stat().st_size / 1_000_000:.2f} MB"
                 ),
             }
@@ -494,9 +493,9 @@ def extract_image_metadata(image_path: str) -> dict:
                         # Skip non-serializable types
                         exif_dict[tag_name] = str(value)
 
-                img_metadata["scan_exif"] = exif_dict
+                img_metadata[Key.SCAN_EXIF.value] = exif_dict
             else:
-                img_metadata["scan_exif"] = None
+                img_metadata[Key.SCAN_EXIF.value] = None
 
             # Extract other image info (excluding binary data)
             scan_info = {}
@@ -510,7 +509,7 @@ def extract_image_metadata(image_path: str) -> dict:
                 ):
                     scan_info[key] = value
 
-            img_metadata["scan_info"] = scan_info
+            img_metadata[Key.SCAN_INFO.value] = scan_info
 
             return img_metadata
 

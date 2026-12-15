@@ -1096,8 +1096,7 @@ class RingsLayerEditorWidget(Container):
                         return
 
                     # Initialize a new rings layer based on scan layer dimensions
-                    rings_extension = settings.get("file_extensions.rings_file_extension")[0]
-                    rings_layer_name = f"{self._sample.name}{rings_extension}"
+                    rings_layer_name = f"{self._sample.name}.{RINGS.name}"
                     
                     # Create empty data
                     data_shape = scan_layer.data.shape[:2]

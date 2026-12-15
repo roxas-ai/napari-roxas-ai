@@ -90,12 +90,19 @@ def test_user_values_are_kept():
     assert upgraded["measurements"]["cells_smoothing_kernel_size"] == 5
 
 
+def test_the_file_extensions_are_no_longer_settings():
+    """File names are fixed: a stored section of them is dropped."""
+    stored = deepcopy(DEFAULT_SETTINGS)
+    stored["file_extensions"] = {"scan_file_extension": [".scan", ".jpg"]}
+
+    assert "file_extensions" not in upgrade_settings(stored)
+
+
 def test_missing_settings_are_filled_in():
     """Settings added by a newer version must appear with their default."""
     upgraded = upgrade_settings(_legacy_settings())
 
     # Whole blocks that the legacy file did not have at all
-    assert upgraded["file_extensions"] == DEFAULT_SETTINGS["file_extensions"]
     assert upgraded["rasterization"] == DEFAULT_SETTINGS["rasterization"]
 
     # Single keys added to an existing block

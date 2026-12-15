@@ -5,6 +5,11 @@ Rules of the plugin's code that are checked on its source.
   which gives them their kind; nowhere else.
 - Layers are found by kind (``Workspace.find``), not by name: names are only
   what the user sees, and can be changed.
+- Metadata keys are ``Key``s, not string literals: one name per key.
+- Layer features are assigned, never changed in place: the workspace and the
+  sample hear of a change by the ``features`` event, which an in-place write
+  doesn't emit.
+- No temporary code (``TBR_``, "to be removed") is left.
 """
 
 import re
@@ -47,15 +52,32 @@ NAME_LOOKUP = re.compile(
     r"""|f?["'][^"']*["']\s+(not\s+)?in\s+[\w.]*\blayers\b"""
 )
 
+LITERAL_METADATA_KEY = re.compile(
+    # metadata["key"], metadata.get("key"), ... (not samples_metadata[...])
+    r"""\bmetadata\s*(\[|\.(get|pop|setdefault)\()\s*f?["']"""
+)
+
+IN_PLACE_FEATURES = re.compile(
+    # layer.features["YEAR"] = ..., layer.features.loc[...] = ...
+    r"\.features(\.(loc|iloc|at|iat))?\[[^\]]*\]\s*=(?!=)"
+)
+
+TEMPORARY = re.compile(r"\bTBR_")
+
 
 @pytest.mark.parametrize(
     "pattern, excluded",
     [
         pytest.param(LAYER_CREATION, ("_tests", "_workspace"), id="creation"),
         pytest.param(NAME_LOOKUP, ("_tests",), id="name-lookup"),
+        pytest.param(
+            LITERAL_METADATA_KEY, ("_tests",), id="literal-metadata-key"
+        ),
+        pytest.param(IN_PLACE_FEATURES, ("_tests",), id="in-place-features"),
+        pytest.param(TEMPORARY, ("_tests",), id="temporary"),
     ],
 )
-def test_plugin_code_follows_the_layer_rules(pattern, excluded):
+def test_plugin_code_follows_the_rules(pattern, excluded):
     assert _violations(pattern, _sources(*excluded)) == []
 
 
@@ -73,6 +95,26 @@ def test_the_checks_catch_what_they_are_meant_to():
         "'Cells Modification' not in viewer.layers",
     ):
         assert NAME_LOOKUP.search(line), line
+    for line in (
+        'layer.metadata["rings_outmost_complete_year"]',
+        "metadata.get('sample_name')",
+    ):
+        assert LITERAL_METADATA_KEY.search(line), line
+    for line in (
+        'layer.features["YEAR"] = years',
+        "rings.features.loc[0, 'YEAR'] = 2000",
+    ):
+        assert IN_PLACE_FEATURES.search(line), line
+    assert TEMPORARY.search("Workspace.TBR_mirror")
+    for line in (
+        "sample.metadata.get(Key.SAMPLE_NAME)",
+        'samples_metadata["fields"]',
+        'layer.features = layer.features.assign(YEAR=years)',
+        'years = layer.features["YEAR"]',
+        'layer.features["YEAR"] == 2000',
+    ):
+        assert not LITERAL_METADATA_KEY.search(line), line
+        assert not IN_PLACE_FEATURES.search(line), line
     for line in (
         "Workspace.of(viewer).add_labels(Kind.CELLS, data)",
         "self._workspace.add_points(Kind.RINGS_YEARS)",

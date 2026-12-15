@@ -94,12 +94,7 @@ def mock_settings():
     mock_settings = MagicMock()
 
     # Configure mock settings
-    mock_settings.get.side_effect = lambda key, default=None: {
-        "file_extensions.scan_file_extension": [".scan"],
-        "file_extensions.cells_file_extension": [".cells"],
-        "file_extensions.rings_file_extension": [".rings"],
-        "file_extensions.image_file_extensions": [".tif", ".jpg", ".png"],
-    }.get(key, default)
+    mock_settings.get.side_effect = lambda key, default=None: default
 
     return mock_settings
 

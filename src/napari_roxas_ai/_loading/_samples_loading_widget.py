@@ -18,6 +18,7 @@ from qtpy.QtWidgets import (
 from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._settings._settings_manager import SettingsManager
 from napari_roxas_ai._workspace import CWT, SamplePaths, Workspace
+from napari_roxas_ai._workspace.file_names import Suffix
 from napari_roxas_ai.shortcuts import (
     install_wasd_shortcuts,
     has_shortcuts_applied,
@@ -218,10 +219,10 @@ class SamplesLoadingWidget(Container):
         if self.project_directory and Path(self.project_directory).exists():
 
             # Gather all samples with supported image extensions
-            ext = settings.get("file_extensions.metadata_file_extension")[0]
+            ext = Suffix.METADATA.value
             self.source_samples.extend(
                 glob.glob(
-                    str(Path(self.project_directory) / "**" / f"*{ext}.*"),
+                    str(Path(self.project_directory) / "**" / f"*{ext}"),
                     recursive=True,
                 )
             )
@@ -230,7 +231,7 @@ class SamplesLoadingWidget(Container):
                     str(
                         Path(self.project_directory)
                         / "**"
-                        / f"*{ext.upper()}.*"
+                        / f"*{ext.upper()}"
                     ),
                     recursive=True,
                 )

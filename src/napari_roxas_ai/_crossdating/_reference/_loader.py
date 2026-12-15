@@ -5,12 +5,9 @@ import pandas as pd
 from rapidfuzz.distance import Levenshtein
 
 from napari_roxas_ai._reader._crossdating_reader import read_crossdating_file
-from napari_roxas_ai._settings import SettingsManager
+from napari_roxas_ai._workspace.file_names import CROSSDATING
 
 from .._analysis._series import build_crossdating_plot_df
-
-settings = SettingsManager()
-
 
 def simplify_string(string: str) -> str:
     """The letters and digits of a string, lowercased."""
@@ -39,7 +36,7 @@ def find_crossdating_files(start_dir: Union[str, Path]) -> list[Path]:
     The crossdating files of the closest directory having any: `start_dir` or
     one of its parents.
     """
-    pattern = f"*{''.join(settings.get('file_extensions.crossdating_file_extension'))}"
+    pattern = f"*{CROSSDATING}"
     current_path = Path(start_dir)
     while True:
         files = sorted(current_path.glob(pattern))

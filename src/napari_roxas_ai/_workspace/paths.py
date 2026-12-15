@@ -11,7 +11,7 @@ from pathlib import Path, PurePath
 
 from napari_roxas_ai._settings import SettingsManager
 
-from .file_names import IMAGE_EXTENSIONS, SCAN, Suffix
+from .file_names import IMAGE_EXTENSIONS, SCAN_SUFFIX, Suffix
 
 
 def _project_directory() -> Path | None:
@@ -25,10 +25,10 @@ def _scan_stem(name: str) -> str | None:
     base, dot, extension = name.rpartition(".")
     if (
         dot
-        and base.endswith(SCAN)
+        and base.endswith(SCAN_SUFFIX)
         and f".{extension.lower()}" in IMAGE_EXTENSIONS
     ):
-        return base[: -len(SCAN)]
+        return base[: -len(SCAN_SUFFIX)]
     return None
 
 
@@ -91,7 +91,7 @@ class SamplePaths:
         """The scan image, whatever its image extension; None if there is
         none."""
         base = self.base
-        pattern = glob.escape(str(base.with_name(base.name + SCAN))) + ".*"
+        pattern = glob.escape(str(base.with_name(base.name + SCAN_SUFFIX))) + ".*"
         found = sorted(
             Path(file)
             for file in glob.glob(pattern)

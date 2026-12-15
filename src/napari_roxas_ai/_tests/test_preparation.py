@@ -116,29 +116,7 @@ def mock_settings_manager():
         settings_instance = MagicMock()
         MockSettings.return_value = settings_instance
 
-        # Configure the mock settings with test values
-        settings_instance.get.side_effect = lambda key, default=None: {
-            "file_extensions.scan_file_extension": [".scan"],
-            "file_extensions.metadata_file_extension": [".metadata", ".json"],
-            "file_extensions.crossdating_file_extension": [
-                ".crossdating",
-                ".txt",
-            ],
-            "file_extensions.roxas_file_extensions": [".scan"],
-            "file_extensions.image_file_extensions": [
-                ".jpg",
-                ".png",
-                ".tif",
-                ".tiff",
-            ],
-            "file_extensions.text_file_extensions": [
-                ".rwl",
-                ".tuc",
-                ".txt",
-                ".csv",
-                ".tsv",
-            ],
-        }.get(key, default)
+        settings_instance.get.side_effect = lambda key, default=None: default
 
         yield settings_instance
 
@@ -339,8 +317,6 @@ class TestPreparationWidget:
         """Test crossdating files processing."""
         # Set up test data
         prep_widget.project_directory = "/test/dir"
-        prep_widget.crossdating_file_extension = ".crossdating.txt"
-        prep_widget.text_file_extensions = [".rwl", ".txt"]
 
         # Mock a successful result from process_crossdating_files
         mock_process.return_value = pd.DataFrame()
@@ -349,11 +325,7 @@ class TestPreparationWidget:
         prep_widget._process_crossdating_files()
 
         # Verify that process_crossdating_files was called with the right parameters
-        mock_process.assert_called_once_with(
-            project_directory="/test/dir",
-            crossdating_file_extension=".crossdating.txt",
-            text_file_extensions=[".rwl", ".txt"],
-        )
+        mock_process.assert_called_once_with(project_directory="/test/dir")
 
 
 def _answer(name, apply_to_all=False, roxas_cells=False):
@@ -620,7 +592,6 @@ class TestCrossdatingHandler:
         ) as mock_to_csv:
             result = process_crossdating_files(
                 project_directory=str(project_dir),
-                crossdating_file_extension=".crossdating.txt",
                 text_file_extensions=[".rwl", ".txt"],
             )
             assert result is None
@@ -644,7 +615,6 @@ class TestCrossdatingHandler:
             # Call the function
             result = process_crossdating_files(
                 project_directory=str(project_dir),
-                crossdating_file_extension=".crossdating.txt",
                 text_file_extensions=[".rwl", ".txt"],
             )
 
@@ -675,7 +645,6 @@ class TestCrossdatingHandler:
             project_directory=str(project_dir),
             text_file_extensions=[".rwl", ".txt"],
             project_file_path=str(project_dir / "project.crossdating.txt"),
-            crossdating_file_extension=".crossdating.txt",
         )
 
         # Verify UI components for prefix and preview
@@ -717,7 +686,6 @@ class TestCrossdatingHandler:
 
         dialog = CrossdatingSelectionDialog(
             project_directory=str(project_dir),
-            crossdating_file_extension=".crossdating.txt",
         )
 
         # Custom prefix

@@ -3,14 +3,12 @@ import pytest
 from qtpy.QtWidgets import QMessageBox
 
 from napari_roxas_ai._tests._sample_state import as_saved
-from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._workspace import Key, Kind, Sample, SamplePaths, Workspace
 
 
 @pytest.fixture
 def cells_name():
-    ext = SettingsManager().get("file_extensions.cells_file_extension")[0]
-    return f"sample{ext}"
+    return "sample.cells"
 
 
 @pytest.fixture

@@ -23,6 +23,7 @@ from qtpy.QtWidgets import (
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobStatus, JobTag
 from napari_roxas_ai._settings._settings_manager import SettingsManager
+from napari_roxas_ai._workspace.file_names import IMAGE_EXTENSIONS, SCAN_SUFFIX
 from napari_roxas_ai._utils._project_files_events import (
     notify_project_files_changed,
 )
@@ -107,56 +108,10 @@ class PreparationWidget(Container):
 
     def _load_settings(self):
         """Load settings from the settings manager."""
-        # Initialize settings manager
         self.settings_manager = SettingsManager()
-
-        # Get file extension settings
-        scan_file_extension = self.settings_manager.get(
-            "file_extensions.scan_file_extension"
-        )
-        self.scan_content_extension = (
-            scan_file_extension[0] if scan_file_extension else ".scan"
-        )
-
-        metadata_file_extension_parts = self.settings_manager.get(
-            "file_extensions.metadata_file_extension"
-        )
-        self.metadata_file_extension = "".join(metadata_file_extension_parts)
-
-        # Get crossdating file extension
-        crossdating_file_extension = self.settings_manager.get(
-            "file_extensions.crossdating_file_extension"
-        )
-        self.crossdating_file_extension = "".join(crossdating_file_extension)
-
-        # Get supported image file extensions
-        self.image_file_extensions = self.settings_manager.get(
-            "file_extensions.image_file_extensions"
-        )
-
-        # Get supported text file extensions for crossdating
-        self.text_file_extensions = self.settings_manager.get(
-            "file_extensions.text_file_extensions"
-        )
-
-    def refresh_from_settings(self):
-        """
-        Pick up settings changed while this widget was open.
-
-        Called by the settings widget after applying. The file extensions are
-        copied into this widget when it is built, so they are re-read, and the
-        checkbox that shows one of them is relabelled.
-
-        The project directory is not handled here: the settings listener
-        registered in _create_ui_components keeps it up to date.
-        """
-        self._load_settings()
-
-        # A CheckBox is a button, so magicgui renders .text, not .label
-        self._process_processed_checkbox.text = (
-            "Process already processed files "
-            f"(with {self.scan_content_extension} extension)"
-        )
+        # The scan's name, and the images a scan can be prepared from
+        self.scan_content_extension = SCAN_SUFFIX
+        self.image_file_extensions = sorted(IMAGE_EXTENSIONS)
 
     def _create_ui_components(self):
         """Create and configure UI components."""
@@ -553,11 +508,7 @@ class PreparationWidget(Container):
             return
 
         # Process crossdating files
-        process_crossdating_files(
-            project_directory=self.project_directory,
-            crossdating_file_extension=self.crossdating_file_extension,
-            text_file_extensions=self.text_file_extensions,
-        )
+        process_crossdating_files(project_directory=self.project_directory)
 
     def _validate_inputs(self) -> bool:
         """Validate user inputs before processing."""

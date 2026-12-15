@@ -26,7 +26,7 @@ from napari_roxas_ai._assets_files import (
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 from napari_roxas_ai._settings import SettingsManager
-from napari_roxas_ai._workspace.file_names import Suffix
+from napari_roxas_ai._workspace.file_names import SCAN_SUFFIX, Suffix
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from .._utils._project_files_events import (
@@ -347,9 +347,7 @@ class BatchSampleSegmentationWidget(Container):
         self.source_files = []
 
         if self.input_directory_path and Path(self.input_directory_path).exists():
-            scan_content_ext = settings.get(
-                "file_extensions.scan_file_extension"
-            )[0]
+            scan_content_ext = SCAN_SUFFIX
             # Gather all files containing scan content extension
             raw_scan_files = glob.glob(
                 str(
@@ -361,7 +359,7 @@ class BatchSampleSegmentationWidget(Container):
             )
 
             # Filter out non-scan files and output files
-            cells_ext = "".join(settings.get("file_extensions.cells_file_extension"))
+            cells_ext = Suffix.CELLS.value
             rings_ext = Suffix.RINGS.value
 
             valid_scan_files = []

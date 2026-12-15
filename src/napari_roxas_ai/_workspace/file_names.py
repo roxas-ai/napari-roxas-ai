@@ -19,7 +19,11 @@ class Suffix(str, Enum):
 
 
 # The scan is "<stem>.scan<image extension>"
-SCAN = ".scan"
+SCAN_SUFFIX = ".scan"
+
+# A project's crossdating file (the reference series), in a sample's folder or
+# one above it
+CROSSDATING = ".crossdating.txt"
 
 # The extensions a scan image can have (lower case)
 IMAGE_EXTENSIONS = frozenset(

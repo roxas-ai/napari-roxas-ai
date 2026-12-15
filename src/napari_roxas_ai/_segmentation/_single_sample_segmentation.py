@@ -425,12 +425,6 @@ class SingleSampleSegmentationWidget(Container):
 
         # The layers are named after the sample
         base_name = workspace.sample.name
-        cells_extension = self.settings.get(
-            "file_extensions.cells_file_extension"
-        )[0]
-        rings_extension = self.settings.get(
-            "file_extensions.rings_file_extension"
-        )[0]
 
         def on_segmented(results: Dict[str, Any]) -> None:
             self._add_result_layers(results)
@@ -454,8 +448,8 @@ class SingleSampleSegmentationWidget(Container):
                         else None
                     ),
                     self.settings.get("processing.try_to_use_gpu"),
-                    f"{base_name}{cells_extension}",
-                    f"{base_name}{rings_extension}",
+                    f"{base_name}.{CELLS.name}",
+                    f"{base_name}.{RINGS.name}",
                     (
                         DECAY_MODELS.directory / self.decay_model_file
                         if self.decay_model_file

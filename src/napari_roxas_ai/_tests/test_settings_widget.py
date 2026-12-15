@@ -113,8 +113,7 @@ def test_value_types_are_preserved(widget):
     assert isinstance(collected["rasterization"]["uncomplete_ring_value"], int)
     assert isinstance(collected["processing"]["try_to_use_gpu"], bool)
     assert collected["project_directory"] is None
-    extensions = collected["file_extensions"]["scan_file_extension"]
-    assert isinstance(extensions, list)
+    assert isinstance(collected["rasterization"]["rings_color_sequence"], list)
 
 
 def test_float_precision_is_not_lost(widget):
@@ -743,7 +742,7 @@ def test_every_list_editor_is_marked_as_an_input(widget):
     from qtpy.QtWidgets import QPlainTextEdit
 
     editors = widget.native.findChildren(QPlainTextEdit)
-    assert editors  # the file extensions alone are ten of them
+    assert editors
 
     for editor in editors:
         style = editor.styleSheet()
@@ -1078,20 +1077,6 @@ def test_a_metadata_field_id_cannot_be_edited(widget):
     """
     editor = _editor_for(widget, "id")
     assert editor.isReadOnly()
-
-
-def test_an_emptied_file_extension_is_refused(widget, settings_file):
-    """The extensions are read as [0], so an empty list breaks load and save."""
-    before = settings_file.read_text(encoding="utf-8")
-    _editor_for(widget, "scan_file_extension").setPlainText("")
-
-    with patch(
-        "napari_roxas_ai._settings._settings_widget.QMessageBox"
-    ) as message_box:
-        widget._apply()
-        message_box.warning.assert_called_once()
-
-    assert settings_file.read_text(encoding="utf-8") == before
 
 
 def test_reload_of_a_broken_file_keeps_the_settings_in_use(
