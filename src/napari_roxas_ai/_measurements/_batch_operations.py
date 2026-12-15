@@ -12,17 +12,16 @@ from napari_roxas_ai._reader import read_cells_file, read_rings_file
 from napari_roxas_ai._saving._outputs import render_reference_plot
 from napari_roxas_ai._workspace import (
     CELLS,
+    CELLS_TABLE,
+    CWT,
+    METADATA,
     RINGS,
+    RINGS_TABLE,
     Data,
     Key,
-    SampleMetadata,
+    Rings,
     SamplePaths,
     built_from,
-)
-from napari_roxas_ai._writer import (
-    write_cells,
-    write_cells_table,
-    write_rings_table,
 )
 from napari_roxas_ai._writer.annotated import save_sample_annotated_image
 
@@ -32,12 +31,11 @@ from .._utils._version_utils import (
     get_software_version,
 )
 from ._operations import _cells_layer_data, measure_sample
-from ._sample_measurer import save_cwt_visualization_json
 
 # Disable DecompressionBomb warnings for large images
 Image.MAX_IMAGE_PIXELS = None
 
-Rings = tuple[np.ndarray, dict]  # (data, add_kwargs) as read from a file
+RingsLayer = tuple[np.ndarray, dict]  # (data, add_kwargs) as read from a file
 
 
 def measure_samples(
@@ -130,7 +128,7 @@ class BatchMeasurer:
 
     def _measure(
         self, paths: SamplePaths, files: dict[str, Optional[str]]
-    ) -> tuple[Optional[Rings], str]:
+    ) -> tuple[Optional[RingsLayer], str]:
         """
         Measure one sample and save the results.
 
@@ -145,7 +143,7 @@ class BatchMeasurer:
         if self.measure_rings and rings_file_path is None:
             return None, "Measurement skipped (no rings file)"
 
-        metadata = SampleMetadata.load(paths)
+        metadata = METADATA.read(paths)
         cells_data = rings_data = rings_add_kwargs = None
         if self.measure_cells:
             cells_data, _, _ = read_cells_file(cells_file_path)
@@ -197,14 +195,14 @@ class BatchMeasurer:
             cwt_data["sample_name"] = (
                 metadata.get(Key.SAMPLE_NAME) or paths.name
             )
-            save_cwt_visualization_json(paths.cwt, cwt_data)
-            write_cells(paths, cells_data)
-            write_cells_table(paths, cells_table)
+            CWT.write(paths, cwt_data)
+            CELLS.write(paths, cells_data)
+            CELLS_TABLE.write(paths, CELLS_TABLE.format(cells_table, paths.name))
 
         if self.measure_rings:
             measured_rings = rings_add_kwargs["features"]
             rings_add_kwargs["features"] = rings_table
-            write_rings_table(paths, rings_table)
+            RINGS_TABLE.write(paths, RINGS_TABLE.format(rings_table, paths.name))
 
         # What the files were measured from (see ``_workspace.files``)
         inputs = {
@@ -216,7 +214,7 @@ class BatchMeasurer:
             inputs[Data.CELLS] = CELLS.fingerprint(cells_data)
             made += ["cells_table", "cwt"]
         if self.measure_rings:
-            rings_fp = RINGS.fingerprint(measured_rings)
+            rings_fp = RINGS.fingerprint(Rings.of(measured_rings))
             if rings_fp is not None:
                 inputs[Data.RINGS] = rings_fp
             made.append("rings_table")
@@ -227,7 +225,7 @@ class BatchMeasurer:
             **(metadata.get(Key.BUILT_FROM) or {}),
             **records,
         }
-        metadata.with_values(values).save(paths)
+        METADATA.write(paths, metadata.with_values(values))
 
         if not self.measure_rings:
             return None, "Cells"
@@ -237,7 +235,7 @@ class BatchMeasurer:
     @staticmethod
     def _read_rings(
         paths: SamplePaths, files: dict[str, Optional[str]]
-    ) -> Optional[Rings]:
+    ) -> Optional[RingsLayer]:
         """Read the rings of a sample, None if it has none."""
         if files["rings"] is None:
             return None
@@ -245,7 +243,7 @@ class BatchMeasurer:
         return rings_data, rings_add_kwargs
 
     @staticmethod
-    def _rings_features(rings: Optional[Rings]) -> Optional[pd.DataFrame]:
+    def _rings_features(rings: Optional[RingsLayer]) -> Optional[pd.DataFrame]:
         """The rings table, None if there is none or it is empty."""
         if rings is None:
             return None
@@ -255,7 +253,7 @@ class BatchMeasurer:
         return features
 
     def _update_annotated_image(
-        self, paths: SamplePaths, rings: Optional[Rings]
+        self, paths: SamplePaths, rings: Optional[RingsLayer]
     ) -> str:
         """
         Redraw the annotated image of a sample from its rings table.
@@ -276,7 +274,7 @@ class BatchMeasurer:
         return self._reference_files[path]
 
     def _update_reference_plot(
-        self, paths: SamplePaths, rings: Optional[Rings]
+        self, paths: SamplePaths, rings: Optional[RingsLayer]
     ) -> str:
         """
         Redraw the crossdating reference plot of a sample (see
@@ -291,7 +289,7 @@ class BatchMeasurer:
             paths,
             features,
             image_width,
-            SampleMetadata.load(paths),
+            METADATA.read(paths),
             reference_file=self._reference_file,
         )
         if reference_series is not None:
@@ -300,5 +298,5 @@ class BatchMeasurer:
 
 
 def _store_reference_series(paths: SamplePaths, name: str) -> None:
-    metadata = SampleMetadata.load(paths)
-    metadata.with_values({Key.REFERENCE_SERIES: name}).save(paths)
+    metadata = METADATA.read(paths)
+    METADATA.write(paths, metadata.with_values({Key.REFERENCE_SERIES: name}))

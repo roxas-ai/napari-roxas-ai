@@ -8,7 +8,6 @@ from typing import Optional, Tuple
 
 import numpy as np
 import pandas as pd
-from PIL import Image
 
 # Import SettingsManager to get file extensions
 from napari_roxas_ai._settings import SettingsManager
@@ -17,14 +16,12 @@ from napari_roxas_ai._utils._rings_geometry import (
     UNDATED_OUTMOST_YEAR,
     update_rings_geometries,
 )
-from napari_roxas_ai._utils._rings_svg import read_rings_svg
+from napari_roxas_ai._workspace.files import CELLS, RINGS, SCAN
 from napari_roxas_ai._utils._metadata_keys import (
     SAMPLE_METADATA_PREFIXES,
     migrate_legacy_metadata_keys,
 )
 
-# Disable DecompressionBomb warnings for large images
-Image.MAX_IMAGE_PIXELS = None
 
 # Get file extensions from settings
 settings = SettingsManager()
@@ -118,16 +115,7 @@ def read_cells_file(path: str) -> Tuple[np.ndarray, dict, str]:
     tuple
         (data, add_kwargs, layer_type) for the cells image
     """
-    # Open the image file
-    with Image.open(path) as img:
-        # Convert to numpy array
-        data = np.array(img).astype(float)
-
-    # Normalize the data to 0-1 range (except if there is a single value)
-    if np.max(data) - np.min(data) > 0:
-        data = (data - np.min(data)) / (np.max(data) - np.min(data))
-    else:
-        data = np.zeros_like(data)
+    data = CELLS.decode(Path(path).read_bytes())
 
     # Create add_kwargs
     filename = Path(path).name
@@ -158,7 +146,7 @@ def read_cells_file(path: str) -> Tuple[np.ndarray, dict, str]:
     colormap = make_binary_labels_colormap(create_random_color=False)
     add_kwargs["colormap"] = colormap
 
-    return data.astype(int), add_kwargs, "labels"
+    return data, add_kwargs, "labels"
 
 
 def read_rings_file(path: str) -> Tuple[np.ndarray, dict, str]:
@@ -187,16 +175,16 @@ def read_rings_file(path: str) -> Tuple[np.ndarray, dict, str]:
         scale_value = 1 / float(metadata["spatial_resolution"])
         add_kwargs["scale"] = [scale_value, scale_value]
 
-    boundaries, image_shape = read_rings_svg(rings_path)
+    rings = RINGS.decode(rings_path.read_bytes())
     last_year = metadata.get("rings_outmost_complete_year")
     try:
         last_year = int(last_year)
     except (ValueError, TypeError):
         last_year = UNDATED_OUTMOST_YEAR
     features, data, colormap = update_rings_geometries(
-        rings_table=pd.DataFrame({"RBXY": boundaries}),
+        rings_table=pd.DataFrame({"RBXY": rings.boundaries}),
         last_year=last_year,
-        image_shape=image_shape,
+        image_shape=rings.image_shape,
     )
     add_kwargs["features"] = features
     add_kwargs["colormap"] = colormap
@@ -239,8 +227,7 @@ def read_scan_file(path: str) -> Tuple[np.ndarray, dict, str]:
     # Get metadata from associated JSON file
     metadata = get_metadata_from_file(path)
 
-    with Image.open(path) as img:
-        data = np.array(img)
+    data = SCAN.decode(Path(path).read_bytes())
 
     # Create add_kwargs
     filename = Path(path).name

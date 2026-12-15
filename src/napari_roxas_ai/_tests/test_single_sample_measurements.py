@@ -16,6 +16,7 @@ from napari_roxas_ai._workspace import (
     Sample,
     SamplePaths,
     Workspace,
+    files,
 )
 from napari_roxas_ai._measurements import (
     SingleSampleMeasurementsWidget,
@@ -95,6 +96,11 @@ OPERATIONS = "napari_roxas_ai._measurements._operations"
 WIDGET = "napari_roxas_ai._measurements._single_sample_measurements"
 RINGS_TABLE = pd.DataFrame({"RBXY": [[[0, 0], [0, 9]]], "YEAR": [2020]})
 CELLS_TABLE = pd.DataFrame({"CA": [12.0]})
+
+
+def kept(file, measured: pd.DataFrame) -> pd.DataFrame:
+    """A measured table as the sample keeps it: as its file does."""
+    return file.format(measured, "sample_1")
 CWT_DATA = {
     "circles": [
         {
@@ -205,8 +211,8 @@ def test_measuring_writes_nothing_the_results_are_unsaved(
     assert sorted(p.name for p in project.iterdir()) == [
         "sample_1.metadata.json"
     ]
-    assert sample.measurements.cells is CELLS_TABLE
-    assert sample.measurements.rings is RINGS_TABLE
+    assert sample.measurements.cells.equals(kept(files.CELLS_TABLE, CELLS_TABLE))
+    assert sample.measurements.rings.equals(kept(files.RINGS_TABLE, RINGS_TABLE))
     # The layers keep their geometry only
     assert list(rings.features["YEAR"]) == [2019]
     # The measurements and the run's values; the cleaning changed no cell
@@ -278,7 +284,7 @@ def test_measuring_the_cells_keeps_the_rings_table(
     widget._run_analysis_button.press()
 
     assert measuring["measure"] == ["cells"]
-    assert sample.measurements.cells is CELLS_TABLE
+    assert sample.measurements.cells.equals(kept(files.CELLS_TABLE, CELLS_TABLE))
     assert sample.measurements.rings is rings_table
 
 
@@ -292,7 +298,9 @@ def test_measuring_needs_no_project_directory(
 
     widget._run_analysis_button.press()
 
-    assert Workspace.of(viewer).sample.measurements.cells is CELLS_TABLE
+    assert Workspace.of(viewer).sample.measurements.cells.equals(
+        kept(files.CELLS_TABLE, CELLS_TABLE)
+    )
 
 
 def test_failed_measurement_reports_and_leaves_the_widget_usable(

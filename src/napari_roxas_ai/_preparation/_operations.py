@@ -14,7 +14,16 @@ from napari_roxas_ai._jobs import Progress
 
 from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
 from .._settings._settings_manager import SettingsManager
-from .._workspace import NO_REFERENCE_SERIES, Key, SampleMetadata, SamplePaths
+from .._workspace import (
+    CELLS,
+    METADATA,
+    NO_REFERENCE_SERIES,
+    RINGS,
+    Key,
+    Rings,
+    SampleMetadata,
+    SamplePaths,
+)
 from .._utils._ringtraces_utils import (
     get_instance_labels_linear,
     ring_labels_from_roxas,
@@ -23,7 +32,6 @@ from .._utils._scl_utils import read_scl
 from .._utils._segmentation_postprocess import (
     remove_border_touching_components,
 )
-from .._writer import write_cells, write_rings
 
 # Output files of ROXAS Classic that may sit next to the input images
 ROXAS_CLASSIC_OUTPUT_SUFFIXES = (
@@ -349,7 +357,7 @@ def load_cells_from_roxas_scl(file_path: str, paths: SamplePaths) -> bool:
             cells_binary = (loaded_cells > 0).astype("uint8")
             cells_binary = remove_border_touching_components(cells_binary)
             cells_data = (cells_binary * 255).astype("uint8")
-            write_cells(paths, cells_data)
+            CELLS.write(paths, cells_data)
             _save_values(
                 paths,
                 {
@@ -418,7 +426,7 @@ def load_rings_from_roxas_ringtraces(
             last_year=last_year,
             image_shape=rings_labels.shape,
         )
-        write_rings(paths, new_rings_table, rings_labels.shape[:2])
+        RINGS.write(paths, Rings.of(new_rings_table, rings_labels.shape))
         _save_values(
             paths,
             {
@@ -515,22 +523,23 @@ def save_metadata(metadata: dict, paths: SamplePaths) -> None:
     """Merge metadata (as answered and read from the image) into the
     sample's metadata file."""
     try:
-        new = SampleMetadata.from_json(_sanitize_for_json(metadata))
+        existing = METADATA.read(paths)
+        new = SampleMetadata.from_json(
+            {**existing.to_json(), **_sanitize_for_json(metadata)}
+        )
         # A sample has no reference series until one is picked in the
         # crossdating widget, but the key is written from the start so that
         # every prepared sample carries it
-        if Key.REFERENCE_SERIES not in new and (
-            Key.REFERENCE_SERIES not in SampleMetadata.load(paths)
-        ):
+        if Key.REFERENCE_SERIES not in new:
             new = new.with_values({Key.REFERENCE_SERIES: NO_REFERENCE_SERIES})
-        new.save(paths)
+        METADATA.write(paths, new)
     except (OSError, TypeError) as e:
         print(f"Error saving metadata to {paths.metadata}: {e}")
 
 
 def _save_values(paths: SamplePaths, values: dict) -> None:
     """Set metadata values in the sample's metadata file."""
-    SampleMetadata.load(paths).with_values(values).save(paths)
+    METADATA.write(paths, METADATA.read(paths).with_values(values))
 
 
 def _sanitize_for_json(obj):

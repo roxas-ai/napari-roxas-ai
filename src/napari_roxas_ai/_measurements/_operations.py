@@ -15,15 +15,15 @@ from napari_roxas_ai._workspace import (
     Data,
     Key,
     Measurements,
+    Rings,
 )
-from napari_roxas_ai._writer import cells_table_bytes, rings_table_bytes
 
 from .._utils._metadata_keys import MEASUREMENT_PARAMETER_KEYS
 from .._utils._version_utils import (
     get_measurement_operator,
     get_software_version,
 )
-from ._sample_measurer import SampleAnalyzer, cwt_visualization_json_bytes
+from ._sample_measurer import SampleAnalyzer
 
 
 def measure_sample(
@@ -67,8 +67,8 @@ def measure_sample(
 class MeasurementResult:
     """What measuring gives, for the sample."""
 
-    # The cells table, rings table and CWT data measured (None: not
-    # measured)
+    # The cells table and rings table (as their files keep them) and the
+    # CWT data measured (None: not measured)
     cells: pd.DataFrame | None = None
     rings: pd.DataFrame | None = None
     cwt: dict | None = None
@@ -125,7 +125,7 @@ def measure(
         }
     )
     if not cells_table.empty:
-        result.cells = cells_table
+        result.cells = CELLS_TABLE.format(cells_table, file_name)
         if cleaned_cells_array is not None:
             result.cells_data = _cells_layer_data(
                 cells_data, cleaned_cells_array
@@ -141,7 +141,7 @@ def measure(
             }
         )
     if not rings_table.empty:
-        result.rings = rings_table
+        result.rings = RINGS_TABLE.format(rings_table, file_name)
 
     # What was measured: the cleaned cells, the rings given
     if measurement in ("both", "cells"):
@@ -150,22 +150,18 @@ def measure(
         )
         result.inputs[Data.CELLS] = CELLS.fingerprint(measured_cells)
     if measurement in ("both", "rings"):
-        rings_fp = RINGS.fingerprint(measured_rings)
+        rings_fp = RINGS.fingerprint(Rings.of(measured_rings))
         if rings_fp is not None:
             result.inputs[Data.RINGS] = rings_fp
-    # The files that will hold it, byte for byte
-    if result.cells is not None:
-        result.fingerprints[Data.CELLS_TABLE] = CELLS_TABLE.fingerprint(
-            cells_table_bytes(result.cells, file_name)
-        )
-    if result.rings is not None:
-        result.fingerprints[Data.RINGS_TABLE] = RINGS_TABLE.fingerprint(
-            rings_table_bytes(result.rings, file_name)
-        )
-    if result.cwt is not None:
-        result.fingerprints[Data.CWT] = CWT.fingerprint(
-            cwt_visualization_json_bytes(result.cwt)
-        )
+    # The files that will hold it, byte for byte (encoding a large table
+    # takes a while: here, in the job)
+    for file, content in (
+        (CELLS_TABLE, result.cells),
+        (RINGS_TABLE, result.rings),
+        (CWT, result.cwt),
+    ):
+        if content is not None:
+            result.fingerprints[file.data] = file.fingerprint(content)
     yield Progress(1, 1)
     return result
 

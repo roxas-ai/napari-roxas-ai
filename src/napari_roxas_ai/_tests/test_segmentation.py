@@ -15,7 +15,14 @@ from PIL import Image
 
 from napari_roxas_ai._jobs import Job, JobStatus, Message, run_job_sync
 from napari_roxas_ai._tests._sample_state import unsaved
-from napari_roxas_ai._workspace import Data, Key, Kind, Workspace
+from napari_roxas_ai._workspace import (
+    CellsFile,
+    Data,
+    Key,
+    Kind,
+    RingsFile,
+    Workspace,
+)
 
 
 # Helper function to create a test image
@@ -852,16 +859,18 @@ class TestBatchSegmentationOperation:
         with (
             patch.object(_operations, "read_scan_file", read),
             patch.object(
-                _operations,
-                "write_cells",
-                side_effect=lambda paths, *a: written.append(
+                CellsFile,
+                "write",
+                autospec=True,
+                side_effect=lambda file, paths, *a: written.append(
                     f"{paths.name}.cells"
                 ),
             ),
             patch.object(
-                _operations,
-                "write_rings",
-                side_effect=lambda paths, *a: written.append(
+                RingsFile,
+                "write",
+                autospec=True,
+                side_effect=lambda file, paths, *a: written.append(
                     f"{paths.name}.rings"
                 ),
             ),

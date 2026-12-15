@@ -1,11 +1,6 @@
 """Reading a sample's layers from its files."""
 
 from napari_roxas_ai._jobs import Partial, Progress
-from napari_roxas_ai._reader import (
-    read_cells_file,
-    read_rings_file,
-    read_scan_file,
-)
 
 from .keys import Kind, LayerKey
 from .paths import SamplePaths
@@ -18,6 +13,14 @@ TBR_LAYER_STEM = "sample_stem_path"
 def read_layers(paths: SamplePaths):
     """Read the scan, cells and rings of a sample (those it has); yields each
     layer's data tuple, its kind in its metadata, as a ``Partial``."""
+    # Imported here: the readers read through ``files`` (until the files
+    # make their layers themselves)
+    from napari_roxas_ai._reader import (
+        read_cells_file,
+        read_rings_file,
+        read_scan_file,
+    )
+
     readers = (
         (paths.scan, read_scan_file, Kind.SCAN),
         (paths.cells, read_cells_file, Kind.CELLS),

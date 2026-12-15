@@ -1,32 +1,23 @@
 """
-Tests for the writers: the sample's files, the annotated image and napari's
-writers.
+Tests for the writers: the annotated image and napari's writers (the
+sample's files: ``test_files``).
 """
 
 import tempfile
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 import pytest
 from PIL import Image
 
-from napari_roxas_ai._utils._rings_svg import read_rings_svg
 from napari_roxas_ai._workspace import SamplePaths
 from napari_roxas_ai._writer import annotated
 from napari_roxas_ai._writer.annotated import (
     interpolate_row_at_col,
     save_annotated_scan_image,
     save_sample_annotated_image,
-)
-from napari_roxas_ai._writer.files import (
-    round_column_sci,
-    save_image,
-    write_cells,
-    write_cells_table,
-    write_rings,
-    write_rings_table,
 )
 from napari_roxas_ai._writer.napari_writer import (
     write_multiple_layers,
@@ -54,10 +45,6 @@ def rings_features():
     )
 
 
-def cells_features():
-    return pd.DataFrame({"lumen_area": [12.5, 30.0]})
-
-
 @pytest.fixture
 def temp_dir():
     """Create a temporary directory for test files."""
@@ -71,121 +58,6 @@ def files_in(directory: Path) -> set[str]:
 
 class TestWriterModule:
     """Tests for the writer module."""
-
-    def test_save_image_without_rescale(self, temp_dir):
-        """Test save_image function without rescaling."""
-        # Setup test data
-        image_path = temp_dir / "test_image.tif"
-        image_data = np.ones((100, 100), dtype=np.uint8) * 128
-
-        # Test saving image without rescale
-        with patch("PIL.Image.fromarray") as mock_fromarray:
-            mock_image = MagicMock()
-            mock_fromarray.return_value = mock_image
-
-            result = save_image(str(image_path), image_data, rescale=False)
-
-            # Verify PIL.Image.fromarray was called with the correct array
-            mock_fromarray.assert_called_once()
-            # Verify save was called on the PIL Image
-            mock_image.save.assert_called_once_with(
-                str(image_path), compression="tiff_deflate"
-            )
-
-            assert result == str(image_path)
-
-    def test_save_image_with_rescale(self, temp_dir):
-        """Test save_image function with rescaling."""
-        # Setup test data
-        image_path = temp_dir / "test_image.tif"
-        image_data = np.random.randint(0, 1000, (100, 100), dtype=np.int16)
-
-        # Test saving image with rescale
-        with patch("PIL.Image.fromarray") as mock_fromarray, patch(
-            "numpy.min", return_value=0
-        ), patch("numpy.max", return_value=1000):
-
-            mock_image = MagicMock()
-            mock_fromarray.return_value = mock_image
-
-            result = save_image(str(image_path), image_data, rescale=True)
-
-            # Verify PIL.Image.fromarray was called
-            mock_fromarray.assert_called_once()
-            # Verify save was called on the PIL Image
-            mock_image.save.assert_called_once_with(
-                str(image_path), compression="tiff_deflate"
-            )
-
-            assert result == str(image_path)
-
-    def test_write_cells_writes_the_image_only(self, temp_dir):
-        paths = SamplePaths((temp_dir / "tree").as_posix())
-        data = np.zeros((10, 10), dtype=np.uint8)
-        data[2:5, 2:5] = 1
-
-        written = write_cells(paths, data)
-
-        assert written == [paths.cells]
-        assert files_in(temp_dir) == {"tree.cells.png"}
-        with Image.open(paths.cells) as img:
-            assert np.array(img).max() == 255
-
-    def test_write_cells_table(self, temp_dir):
-        paths = SamplePaths((temp_dir / "tree").as_posix())
-
-        assert write_cells_table(paths, cells_features()) == paths.cells_table
-
-        assert files_in(temp_dir) == {"tree.cells_table.csv"}
-        table = pd.read_csv(paths.cells_table, sep=";", encoding="utf-8-sig")
-        assert list(table["ID"]) == ["tree", "tree"]
-
-    def test_write_rings_writes_the_svg_only(self, temp_dir):
-        """The boundaries go to the SVG, over the scan; an existing (stale)
-        table is left as it is."""
-        paths = SamplePaths((temp_dir / "s").as_posix())
-        paths.rings_table.write_text("stale")
-        Image.fromarray(np.zeros((20, 10), np.uint8)).save(
-            temp_dir / "s.scan.png"
-        )
-        features = pd.DataFrame(
-            {
-                "RBXY": [[[5.5, 0.0], [5.5, 9.0]], [[12.0, 0.0], [12.0, 9.0]]],
-                "YEAR": [2019, 2020],
-                "enabled": [False, True],
-                "cells_above": [55.0, 120.0],
-                "MRW": [100.0, 120.0],
-            }
-        )
-
-        assert write_rings(paths, features, (20, 10)) == [paths.rings]
-
-        boundaries, shape = read_rings_svg(paths.rings)
-        assert boundaries == features["RBXY"].tolist()
-        assert shape == (20, 10)
-        assert '<image href="s.scan.png"' in paths.rings.read_text(
-            encoding="utf-8"
-        )
-        assert paths.rings_table.read_text() == "stale"
-        assert write_rings(paths, pd.DataFrame(), (20, 10)) == []
-
-    def test_write_rings_table_has_the_measurements(self, temp_dir):
-        paths = SamplePaths((temp_dir / "s").as_posix())
-        features = pd.DataFrame(
-            {
-                "RBXY": [[[5.0, 0.0], [5.0, 9.0]]],
-                "YEAR": [2020],
-                "enabled": [True],
-                "cells_above": [50.0],
-                "MRW": [120.4],
-            }
-        )
-
-        assert write_rings_table(paths, features) == paths.rings_table
-
-        assert files_in(temp_dir) == {"s.rings_table.csv"}
-        table = pd.read_csv(paths.rings_table, sep=";", encoding="utf-8-sig")
-        assert list(table.columns) == ["ID", "YEAR", "MRW"]
 
     def test_napari_writer_writes_the_layer_files_of_its_stem(self, temp_dir):
         stem = (temp_dir / "site" / "tree").as_posix()
@@ -259,22 +131,6 @@ class TestWriterModule:
             str(temp_dir / "tree.cells.png"),
             str(temp_dir / "tree.rings.svg"),
         ]
-
-    def test_round_column_sci(self):
-        """Test round_column_sci formatting and handling of values."""
-        df = pd.DataFrame({
-            "col_sci": [0.0001234567, 123456.789, 0.000000005079, np.nan, "invalid"],
-            "col_other": [1, 2, 3, 4, 5]
-        })
-        result = round_column_sci(df.copy(), "col_sci", 3)
-        assert result.loc[0, "col_sci"] == "1.235E-04"
-        assert result.loc[1, "col_sci"] == "1.235E+05"
-        assert result.loc[2, "col_sci"] == "5.079E-09"
-        assert np.isnan(result.loc[3, "col_sci"]) or pd.isna(result.loc[3, "col_sci"])
-        assert np.isnan(result.loc[4, "col_sci"]) or pd.isna(result.loc[4, "col_sci"])
-        # Column that doesn't exist should be ignored without error
-        result_no_change = round_column_sci(df.copy(), "non_existent", 3)
-        assert "non_existent" not in result_no_change.columns
 
     def test_save_annotated_scan_image_with_cells_default_100_percent(self, temp_dir):
         """Test save_annotated_scan_image overlays cells and defaults to 100% scale."""
@@ -547,38 +403,3 @@ class TestWriterModule:
         )
 
         assert not annotated_path.exists()
-
-    def test_save_image_rescaling(self, temp_dir):
-        """Test save_image rescaling behavior for binary, uniform, and arbitrary arrays."""
-
-        # 1. Binary 0/1 array rescaled to 0/255
-        p1 = temp_dir / "test_bin.png"
-        arr1 = np.array([[0, 1], [1, 0]], dtype=np.uint8)
-        save_image(str(p1), arr1, rescale=True)
-        with Image.open(p1) as im:
-            loaded = np.array(im)
-            assert np.array_equal(loaded, np.array([[0, 255], [255, 0]], dtype=np.uint8))
-
-        # 2. Binary 0/255 array rescaled
-        p2 = temp_dir / "test_255.png"
-        arr2 = np.array([[0, 255], [255, 0]], dtype=np.uint8)
-        save_image(str(p2), arr2, rescale=True)
-        with Image.open(p2) as im:
-            loaded = np.array(im)
-            assert np.array_equal(loaded, np.array([[0, 255], [255, 0]], dtype=np.uint8))
-
-        # 3. Uniform constant array
-        p3 = temp_dir / "test_const.png"
-        arr3 = np.full((10, 10), 42, dtype=np.uint8)
-        save_image(str(p3), arr3, rescale=True)
-        with Image.open(p3) as im:
-            loaded = np.array(im)
-            assert np.array_equal(loaded, np.zeros((10, 10), dtype=np.uint8))
-
-        # 4. Without rescale
-        p4 = temp_dir / "test_no_rescale.png"
-        arr4 = np.array([[10, 20], [30, 40]], dtype=np.uint8)
-        save_image(str(p4), arr4, rescale=False)
-        with Image.open(p4) as im:
-            loaded = np.array(im)
-            assert np.array_equal(loaded, arr4)

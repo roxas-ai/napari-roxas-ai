@@ -12,11 +12,10 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 
+from napari_roxas_ai._workspace.files import CELLS, RINGS, Rings
 from napari_roxas_ai._workspace.keys import Kind, kind_in
 from napari_roxas_ai._workspace.operations import TBR_LAYER_STEM
 from napari_roxas_ai._workspace.paths import SamplePaths
-
-from .files import write_cells, write_rings
 
 if TYPE_CHECKING:
     DataType = Any | Sequence[Any]
@@ -45,10 +44,12 @@ def write_layer(
     """Write the file of a cells or rings layer (nothing for others): its
     measurement table is written by measuring only."""
     if kind is Kind.CELLS:
-        return write_cells(paths, data)
-    if kind is Kind.RINGS:
-        return write_rings(paths, features, np.shape(data)[:2])
-    return []
+        written = CELLS.write(paths, data)
+    elif kind is Kind.RINGS:
+        written = RINGS.write(paths, Rings.of(features, np.shape(data)))
+    else:
+        written = None
+    return [] if written is None else [written]
 
 
 def write_single_layer(path: str, data: Any, meta: dict) -> list[str]:

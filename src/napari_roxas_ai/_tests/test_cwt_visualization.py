@@ -6,14 +6,14 @@ import pytest
 from PIL import Image
 
 from napari_roxas_ai._reader import read_cells_file, read_rings_file
-from napari_roxas_ai._measurements._sample_measurer import (
-    SampleAnalyzer,
-    save_cwt_visualization_json,
-    load_cwt_visualization_json,
-)
+from napari_roxas_ai._measurements._sample_measurer import SampleAnalyzer
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._workspace import (
+    CELLS,
+    CWT,
+    RINGS,
     Kind,
+    Rings,
     Measurements,
     Sample,
     SamplePaths,
@@ -213,11 +213,11 @@ def test_cwt_json_save_load_roundtrip(tmp_path):
         ],
     }
 
-    file_path = tmp_path / "Sample_01.cwt.json"
-    save_cwt_visualization_json(file_path, test_data)
-    assert file_path.exists()
+    paths = SamplePaths((tmp_path / "Sample_01").as_posix())
+    CWT.write(paths, test_data)
+    assert paths.cwt.exists()
 
-    loaded_data = load_cwt_visualization_json(file_path)
+    loaded_data = CWT.read(paths)
     assert loaded_data == test_data
 
     # Test float precision sanitization on save
@@ -234,15 +234,14 @@ def test_cwt_json_save_load_roundtrip(tmp_path):
             }
         ],
     }
-    dirty_path = tmp_path / "dirty.cwt.json"
-    save_cwt_visualization_json(dirty_path, dirty_data)
-    loaded_clean = load_cwt_visualization_json(dirty_path)
+    dirty = SamplePaths((tmp_path / "dirty").as_posix())
+    CWT.write(dirty, dirty_data)
+    loaded_clean = CWT.read(dirty)
     assert loaded_clean["circles"][0]["center_yx"] == [1240.5, 830.2]
     assert loaded_clean["circles"][0]["radius_px"] == 5.4
     assert loaded_clean["circles"][0]["radius_um"] == 2.16
 
-    with pytest.raises(FileNotFoundError):
-        load_cwt_visualization_json(tmp_path / "non_existent.cwt.json")
+    assert CWT.read(SamplePaths((tmp_path / "non_existent").as_posix())) is None
 
 
 def _measure_cells_with(viewer, monkeypatch, cells_table, cwt_vis_data):
@@ -465,7 +464,6 @@ def test_single_sample_measurements_cwt_layer_disabled(
 
 def test_batch_sample_measurements_cwt_json_saved(tmp_path, monkeypatch):
     from napari_roxas_ai._measurements._batch_operations import measure_samples
-    from napari_roxas_ai._writer import write_cells, write_rings
 
     sample_name = "batch_sample_01"
     cells_file = tmp_path / f"{sample_name}.cells.png"
@@ -485,12 +483,8 @@ def test_batch_sample_measurements_cwt_json_saved(tmp_path, monkeypatch):
             }
         )
     )
-    write_cells(paths, cells_img)
-    write_rings(
-        paths,
-        pd.DataFrame({"RBXY": [[[0, 0], [0, 29]]], "YEAR": [2020]}),
-        (30, 30),
-    )
+    CELLS.write(paths, cells_img)
+    RINGS.write(paths, Rings([[[0, 0], [0, 29]]], (30, 30)))
 
     config = {
         "cluster_dbl_cwt_threshold": 3.0,
@@ -522,7 +516,7 @@ def test_batch_sample_measurements_cwt_json_saved(tmp_path, monkeypatch):
 
     cwt_path = tmp_path / f"{sample_name}.cwt.json"
     assert cwt_path.exists()
-    loaded_data = load_cwt_visualization_json(cwt_path)
+    loaded_data = CWT.read(paths)
     assert loaded_data["sample_name"] == sample_name
     assert loaded_data["total_cells"] >= 1
     assert "circles" in loaded_data
@@ -728,7 +722,6 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
     from copy import deepcopy
     from napari_roxas_ai._loading import _samples_loading_widget as loader_module
     from napari_roxas_ai._loading._samples_loading_widget import SamplesLoadingWidget
-    from napari_roxas_ai._measurements import save_cwt_visualization_json
     from napari_roxas_ai._settings import DEFAULT_SETTINGS
 
     viewer = make_napari_viewer()
@@ -754,7 +747,7 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
             }
         ],
     }
-    save_cwt_visualization_json(cwt_file, cwt_data)
+    CWT.write(SamplePaths((tmp_path / sample_name).as_posix()), cwt_data)
 
     settings_dict = deepcopy(DEFAULT_SETTINGS)
     settings_dict["cwt_visualization"]["enabled"] = True

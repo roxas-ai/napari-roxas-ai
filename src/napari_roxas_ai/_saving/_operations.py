@@ -7,10 +7,8 @@ from dataclasses import replace
 from typing import Any
 
 from napari_roxas_ai._jobs import Progress
-from napari_roxas_ai._measurements._sample_measurer import (
-    save_cwt_visualization_json,
-)
 from napari_roxas_ai._workspace import (
+    METADATA,
     Data,
     DataFile,
     Key,
@@ -20,27 +18,9 @@ from napari_roxas_ai._workspace import (
     SaveResult,
     files_to_save,
 )
-from napari_roxas_ai._writer import (
-    write_cells,
-    write_cells_table,
-    write_rings,
-    write_rings_table,
-)
 from napari_roxas_ai._writer.annotated import save_sample_annotated_image
 
 from ._outputs import render_reference_plot
-
-# How each data file is written (the metadata: last, see ``save_sample``)
-_WRITERS: dict[Data, Callable[[SampleSnapshot], Any]] = {
-    Data.CELLS: lambda s: write_cells(s.paths, s.cells),
-    Data.RINGS: lambda s: write_rings(s.paths, s.rings, s.image_shape),
-    Data.CELLS_TABLE: lambda s: write_cells_table(s.paths, s.measurements.cells),
-    Data.RINGS_TABLE: lambda s: write_rings_table(s.paths, s.measurements.rings),
-    Data.CWT: lambda s: save_cwt_visualization_json(
-        s.paths.cwt, s.measurements.cwt
-    ),
-}
-
 
 def _draw_annotated_image(snapshot: SampleSnapshot) -> dict[Key, Any]:
     save_sample_annotated_image(
@@ -87,7 +67,7 @@ def save_sample(snapshot: SampleSnapshot):
     data_files = [
         file
         for file in files
-        if isinstance(file, DataFile) and file.data is not Data.METADATA
+        if isinstance(file, DataFile) and file is not METADATA
     ]
     rendered = [file for file in files if isinstance(file, RenderedFile)]
     total = len(data_files) + len(rendered) + 1
@@ -96,7 +76,7 @@ def save_sample(snapshot: SampleSnapshot):
     written = {}
     for step, file in enumerate(data_files):
         yield Progress(step, total, f"Saving {file.label.lower()}…")
-        _WRITERS[file.data](snapshot)
+        file.write(paths, snapshot.TBR_content(file))
         written[file.data] = snapshot.current[file.data]
 
     values, drawn = {}, {}
@@ -117,7 +97,7 @@ def save_sample(snapshot: SampleSnapshot):
             metadata = metadata.with_values(
                 {Key.BUILT_FROM: {**built_from, **drawn}}
             )
-        metadata.save(paths)
+        METADATA.write(paths, metadata)
         written[Data.METADATA] = metadata.fingerprint()
     yield Progress(total, total)
     return SaveResult(written=written, values=values, drawn=drawn)

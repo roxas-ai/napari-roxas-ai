@@ -988,7 +988,7 @@ def test_rings_drawn_from_scratch_are_made_from_the_scan(make_napari_viewer):
         SamplePaths,
         Workspace,
     )
-    from napari_roxas_ai._workspace.files import RINGS
+    from napari_roxas_ai._workspace.files import RINGS, Rings
 
     viewer = make_napari_viewer()
     workspace = Workspace.of(viewer)
@@ -1007,5 +1007,5 @@ def test_rings_drawn_from_scratch_are_made_from_the_scan(make_napari_viewer):
         "scan": sample.fingerprint(Data.SCAN)
     }
     assert sample.fingerprint(Data.RINGS) == RINGS.fingerprint(
-        workspace.find(Kind.RINGS).features
+        Rings.of(workspace.find(Kind.RINGS).features)
     )

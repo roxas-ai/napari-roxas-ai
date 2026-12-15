@@ -161,9 +161,10 @@ def test_unknown_file_keys_survive_a_save(project):
         project, "tree", by_hand="kept", sample_scale=2.5, sample_name="tree"
     )
     paths = SamplePaths("tree")
-    SampleMetadata.load(paths).with_values(
-        {Key.REFERENCE_SERIES: "REF1"}
-    ).save(paths)
+    files.METADATA.write(
+        paths,
+        files.METADATA.read(paths).with_values({Key.REFERENCE_SERIES: "REF1"}),
+    )
     saved = json.loads(file.read_text(encoding="utf-8"))
     assert saved == {
         "by_hand": "kept",
@@ -175,18 +176,21 @@ def test_unknown_file_keys_survive_a_save(project):
 
 def test_whole_json_numbers_of_float_keys_are_floats(project):
     write_metadata(project, "tree", spatial_resolution=2)
-    value = SampleMetadata.load(SamplePaths("tree"))[Key.SPATIAL_RESOLUTION]
+    value = files.METADATA.read(SamplePaths("tree"))[Key.SPATIAL_RESOLUTION]
     assert type(value) is float and value == 2.0
 
 
 def test_floats_are_written_rounded(project):
     paths = SamplePaths("tree")
-    SampleMetadata(
-        {
-            Key.SPATIAL_RESOLUTION: 2.2675741234,
-            Key.CLUSTER_DBL_CWT_THRESHOLD: 3.14159,
-        }
-    ).save(paths)
+    files.METADATA.write(
+        paths,
+        SampleMetadata(
+            {
+                Key.SPATIAL_RESOLUTION: 2.2675741234,
+                Key.CLUSTER_DBL_CWT_THRESHOLD: 3.14159,
+            }
+        ),
+    )
     saved = json.loads(paths.metadata.read_text(encoding="utf-8"))
     assert saved["spatial_resolution"] == 2.267574
     assert saved["cluster_dbl_cwt_threshold"] == 3.14
@@ -207,12 +211,12 @@ def test_user_defined_fields_round_trip(project, monkeypatch):
     )
     write_metadata(project, "tree", site="Davos")
     paths = SamplePaths("tree")
-    metadata = SampleMetadata.load(paths)
+    metadata = files.METADATA.read(paths)
     assert metadata.custom == {"site": "Davos"}
     with pytest.raises(KeyError):
         metadata.with_custom({"not_a_field": 1})
-    metadata.with_custom({"site": "Bern"}).save(paths)
-    assert SampleMetadata.load(paths).custom == {"site": "Bern"}
+    files.METADATA.write(paths, metadata.with_custom({"site": "Bern"}))
+    assert files.METADATA.read(paths).custom == {"site": "Bern"}
 
 
 def test_default_settings_fields_match_their_key_types():
@@ -276,7 +280,7 @@ def test_measurements_are_read_with_the_sample(project):
     assert sample.measurements.cwt == {"circles": []}
     assert not sample.is_unsaved
     # Fingerprinted as their files are
-    assert sample.fingerprint(Data.CWT) == files.CWT.fingerprint(
+    assert sample.fingerprint(Data.CWT) == files.CWT.fingerprint_bytes(
         (project / "tree.cwt.json").read_bytes()
     )
     assert Sample(SamplePaths("other")).measurements == Measurements()
@@ -366,7 +370,7 @@ def segmented(project, scan="scan-1", cells=CELLS, rings=None):
     rings = rings_of() if rings is None else rings
     sample.set_fingerprint(Data.SCAN, scan, saved=True)
     sample.set_fingerprint(Data.CELLS, files.CELLS.fingerprint(cells), saved=True)
-    sample.set_fingerprint(Data.RINGS, files.RINGS.fingerprint(rings), saved=True)
+    sample.set_fingerprint(Data.RINGS, files.RINGS.fingerprint(files.Rings.of(rings)), saved=True)
     sample.built(
         {
             **built_from("cells", {Data.SCAN: scan}),
@@ -447,11 +451,11 @@ def test_a_file_depends_only_on_what_it_was_measured_from(project):
 
     sample.set_fingerprint(Data.CELLS, files.CELLS.fingerprint(OTHER_CELLS))
     # Other years, the same boundaries
-    sample.set_fingerprint(Data.RINGS, files.RINGS.fingerprint(rings_of(year=2010)))
+    sample.set_fingerprint(Data.RINGS, files.RINGS.fingerprint(files.Rings.of(rings_of(year=2010))))
     assert state_of(sample)["rings_table"] is FileState.SAVED
 
     moved = rings_of([[2.0, 0.0], [2.0, 3.0]])
-    sample.set_fingerprint(Data.RINGS, files.RINGS.fingerprint(moved))
+    sample.set_fingerprint(Data.RINGS, files.RINGS.fingerprint(files.Rings.of(moved)))
     assert state_of(sample)["rings_table"] is FileState.OUTDATED
 
     # Without a rings layer, unknown: not out of date

@@ -5,9 +5,8 @@ Refactored and adapted to large images by github user tha-santacruz https://gith
 """
 
 import ast
-import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 
 import cv2
 import numpy as np
@@ -1600,34 +1599,6 @@ class SampleAnalyzer:
         self.analyze_rings()
 
         return self.cells_table, self.rings_table
-
-
-def save_cwt_visualization_json(
-    path: Union[str, Path], data: Dict[str, Any]
-) -> None:
-    """Save CWT circle visualization metadata to a JSON file."""
-    file_path = Path(path)
-    file_path.parent.mkdir(parents=True, exist_ok=True)
-    file_path.write_bytes(cwt_visualization_json_bytes(data))
-
-
-def cwt_visualization_json_bytes(data: Dict[str, Any]) -> bytes:
-    """What ``save_cwt_visualization_json`` writes, byte for byte."""
-    sanitized_data = sanitize_metadata_floats(data, default_decimals=2)
-    return json.dumps(sanitized_data, indent=2).encode("utf-8")
-
-
-def load_cwt_visualization_json(
-    path: Union[str, Path]
-) -> Dict[str, Any]:
-    """Load CWT circle visualization metadata from a JSON file."""
-    file_path = Path(path)
-    if not file_path.exists():
-        raise FileNotFoundError(
-            f"CWT visualization file not found: {file_path}"
-        )
-    with open(file_path, "r", encoding="utf-8") as f:
-        return json.load(f)
 
 
 if __name__ == "__main__":

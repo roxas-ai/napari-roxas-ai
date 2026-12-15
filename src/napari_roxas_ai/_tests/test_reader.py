@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 from PIL import Image
 
-from napari_roxas_ai._utils._rings_svg import read_rings_svg, write_rings_svg
+from napari_roxas_ai._workspace import RINGS, Rings, SamplePaths
 from napari_roxas_ai._reader._reader import (
     get_metadata_from_file,
     read_cells_file,
@@ -245,10 +245,9 @@ def test_read_rings_file_rasterizes_the_svg(tmp_path):
     (tmp_path / "tree.metadata.json").write_text(
         json.dumps({"sample_name": "tree", "rings_outmost_complete_year": 2020})
     )
-    write_rings_svg(
-        tmp_path / "tree.rings.svg",
-        [[[5, 0], [5, 9]], [[12, 0], [12, 9]]],
-        (20, 10),
+    RINGS.write(
+        SamplePaths((tmp_path / "tree").as_posix()),
+        Rings([[[5, 0], [5, 9]], [[12, 0], [12, 9]]], (20, 10)),
     )
 
     data, add_kwargs, layer_type = read_rings_file(
@@ -263,13 +262,6 @@ def test_read_rings_file_rasterizes_the_svg(tmp_path):
     assert data.shape == (20, 10)
     assert data[8, 5] == 2020  # between the boundaries: the complete ring
     assert data[2, 5] != 2019  # the first ring is incomplete
-
-
-def test_rings_svg_round_trip(tmp_path):
-    boundaries = [[[5.25, 0.0], [5.5, 4.125], [6.0, 9.0]], [[12.0, 0.0]]]
-    write_rings_svg(tmp_path / "t.rings.svg", boundaries, (20, 10))
-
-    assert read_rings_svg(tmp_path / "t.rings.svg") == (boundaries, (20, 10))
 
 
 if __name__ == "__main__":

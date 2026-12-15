@@ -34,7 +34,7 @@ from psygnal import Signal
 from napari_roxas_ai._job_runner import JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 
-from .files import HELD_FILES
+from .files import HELD_FILES, Rings
 from .keys import (
     DATA,
     GENERATED,
@@ -62,9 +62,12 @@ _DATA = {Kind.SCAN: Data.SCAN, Kind.CELLS: Data.CELLS, Kind.RINGS: Data.RINGS}
 
 
 def _fingerprint(layer, data: Data) -> str | None:
-    """The fingerprint of a layer's content: the rings are their features
-    (the boundaries), the others their data."""
-    content = layer.features if data is Data.RINGS else layer.data
+    """The fingerprint of a layer's content: the rings are their boundaries
+    (in the features), the others their data."""
+    if data is Data.RINGS:
+        content = Rings.of(layer.features, layer.data.shape)
+    else:
+        content = layer.data
     return HELD_FILES[data].fingerprint(content)
 
 

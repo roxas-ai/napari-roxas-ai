@@ -16,20 +16,19 @@ the measuring code); renumbered, derived from those and the years it was
 renumbered by, so that renumbering back gives them again.
 """
 
-import io
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import pandas as pd
 
-from .files import HELD_FILES, BytesFile
+from .files import CELLS_TABLE, CWT, RINGS_TABLE, BytesFile, TableFile
+from .files.storage import read_file
 from .keys import Data
 from .paths import SamplePaths
 
 _YEAR = "YEAR"
 _MEMBERS = {Data.CELLS_TABLE: "cells", Data.RINGS_TABLE: "rings", Data.CWT: "cwt"}
+_FILES: tuple[BytesFile, ...] = (CELLS_TABLE, RINGS_TABLE, CWT)
 
 
 @dataclass(frozen=True)
@@ -45,19 +44,17 @@ class Measurements:
     @classmethod
     def read(cls, paths: SamplePaths) -> "Measurements":
         """The measurements in the sample's files (those it has)."""
-        files = {
-            Data.CELLS_TABLE: paths.cells_table,
-            Data.RINGS_TABLE: paths.rings_table,
-            Data.CWT: paths.cwt,
-        }
         values, fingerprints = {}, {}
-        for data, path in files.items():
-            content = _read_bytes(path)
-            parse = _read_json if data is Data.CWT else _read_table
-            value = None if content is None else parse(content)
-            if value is not None:
-                values[_MEMBERS[data]] = value
-                fingerprints[data] = HELD_FILES[data].fingerprint(content)
+        for file in _FILES:
+            data = read_file(file.path(paths))
+            if data is None:
+                continue
+            try:
+                value = file.decode(data)
+            except ValueError:  # Unreadable: as if there were none
+                continue
+            values[_MEMBERS[file.data]] = value
+            fingerprints[file.data] = file.fingerprint_bytes(data)
         return cls(**values, fingerprints=fingerprints)
 
     def value(self, data: Data):
@@ -71,9 +68,7 @@ class Measurements:
         if value is None:
             return None
         fingerprint = self.fingerprints.get(data, f"object:{id(value)}")
-        return BytesFile.shifted(
-            fingerprint, self.year_offsets.get(data, 0)
-        )
+        return TableFile.shifted(fingerprint, self.year_offsets.get(data, 0))
 
     def updated(self, new: "Measurements") -> "Measurements":
         """These measurements with those ``new`` has (with their
@@ -115,27 +110,6 @@ class Measurements:
 def _merge(old: Mapping, new: Mapping, replaced: set) -> dict:
     kept = {data: value for data, value in old.items() if data not in replaced}
     return {**kept, **{d: v for d, v in new.items() if d in replaced}}
-
-
-def _read_bytes(path: Path) -> bytes | None:
-    try:
-        return Path(path).read_bytes()
-    except OSError:
-        return None
-
-
-def _read_table(content: bytes) -> pd.DataFrame | None:
-    try:
-        return pd.read_csv(io.BytesIO(content), sep=";", encoding="utf-8-sig")
-    except ValueError:
-        return None
-
-
-def _read_json(content: bytes) -> dict | None:
-    try:
-        return json.loads(content.decode("utf-8"))
-    except ValueError:
-        return None
 
 
 def _shift_years(table: pd.DataFrame | None, offset: int):

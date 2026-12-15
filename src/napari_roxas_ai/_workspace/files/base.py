@@ -1,8 +1,8 @@
 """
-The files of a sample, declared once (``SAMPLE_FILES``), and their state.
+The kinds of sample files, and their state (see the package docstring).
 
-Each file is of a kind, which says how it is written and so what its state
-means:
+Each file of the sample is an instance of one of these classes, declared once
+in ``files/__init__.py``:
 
 - ``InputFile`` (the scan): read, never written;
 - ``DataFile`` (cells, rings, metadata, tables, CWT data): held in memory,
@@ -11,24 +11,11 @@ means:
 - ``RenderedFile`` (annotated image, reference plot): drawn by Save from its
   inputs. When they changed, Save redraws it.
 
-Each declares what it is made from (``made_from``: data, or metadata
-values). When a file is made, what it was made from is recorded in the
-metadata (``Key.BUILT_FROM``: by file name, the fingerprints of its
-inputs): by segmenting (cells, rings), measuring (tables, CWT data) or Save
-(rendered files). Comparing them with the current fingerprints gives its
-state. Without a record (made before records were kept), it is not known
-what a file was made from: it is out of date (older projects are converted
-first, which records them).
-
-Out of date spreads down: a data file made from a data file that is out of
-date is out of date too.
-
-The files whose content the sample holds (``HeldFile``) take its
-fingerprint (``fingerprint``), of what the file keeps, so that saving and
-reading give the same one. It tells whether the file holds what the sample
-has, and is what other files record they were made from. sha1 is fast
-enough to go unnoticed (about 2.5 GB/s); its strength against forgery
-doesn't matter here.
+A file whose content the sample holds (``HeldFile``) knows how its content is
+kept: ``decode`` turns the file's bytes into the content, ``encode`` (data
+files) the content into the bytes, and ``fingerprint`` takes the fingerprint
+of the content as the file keeps it, so that saving and reading give the same
+one. Reading and writing the bytes is the same for every file (``storage``).
 """
 
 from __future__ import annotations
@@ -39,20 +26,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from napari_roxas_ai._utils._rings_svg import _number
-
-from .keys import Data, Input, Key, Output
+from ..keys import Data, Input, Key
+from . import storage
 
 if TYPE_CHECKING:
-    import pandas as pd
-
-    from .metadata import SampleMetadata
-    from .sample import SampleSnapshot
-
+    from ..paths import SamplePaths
+    from ..sample import SampleSnapshot
 
 class FileState(Enum):
     # The file holds what the sample has, made from its current data
@@ -147,6 +130,16 @@ class HeldFile(SampleFile):
         """The fingerprint of ``content`` as the file keeps it; None when
         there is nothing to keep."""
 
+    @abstractmethod
+    def decode(self, data: bytes) -> Any:
+        """The content of the file's bytes."""
+
+    def read(self, paths: SamplePaths) -> Any:
+        """The content of the sample's file; None without the file."""
+        path = self.path(paths)
+        data = None if path is None else storage.read_file(path)
+        return None if data is None else self.decode(data)
+
 
 @dataclass(frozen=True)
 class InputFile(HeldFile):
@@ -165,6 +158,21 @@ class DataFile(HeldFile):
     does."""
 
     fix: str = ""
+
+    @abstractmethod
+    def encode(self, content, paths: SamplePaths) -> bytes | None:
+        """The bytes of the file holding ``content`` (of the sample of
+        ``paths``); None when there is nothing to keep."""
+
+    def write(self, paths: SamplePaths, content) -> Path | None:
+        """Write ``content`` to the sample's file; returns the file written
+        (None: nothing to keep, no file written)."""
+        data = self.encode(content, paths)
+        if data is None:
+            return None
+        path = self.path(paths)
+        storage.write_file(path, data)
+        return path
 
     def status(self, sample, upstream) -> FileStatus:
         has_data = sample.current.get(self.data) is not None
@@ -266,72 +274,14 @@ class RenderedFile(SampleFile):
         return " and ".join(labels)
 
 
-# -- What each file keeps --
+
+# -- Fingerprints --
 
 
-@dataclass(frozen=True)
-class ScanFile(InputFile):
-    """The scan: its pixels."""
-
-    def fingerprint(self, content: np.ndarray) -> str:
-        pixels = np.asarray(content)
-        return _sha1(repr(pixels.shape), pixels.dtype.str, _array_bytes(pixels))
-
-
-@dataclass(frozen=True)
-class CellsFile(DataFile):
-    """The cells image: which pixels are cells (the file stores them
-    rescaled, the reader reads them back as floats of 0 to 1)."""
-
-    def fingerprint(self, content: np.ndarray) -> str:
-        mask = np.asarray(content) > 0
-        return _sha1(
-            repr(mask.shape), _array_bytes(np.packbits(mask, axis=None))
-        )
-
-
-@dataclass(frozen=True)
-class RingsFile(DataFile):
-    """The rings SVG, from a rings layer's features: the boundary points as
-    the SVG writes them (3 decimals), not their years. Nothing to keep
-    without boundaries."""
-
-    def fingerprint(self, content: pd.DataFrame | None) -> str | None:
-        if content is None or "RBXY" not in content.columns or content.empty:
-            return None
-        boundaries = (
-            " ".join(f"{_number(row)},{_number(col)}" for row, col in boundary)
-            for boundary in content["RBXY"]
-        )
-        return _sha1(";".join(boundaries))
-
-
-@dataclass(frozen=True)
-class MetadataFile(DataFile):
-    """The metadata file (see ``SampleMetadata.fingerprint``)."""
-
-    def fingerprint(self, content: SampleMetadata) -> str:
-        return content.fingerprint()
-
-
-@dataclass(frozen=True)
-class BytesFile(DataFile):
-    """A file kept as bytes (tables, CWT data): the bytes, as read or as
-    the writer writes them."""
-
-    def fingerprint(self, content: bytes) -> str:
-        return _sha1(content)
-
-    @staticmethod
-    def shifted(fingerprint: str | None, offset: int) -> str | None:
-        """The fingerprint of a table renumbered by ``offset`` years, from
-        the table's: renumbering back gives the table's again."""
-        if fingerprint is None or not offset:
-            return fingerprint
-        return _sha1(fingerprint, "+", offset)
-
-
-def _sha1(*chunks) -> str:
+def sha1(*chunks) -> str:
+    """The fingerprint of ``chunks`` (bytes, else their text). sha1 is fast
+    enough to go unnoticed (about 2.5 GB/s); its strength against forgery
+    doesn't matter here."""
     digest = hashlib.sha1()
     for chunk in chunks:
         if not isinstance(chunk, bytes | memoryview):
@@ -340,114 +290,11 @@ def _sha1(*chunks) -> str:
     return digest.hexdigest()
 
 
-def _array_bytes(array: np.ndarray) -> memoryview:
+def array_bytes(array: np.ndarray) -> memoryview:
     return memoryview(np.ascontiguousarray(array)).cast("B")
 
 
-# -- The files of a sample --
-
-# What a measurement can be made from (measuring both, each table depends on
-# the cells and the rings: cells per ring, the ring of each cell)
-MEASURED_FROM = (
-    Data.CELLS,
-    Data.RINGS,
-    Key.SPATIAL_RESOLUTION,
-    Key.SAMPLE_TYPE,
-)
-
-SCAN = ScanFile("scan", "Scan")
-CELLS = CellsFile(
-    "cells",
-    "Cells",
-    made_from=(Data.SCAN,),
-    fix="segment the cells again",
-)
-RINGS = RingsFile(
-    "rings",
-    "Rings",
-    made_from=(Data.SCAN,),
-    fix="segment the rings again",
-)
-METADATA = MetadataFile("metadata", "Metadata")
-CELLS_TABLE = BytesFile(
-    "cells_table", "Cells table", made_from=MEASURED_FROM, fix="measure again"
-)
-CWT = BytesFile(
-    "cwt", "CWT circles", made_from=MEASURED_FROM, fix="measure again"
-)
-RINGS_TABLE = BytesFile(
-    "rings_table", "Rings table", made_from=MEASURED_FROM, fix="measure again"
-)
-ANNOTATED_IMAGE = RenderedFile(
-    Output.ANNOTATED_IMAGE.value,
-    "Annotated image",
-    needs=(Data.SCAN,),
-    needs_one_of=(Data.CELLS, Data.RINGS),
-    made_from=(Data.SCAN, Data.CELLS, Data.RINGS, Key.RINGS_OUTMOST_COMPLETE_YEAR),
-)
-REFERENCE_PLOT = RenderedFile(
-    Output.REFERENCE_PLOT.value,
-    "Reference plot",
-    needs=(Data.RINGS,),
-    made_from=(
-        Data.RINGS,
-        Key.RINGS_OUTMOST_COMPLETE_YEAR,
-        Key.REFERENCE_SERIES,
-        Key.SPATIAL_RESOLUTION,
-    ),
-)
-
-# In order: what a file is made from comes before it
-SAMPLE_FILES: tuple[SampleFile, ...] = (
-    SCAN,
-    CELLS,
-    RINGS,
-    METADATA,
-    CELLS_TABLE,
-    CWT,
-    RINGS_TABLE,
-    ANNOTATED_IMAGE,
-    REFERENCE_PLOT,
-)
-
-FILES_BY_NAME = {file.name: file for file in SAMPLE_FILES}
-# The file holding each data
-HELD_FILES: dict[Data, HeldFile] = {
-    file.data: file for file in SAMPLE_FILES if isinstance(file, HeldFile)
-}
-
-
-def file_states(sample: SampleSnapshot) -> list[tuple[SampleFile, FileStatus]]:
-    """Each file of the sample and its state, in ``SAMPLE_FILES`` order
-    (inputs first, so out of date spreads down)."""
-    states, upstream = [], {}
-    for file in SAMPLE_FILES:
-        status = file.status(sample, upstream)
-        if isinstance(file, HeldFile):
-            upstream[file.data] = status
-        states.append((file, status))
-    return states
-
-
-def files_to_save(sample: SampleSnapshot) -> list[SampleFile]:
-    """The files Save writes or draws."""
-    return [
-        file
-        for file, status in file_states(sample)
-        if file.needs_saving(sample, status)
-    ]
-
-
-def built_from(
-    file_name: str, inputs: Mapping[Input, str]
-) -> dict[str, dict[str, str]]:
-    """The record of what ``file_name`` was made from (``inputs``: the
-    fingerprints of what it was made from, among its ``made_from``)."""
-    file = FILES_BY_NAME[file_name]
-    unknown = set(inputs) - set(file.made_from)
-    assert not unknown, f"{file_name} is not made from {unknown}"
-    return {file_name: {item.value: fp for item, fp in inputs.items()}}
-
+# -- Labels for the user --
 
 _LABELS = {
     Key.RINGS_OUTMOST_COMPLETE_YEAR: "the outermost year",

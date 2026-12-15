@@ -33,6 +33,7 @@ from psygnal import Signal
 
 from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
 
+from .files import METADATA, HeldFile, Rings
 from .keys import Data, Input, Key, Part
 from .measurements import Measurements
 from .metadata import SampleMetadata
@@ -72,6 +73,16 @@ class SampleSnapshot:
         current = self.current.get(data)
         return current is not None and current != self.on_disk.get(data)
 
+    def TBR_content(self, file: HeldFile) -> Any:
+        """What the sample holds of ``file`` (until it holds it by file)."""
+        if file.data is Data.CELLS:
+            return self.cells
+        if file.data is Data.RINGS:
+            return Rings.of(self.rings, self.image_shape)
+        if file.data is Data.METADATA:
+            return self.metadata
+        return self.measurements.value(file.data)
+
     def built_from(self, name: str) -> Mapping[str, str] | None:
         """What the file ``name`` was made from (see ``files``)."""
         records = self.metadata.get(Key.BUILT_FROM) or {}
@@ -106,7 +117,7 @@ class Sample:
     ):
         self.paths = paths
         self._metadata = (
-            metadata if metadata is not None else SampleMetadata.load(paths)
+            metadata if metadata is not None else METADATA.read(paths)
         )
         self._measurements = (
             measurements

@@ -16,9 +16,10 @@ from napari_roxas_ai._measurements import _batch_sample_measurements as module
 from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
 from napari_roxas_ai._workspace import (
     NO_REFERENCE_SERIES,
+    METADATA,
     RINGS,
     Key,
-    SampleMetadata,
+    Rings,
     SamplePaths,
 )
 
@@ -484,12 +485,12 @@ def test_measured_rings_go_to_the_table_not_the_rings_file(
     assert not paths.rings.exists()
     # What the rings table was measured from: the measured boundaries and
     # the metadata values the measurement took
-    metadata = SampleMetadata.load(paths)
+    metadata = METADATA.read(paths)
     assert metadata[Key.SPATIAL_RESOLUTION] == SPATIAL_RESOLUTION
     assert Key.SAMPLE_TYPE not in metadata
     assert metadata[Key.BUILT_FROM] == {
         "rings_table": {
-            "rings": RINGS.fingerprint(add_kwargs["features"]),
+            "rings": RINGS.fingerprint(Rings.of(add_kwargs["features"])),
             "spatial_resolution": metadata.fingerprint(Key.SPATIAL_RESOLUTION),
             "sample_type": metadata.fingerprint(Key.SAMPLE_TYPE),
         }

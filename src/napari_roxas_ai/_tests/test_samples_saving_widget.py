@@ -26,6 +26,7 @@ from napari_roxas_ai._workspace import (
     Workspace,
     CELLS,
     RINGS,
+    Rings,
     built_from,
 )
 
@@ -100,7 +101,7 @@ def test_only_what_the_files_dont_hold_is_written(sample, tmp_path, drawn):
     cells = np.zeros((10, 10), dtype=np.uint8)
     rings = rings_features()
     sample.set_fingerprint(Data.CELLS, CELLS.fingerprint(cells), saved=True)
-    sample.set_fingerprint(Data.RINGS, RINGS.fingerprint(rings))
+    sample.set_fingerprint(Data.RINGS, RINGS.fingerprint(Rings.of(rings)))
 
     result = save(
         sample.snapshot(cells=cells, rings=rings, image_shape=(10, 10))
@@ -113,7 +114,7 @@ def test_only_what_the_files_dont_hold_is_written(sample, tmp_path, drawn):
     assert set(result.written) == {Data.RINGS, Data.METADATA}
     stored = json.loads((tmp_path / "s1.metadata.json").read_text())
     assert stored["built_from"]["reference_plot"]["rings"] == (
-        RINGS.fingerprint(rings)
+        RINGS.fingerprint(Rings.of(rings))
     )
 
     sample.saved(result)
@@ -156,7 +157,7 @@ def test_rendered_files_are_drawn_from_the_snapshot(sample):
     cells = np.zeros((10, 10), dtype=np.uint8)
     rings = rings_features()
     sample.set_fingerprint(Data.SCAN, "scan", saved=True)
-    sample.set_fingerprint(Data.RINGS, RINGS.fingerprint(rings), saved=True)
+    sample.set_fingerprint(Data.RINGS, RINGS.fingerprint(Rings.of(rings)), saved=True)
     with (
         patch.object(_operations, "save_sample_annotated_image") as annotate,
         patch.object(

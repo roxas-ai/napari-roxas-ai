@@ -1,58 +1,10 @@
 """
-The files of a sample's cells and rings, written from their data.
+The columns of the measurement tables as their files keep them (ROXAS
+names, rounding, the sample name as ``ID``).
 """
-
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from PIL import Image
-
-from napari_roxas_ai._utils._rings_svg import write_rings_svg
-from napari_roxas_ai._workspace.paths import SamplePaths
-
-
-def save_image(path: str, image: np.ndarray, rescale: bool = False) -> str:
-    """
-    Save the image to a file.
-
-    Parameters
-    ----------
-    path : str
-        The path to save the image to.
-    image : np.ndarray
-        The image to save.
-
-    Returns
-    -------
-    str
-        The path to the saved image.
-    """
-    # Rescale the image to 0-255 uint8 if required
-    if rescale:
-        if image.size == 0:
-            image = np.zeros_like(image, dtype=np.uint8)
-        else:
-            min_val = np.min(image)
-            max_val = np.max(image)
-            if min_val == max_val:
-                image = np.zeros_like(image, dtype=np.uint8)
-            elif min_val == 0 and max_val == 1:
-                image = (image.astype(np.uint8)) * 255
-            elif min_val == 0 and max_val == 255 and image.dtype == np.uint8:
-                pass
-            else:
-                image = (
-                    (image - min_val) / (max_val - min_val) * 255
-                ).astype(np.uint8)
-
-    # Create a PIL Image from the numpy array
-    pil_image = Image.fromarray(image)
-
-    # Save the image to the specified path
-    pil_image.save(path, compression="tiff_deflate")
-
-    return path
 
 
 def rename_column(df: pd.DataFrame, old_name: str, roxas_name: str):
@@ -274,56 +226,3 @@ def round_column_sci(df, col, decimals):
         )
     return df
 
-
-def _table_bytes(table: pd.DataFrame) -> bytes:
-    return table.to_csv(sep=";", index=False).encode("utf-8-sig")
-
-
-def cells_table_bytes(features: pd.DataFrame, sample_name: str) -> bytes:
-    """What ``write_cells_table`` writes, byte for byte."""
-    return _table_bytes(format_cells_output_table(features, sample_name))
-
-
-def rings_table_bytes(features: pd.DataFrame, sample_name: str) -> bytes:
-    """What ``write_rings_table`` writes, byte for byte."""
-    return _table_bytes(format_rings_output_table(features, sample_name))
-
-
-def write_cells(paths: SamplePaths, data: np.ndarray) -> list[Path]:
-    """Write the cells image. Returns the files written."""
-    save_image(str(paths.cells), data, rescale=True)
-    return [paths.cells]
-
-
-def write_cells_table(paths: SamplePaths, features: pd.DataFrame) -> Path:
-    """Write the cells measurements to the cells table (only measuring
-    writes it). Returns the file written."""
-    paths.cells_table.write_bytes(cells_table_bytes(features, paths.name))
-    return paths.cells_table
-
-
-def write_rings(
-    paths: SamplePaths, features: pd.DataFrame, image_shape: tuple[int, int]
-) -> list[Path]:
-    """
-    Write the ring boundaries of ``features`` (``RBXY``) to the rings file,
-    an SVG of ``image_shape`` over the scan. Returns the files written
-    (none without boundaries).
-    """
-    if features.empty or "RBXY" not in features.columns:
-        return []
-    return [
-        write_rings_svg(
-            paths.rings,
-            features["RBXY"].tolist(),
-            image_shape,
-            scan=paths.scan,
-        )
-    ]
-
-
-def write_rings_table(paths: SamplePaths, features: pd.DataFrame) -> Path:
-    """Write the rings measurements to the rings table (only measuring
-    writes it). Returns the file written."""
-    paths.rings_table.write_bytes(rings_table_bytes(features, paths.name))
-    return paths.rings_table

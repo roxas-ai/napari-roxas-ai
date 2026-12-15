@@ -14,14 +14,16 @@ from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
 from napari_roxas_ai._jobs import Message, Progress
 from napari_roxas_ai._reader import read_scan_file
 from napari_roxas_ai._workspace import (
+    CELLS,
+    METADATA,
+    RINGS,
     SCAN,
     Data,
     Key,
-    SampleMetadata,
+    Rings,
     SamplePaths,
     built_from,
 )
-from napari_roxas_ai._writer import write_cells, write_rings
 from napari_roxas_ai._writer.annotated import save_sample_annotated_image
 
 from .._utils._segmentation_postprocess import (
@@ -139,7 +141,7 @@ def segment_samples(
         try:
             paths = SamplePaths.of_file(scan_file_path)
             scan_data, _, _ = read_scan_file(scan_file_path)
-            metadata = SampleMetadata.load(paths)
+            metadata = METADATA.read(paths)
             values = {
                 Key.SAMPLE_NAME: metadata.get(Key.SAMPLE_NAME) or paths.name
             }
@@ -152,7 +154,7 @@ def segment_samples(
                     detect_cells(scan_data, cells_model, decay_model)
                 )
                 cells_data = (cells_binary * 255).astype("uint8")
-                write_cells(paths, cells_data)
+                CELLS.write(paths, cells_data)
                 values[Key.CELLS_SEGMENTATION_MODEL] = Path(
                     cells_model_path
                 ).name
@@ -180,7 +182,7 @@ def segment_samples(
                     last_year=last_year,
                     image_shape=rings_labels.shape,
                 )
-                write_rings(paths, rings_features, rings_labels.shape[:2])
+                RINGS.write(paths, Rings.of(rings_features, rings_labels.shape))
                 values[Key.RINGS_OUTMOST_COMPLETE_YEAR] = last_year
                 values[Key.RINGS_SEGMENTATION_MODEL] = Path(
                     rings_model_path
@@ -200,7 +202,7 @@ def segment_samples(
                 **(metadata.get(Key.BUILT_FROM) or {}),
                 **records,
             }
-            metadata.with_values(values).save(paths)
+            METADATA.write(paths, metadata.with_values(values))
 
             # Annotated image: cells and rings (if any) drawn onto the scan.
             # Without new cells, the cells file on disk (if any) is used.
