@@ -1,10 +1,14 @@
 """
-The outputs drawn from a sample: the annotated image (``_writer.annotated``)
-and the crossdating reference plot (here).
+The crossdating reference plot of a sample (``<sample>_ReferenceSeries.jpg``):
+its ring widths against its reference series.
 """
 
+from __future__ import annotations
+
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
@@ -17,12 +21,50 @@ from napari_roxas_ai._crossdating._reference._plot_export import (
     save_crossdating_plot,
 )
 from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
-from napari_roxas_ai._workspace import (
-    NO_REFERENCE_SERIES,
-    Key,
-    SampleMetadata,
-    SamplePaths,
-)
+
+from ..keys import NO_REFERENCE_SERIES, Key
+from ..metadata import SampleMetadata
+from ..paths import SamplePaths
+from .base import Drawn, RenderedFile
+from .rings import RingsFile
+
+if TYPE_CHECKING:
+    from ..sample import SampleSnapshot
+
+
+@dataclass(frozen=True, kw_only=True)
+class ReferencePlotFile(RenderedFile):
+    """The ring widths against the reference series (see
+    ``render_reference_plot``). Drawing it finds the reference series of a
+    sample without one: the best match."""
+
+    rings: RingsFile
+
+    def draw(
+        self,
+        sample: SampleSnapshot,
+        reference_file: Callable[[Path], ReferenceFile] = ReferenceFile,
+    ) -> Drawn:
+        """``reference_file`` reads a crossdating file (batch code reads
+        each once)."""
+        rings = sample.content(self.rings)
+        has_rings = rings is not None and len(rings.boundaries)
+        reference_series, note = render_reference_plot(
+            sample.paths,
+            (
+                rings.features(
+                    sample.metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
+                )
+                if has_rings
+                else None
+            ),
+            rings.image_shape[1] if has_rings else 0,
+            sample.metadata,
+            reference_file=reference_file,
+        )
+        if reference_series is None:
+            return Drawn(note)
+        return Drawn(note, {Key.REFERENCE_SERIES: reference_series})
 
 
 def render_reference_plot(

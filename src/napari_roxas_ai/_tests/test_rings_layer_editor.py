@@ -55,10 +55,6 @@ def _add_rings_layer(viewer):
         np.zeros(shape, dtype=np.int32),
         name="sample.rings",
         features=features,
-        metadata={
-            "rings_outmost_complete_year": 2002,
-            "sample_stem_path": workspace.sample.paths.stem,
-        },
     )
     # As loaded: saved
     as_saved(workspace.sample)
@@ -954,15 +950,13 @@ def test_update_layer_year_sets_the_year_on_the_sample(
     viewer = make_napari_viewer()
     paths = SamplePaths(str(tmp_path / "sample"))
     sample = Workspace.of(viewer).sample = Sample(paths)
-    layer = _add_rings_layer(viewer)
-    layer.metadata["sample_stem_path"] = paths.stem
+    _add_rings_layer(viewer)
     widget = RingsLayerEditorWidget(viewer)
 
     widget._last_year_spinbox.value = 2010
     widget._update_layer_year()
 
     assert sample.metadata[Key.RINGS_OUTMOST_COMPLETE_YEAR] == 2010
-    assert layer.metadata["rings_outmost_complete_year"] == 2010
 
 
 def test_year_spinbox_follows_the_sample(make_napari_viewer):

@@ -38,7 +38,6 @@ from napari_roxas_ai._workspace import (
 )
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
-from .._utils._metadata_keys import SAMPLE_METADATA_PREFIXES
 from ._operations import segment_sample
 
 if TYPE_CHECKING:
@@ -58,19 +57,13 @@ def apply_segmentation_results_to_viewer(
     results: Dict[str, Any],
     settings,
     input_scale,
-    sample_metadata: Dict[str, Any],
     cells_model_file: Optional[str] = None,
     rings_model_file: Optional[str] = None,
     decay_model_file: Optional[str] = None,
 ) -> None:
     """Apply segmentation outputs to the napari viewer, and the run's
-    values (models, dates, the rings' outmost year) to the sample.
+    values (models, dates, the rings' outmost year) to the sample."""
 
-    The layers get the sample metadata at *insert time* (add_labels),
-    so any UI callbacks triggered by layer insertion never see missing keys.
-    """
-
-    sample_metadata = sample_metadata or {}
     values: Dict[Key, Any] = {}
 
     # --- CELLS ---
@@ -86,24 +79,16 @@ def apply_segmentation_results_to_viewer(
         }
         values.update(cells_values)
 
-        cells_md = {}
-        cells_md.update(sample_metadata)
-        cells_md.update({key.value: v for key, v in cells_values.items()})
-
         cells_layer = Workspace.of(viewer).find(Kind.CELLS)
         if cells_layer is not None:
             cells_layer.data = cells["data"]
             cells_layer.colormap = make_binary_labels_colormap()
-            # Update metadata for existing layer as well
-            cells_layer.metadata.update(cells_md)
         else:
-            # Important: pass metadata at creation time
             cells_layer = Workspace.of(viewer).add_labels(
                 Kind.CELLS,
                 cells["data"],
                 name=cells_name,
                 colormap=make_binary_labels_colormap(),
-                metadata=cells_md,
             )
 
         cells_layer.scale = input_scale
@@ -129,21 +114,14 @@ def apply_segmentation_results_to_viewer(
         }
         values.update(rings_values)
 
-        rings_md = {}
-        rings_md.update(sample_metadata)
-        rings_md.update({key.value: v for key, v in rings_values.items()})
-
         rings_layer = Workspace.of(viewer).find(Kind.RINGS)
         if rings_layer is not None:
             rings_layer.data = rings["data"]
-            rings_layer.metadata.update(rings_md)
         else:
-            # pass metadata at creation time
             rings_layer = Workspace.of(viewer).add_labels(
                 Kind.RINGS,
                 rings["data"],
                 name=rings_name,
-                metadata=rings_md,
             )
 
         rings_layer.scale = input_scale
@@ -495,25 +473,12 @@ class SingleSampleSegmentationWidget(Container):
             show_info("The sample was closed: its segmentation is dropped.")
             return
         input_scale = self.input_layer.scale
-        sample_metadata = {
-            k: v
-            for k, v in self.input_layer.metadata.items()
-            if isinstance(k, str)
-            and k.startswith(SAMPLE_METADATA_PREFIXES)
-        }
-
-        # Ensure stem is propagated to derived layers
-        stem = self.input_layer.metadata.get("sample_stem_path")
-        if isinstance(stem, str) and stem.strip():
-            sample_metadata["sample_stem_path"] = stem
-
         apply_segmentation_results_to_viewer(
             self._viewer,
             sample=sample,
             results=results,
             settings=self.settings,
             input_scale=input_scale,
-            sample_metadata=sample_metadata,
             cells_model_file=self.cells_model_file,
             rings_model_file=self.rings_model_file,
             decay_model_file=self.decay_model_file,

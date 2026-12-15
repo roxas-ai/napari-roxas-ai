@@ -20,6 +20,7 @@ from napari_roxas_ai._workspace import (
     METADATA,
     RINGS,
     SCAN,
+    AnnotatedImageFile,
     CellsFile,
     Key,
     Kind,
@@ -163,7 +164,6 @@ class TestSingleSampleSegmentation:
         )
         scan_layer = Workspace.of(viewer).add_image(Kind.SCAN, create_test_image(),
             name="sample_01.scan",
-            metadata={"sample_name": "sample_01", "sample_stem_path": "sample_01"},
         )
         dummy_self = MagicMock()
         dummy_self._viewer = viewer
@@ -465,7 +465,6 @@ def single_widget(make_napari_viewer, sync_runner):
     )
     Workspace.of(viewer).add_image(Kind.SCAN, create_test_image(),
         name="sample_01.scan",
-        metadata={"sample_name": "sample_01", "sample_stem_path": "sample_01"},
     )
     with (
         patch(
@@ -486,7 +485,7 @@ class TestSingleSegmentationWidget:
         sample = Workspace.of(viewer).sample
         assert {CELLS, RINGS} <= unsaved(sample)
         # Without the decay analysis
-        assert viewer.layers["sample_01.cells"].metadata["cells_decay_model"] is None
+        assert Workspace.of(viewer).sample.metadata[Key.CELLS_DECAY_MODEL] is None
         # The two found ring boundaries, dated from the sample's year
         rings = viewer.layers["sample_01.rings"]
         assert len(rings.features) == 2
@@ -518,7 +517,8 @@ class TestSingleSegmentationWidget:
 
         assert [p.name for p in loaded] == ["TEST_FAKE_DECAY.pt"]
         assert viewer.layers["sample_01.cells"].data.sum() == 0
-        assert viewer.layers["sample_01.cells"].metadata["cells_decay_model"] == "TEST_FAKE_DECAY.pt"
+        sample = Workspace.of(viewer).sample
+        assert sample.metadata[Key.CELLS_DECAY_MODEL] == "TEST_FAKE_DECAY.pt"
 
     def test_unchecking_the_cells_disables_the_decay_analysis(
         self, single_widget
@@ -832,8 +832,6 @@ class TestBatchSegmentationOperation:
 
     @pytest.fixture
     def scans(self, sample_image_dir, fake_models):
-        from napari_roxas_ai._segmentation import _operations
-
         written = []
         read = MagicMock(
             side_effect=[
@@ -861,7 +859,7 @@ class TestBatchSegmentationOperation:
                 ),
             ),
             patch.object(
-                _operations, "save_sample_annotated_image"
+                AnnotatedImageFile, "draw", autospec=True
             ) as annotate,
         ):
             yield written, annotate
@@ -924,12 +922,12 @@ class TestBatchSegmentationOperation:
         _run(self._segment(sample_image_dir, rings=False))
 
         assert written == ["sample_01.cells", "sample_03.cells"]
-        args, kwargs = annotate.call_args_list[0]
-        assert args[0].base.resolve() == (
+        drawn_from = annotate.call_args_list[0].args[1]
+        assert drawn_from.paths.base.resolve() == (
             sample_image_dir / "sample_01"
         ).resolve()
-        assert args[1].empty
-        assert kwargs["cells_data"] is not None
+        assert drawn_from.content(RINGS) is None
+        assert drawn_from.content(CELLS) is not None
 
     def test_cancelling_stops_between_samples(self, sample_image_dir, scans):
         written, _ = scans

@@ -9,11 +9,11 @@ from napari_roxas_ai._job_runner import JobHandle, _runner
 from napari_roxas_ai._jobs import Job, JobStatus, Progress, run_job_sync
 from napari_roxas_ai._saving import (
     SamplesSavingWidget,
-    _operations,
     _samples_saving_widget,
     start_saving,
 )
 from napari_roxas_ai._saving._operations import save_sample
+from napari_roxas_ai._workspace.files import annotated, reference_plot
 from napari_roxas_ai._tests._sample_state import as_saved, unsaved
 from napari_roxas_ai._workspace import (
     CELLS_TABLE,
@@ -21,9 +21,12 @@ from napari_roxas_ai._workspace import (
     METADATA,
     RINGS_TABLE,
     SCAN,
+    AnnotatedImageFile,
+    Drawn,
     FileState,
     Key,
     Kind,
+    ReferencePlotFile,
     Sample,
     SamplePaths,
     Workspace,
@@ -60,15 +63,12 @@ def drawn(monkeypatch):
     """Drawing records what it draws, instead of drawing."""
     calls = []
 
-    def drawer(name):
-        def draw(snapshot):
-            calls.append(name)
-            return {}
+    def draw(file, snapshot):
+        calls.append(file.name)
+        return Drawn("")
 
-        return draw
-
-    for name in list(_operations._DRAWERS):
-        monkeypatch.setitem(_operations._DRAWERS, name, drawer(name))
+    for kind in (AnnotatedImageFile, ReferencePlotFile):
+        monkeypatch.setattr(kind, "draw", draw)
     return calls
 
 
@@ -107,9 +107,7 @@ def test_only_what_the_files_dont_hold_is_written(sample, tmp_path, drawn):
     sample.set_fingerprint(RINGS, RINGS.fingerprint(Rings.of(rings)))
 
     result = save(
-        sample.snapshot(
-            {CELLS: cells, RINGS: Rings.of(rings, (10, 10))}, TBR_rings=rings
-        )
+        sample.snapshot({CELLS: cells, RINGS: Rings.of(rings, (10, 10))})
     )
 
     # The rings, and the reference plot drawn from them (the annotated image
@@ -138,6 +136,7 @@ def test_measurement_files_are_written_and_never_removed(
     assert files_in(tmp_path) == [
         "s1.cells_table.csv",
         "s1.cwt.json",
+        "s1.metadata.json",
         "s1.rings_table.csv",
     ]
     assert not sample.is_unsaved
@@ -158,23 +157,25 @@ def test_rendered_files_are_drawn_from_the_snapshot(sample):
     sample.set_fingerprint(SCAN, "scan", saved=True)
     sample.set_fingerprint(RINGS, RINGS.fingerprint(Rings.of(rings)), saved=True)
     with (
-        patch.object(_operations, "save_sample_annotated_image") as annotate,
+        patch.object(annotated, "save_sample_annotated_image") as annotate,
         patch.object(
-            _operations,
+            reference_plot,
             "render_reference_plot",
             return_value=("RAL16A", "Reference plot (RAL16A, best match)"),
         ) as plot,
     ):
         result = save(
             sample.snapshot(
-                {SCAN: scan, CELLS: cells, RINGS: Rings.of(rings, (10, 10))},
-                TBR_rings=rings,
+                {SCAN: scan, CELLS: cells, RINGS: Rings.of(rings, (10, 10))}
             )
         )
 
+    # The rings as the sample holds them, dated by its year (undated here)
+    features = Rings.of(rings, (10, 10)).features(None)
     args, kwargs = annotate.call_args
-    assert args[1] is rings
+    assert args[1].equals(features)
     assert kwargs["cells_data"] is cells and kwargs["scan_data"] is scan
+    assert plot.call_args.args[1].equals(features)
     assert plot.call_args.args[2] == 10  # the image width
     # The best matching series is stored with the plot, which is recorded as
     # drawn against it
@@ -221,7 +222,10 @@ def test_the_sample_is_saved(viewer, sample, sync_runner, messages, tmp_path):
     assert handle.status is JobStatus.SUCCEEDED
     assert messages == ["Saved s1."]
     assert not sample.is_unsaved
-    assert files_in(tmp_path) == ["s1.cells.png"]
+    # The metadata records what the cells file holds
+    assert files_in(tmp_path) == ["s1.cells.png", "s1.metadata.json"]
+    stored = json.loads((tmp_path / "s1.metadata.json").read_text())
+    assert stored["written"] == {"cells": sample.fingerprint(CELLS)}
 
 
 def test_failed_save_is_reported_and_the_sample_stays_unsaved(
@@ -360,7 +364,17 @@ def test_measurements_of_changed_cells_are_out_of_date(
                     **SEGMENTED,
                     **built_from(CELLS_TABLE, measured_from),
                     **built_from(CWT, measured_from),
-                }
+                },
+                # As measuring wrote them
+                "written": {
+                    name: CWT.fingerprint_bytes(
+                        (tmp_path / f"s1.{suffix}").read_bytes()
+                    )
+                    for name, suffix in (
+                        ("cells_table", "cells_table.csv"),
+                        ("cwt", "cwt.json"),
+                    )
+                },
             }
         )
     )

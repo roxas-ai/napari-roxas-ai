@@ -1,7 +1,7 @@
 """
 The kinds of the plugin's layers (``Kind``, in their metadata under
 ``LayerKey``), the keys of a sample's metadata (``<sample>.metadata.json``),
-and the files drawn from a sample (``Output``).
+and the reference series meaning none.
 
 ``SPEC`` holds the type of each key's values and the decimals floats are
 written with. User-defined fields (``samples_metadata.fields`` in the
@@ -95,6 +95,9 @@ class Key(str, Enum):
     # What each file of the sample was made from: the fingerprints of its
     # inputs when it was made (see ``files``)
     BUILT_FROM = "built_from"
+    # The fingerprint of each file as the plugin last wrote it (see
+    # ``files``)
+    WRITTEN = "written"
 
     # The measurement parameters (cell wall thickness processing); also the
     # keys of the measurement config
@@ -105,6 +108,19 @@ class Key(str, Enum):
     OPPOSITE_CWT_RATIO_LIMIT = "opposite_cwt_ratio_limit"
     OPPOSITE_CWT_PERCENTILE_EXCEPTION = "opposite_cwt_percentile_exception"
     ADJACENT_CWT_RATIO_LIMIT = "adjacent_cwt_ratio_limit"
+
+
+# The measurement parameters, recorded with the cells measurements so a run
+# can be reproduced; their values are the measurement config's keys
+MEASUREMENT_PARAMETERS = (
+    Key.CLUSTER_DBL_CWT_THRESHOLD,
+    Key.RELWIDTH_CWT_INTEGRATION,
+    Key.LOWER_LIMIT_CWT_IQR_MULTIPLIER,
+    Key.UPPER_LIMIT_CWT_IQR_MULTIPLIER,
+    Key.OPPOSITE_CWT_RATIO_LIMIT,
+    Key.OPPOSITE_CWT_PERCENTILE_EXCEPTION,
+    Key.ADJACENT_CWT_RATIO_LIMIT,
+)
 
 
 @dataclass(frozen=True)
@@ -145,6 +161,7 @@ SPEC: dict[Key, KeySpec] = {
     Key.MEAS_BY: KeySpec(str),
     Key.SW_VERSION: KeySpec(str),
     Key.BUILT_FROM: KeySpec(dict),
+    Key.WRITTEN: KeySpec(dict),
     Key.CLUSTER_DBL_CWT_THRESHOLD: KeySpec(float, decimals=2),
     Key.RELWIDTH_CWT_INTEGRATION: KeySpec(float, decimals=2),
     Key.LOWER_LIMIT_CWT_IQR_MULTIPLIER: KeySpec(float, decimals=2),
@@ -156,13 +173,6 @@ SPEC: dict[Key, KeySpec] = {
 
 # The stored reference series meaning "none selected"
 NO_REFERENCE_SERIES = "NA"
-
-
-class Output(Enum):
-    """What is drawn from a sample when it is saved."""
-
-    ANNOTATED_IMAGE = "annotated_image"
-    REFERENCE_PLOT = "reference_plot"
 
 
 assert set(SPEC) == set(Key), "every Key needs a KeySpec"

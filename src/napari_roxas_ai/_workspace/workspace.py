@@ -11,16 +11,15 @@ read by ``open`` are what their files hold (saved), layers added otherwise
 (e.g. a segmentation) are not. ``editing`` is
 the editors' working layer while it has edits not applied yet.
 
+A layer's metadata holds its kind only (``LayerKey``): the sample's values
+are the sample's (``Sample.metadata``), never copied into its layers.
+
 The plugin's layers are added through ``add`` / ``add_labels`` / ...,
 which give them their ``Kind``; ``find`` finds them by it. Layers of a
 ``VIEW_ONLY`` kind can be selected (opacity, visibility, ...) but not edited:
 they stay non-editable and in pan & zoom. Every plugin layer is added here,
 so the workspace exists before any of them, and it installs the guard against
 removing layers with unsaved changes.
-
-Until no code reads sample values from a layer's metadata, the values set on
-the sample are copied into its layers' metadata (``TBR_mirror``), before
-anything else hears of the change.
 
 State is kept per viewer: the plugin uses one, but napari allows several
 and every test creates its own.
@@ -44,14 +43,11 @@ from .keys import (
     LayerKey,
     kind_in,
 )
-from .operations import TBR_LAYER_STEM, read_layers
+from .operations import read_layers
 from .paths import SamplePaths
 from .sample import Sample, SampleSnapshot
 
 _WORKSPACES: WeakKeyDictionary = WeakKeyDictionary()
-
-# The mirror runs before the other listeners of ``Sample.changed``
-_TBR_MIRROR_PRIORITY = 100
 
 def _fingerprint(file: LayerFile, layer) -> str | None:
     """The fingerprint of what ``layer`` shows of ``file``."""
@@ -110,13 +106,9 @@ class Workspace:
     @sample.setter
     def sample(self, sample: Sample | None) -> None:
         if self._sample is not None:
-            self._sample.changed.disconnect(self.TBR_mirror)
             self._sample.state_changed.disconnect(self._on_state_changed)
         self._sample = sample
         if sample is not None:
-            sample.changed.connect(
-                self.TBR_mirror, priority=_TBR_MIRROR_PRIORITY
-            )
             sample.state_changed.connect(self._on_state_changed)
             for file in LAYER_FILES:
                 layer = self.find(file.kind)
@@ -153,19 +145,7 @@ class Workspace:
             layer = self.find(file.kind)
             if layer is not None:
                 layers[file] = file.content_of(layer)
-        rings = self.find(Kind.RINGS)
-        return self._sample.snapshot(
-            layers, TBR_rings=None if rings is None else rings.features
-        )
-
-    def TBR_mirror(self, _file, keys: frozenset[Key]) -> None:
-        """Copy the sample's values of ``keys`` into its data layers'
-        metadata."""
-        sample = self._sample
-        values = {key.value: sample.metadata.get(key) for key in keys}
-        for layer in self._viewer.layers:
-            if kind_of(layer) in DATA:
-                layer.metadata.update(values)
+        return self._sample.snapshot(layers)
 
     # -- the plugin's layers --
 
@@ -258,26 +238,12 @@ class Workspace:
         sample = self._sample
         if sample is None:  # Closed while loading
             return
-        attributes = {
-            **attributes,
-            "name": f"{sample.paths.name}.{file.name}",
-            "metadata": self.TBR_layer_metadata(file),
-        }
+        attributes = {**attributes, "name": f"{sample.paths.name}.{file.name}"}
         resolution = sample.metadata.get(Key.SPATIAL_RESOLUTION)
         if resolution:
             attributes["scale"] = [1 / resolution, 1 / resolution]
         layer = napari.layers.Layer.create(data, attributes, layer_type)
         self._add(file.kind, layer, unsaved=False)
-
-    def TBR_layer_metadata(self, file: LayerFile) -> dict:
-        """The sample values a read layer carries (until nothing reads them
-        from layers), with its file and stem."""
-        paths = self._sample.paths
-        return {
-            **{key.value: value for key, value in self._sample.metadata.items()},
-            "path": str(file.path(paths)),
-            TBR_LAYER_STEM: paths.stem,
-        }
 
     def _on_loaded(self, _handle: JobHandle) -> None:
         self._close_without_layers()

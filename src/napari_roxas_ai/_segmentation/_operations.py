@@ -13,6 +13,7 @@ from PIL import Image
 from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
 from napari_roxas_ai._jobs import Message, Progress
 from napari_roxas_ai._workspace import (
+    ANNOTATED_IMAGE,
     CELLS,
     METADATA,
     RINGS,
@@ -20,9 +21,10 @@ from napari_roxas_ai._workspace import (
     Key,
     Rings,
     SamplePaths,
+    SampleSnapshot,
     built_from,
+    save_records,
 )
-from napari_roxas_ai._writer.annotated import save_sample_annotated_image
 
 from .._utils._segmentation_postprocess import (
     remove_border_touching_components,
@@ -144,8 +146,10 @@ def segment_samples(
                 Key.SAMPLE_NAME: metadata.get(Key.SAMPLE_NAME) or paths.name
             }
 
-            cells_data = None
-            rings_features = pd.DataFrame()
+            # What the annotated image is drawn from
+            contents = {SCAN: scan_data}
+            # The fingerprint of each file written (see ``_workspace.files``)
+            written = {}
 
             if cells_model is not None:
                 cells_binary = _run_to_end(
@@ -153,6 +157,8 @@ def segment_samples(
                 )
                 cells_data = (cells_binary * 255).astype("uint8")
                 CELLS.write(paths, cells_data)
+                contents[CELLS] = cells_data
+                written[CELLS] = CELLS.fingerprint(cells_data)
                 values[Key.CELLS_SEGMENTATION_MODEL] = Path(
                     cells_model_path
                 ).name
@@ -180,7 +186,10 @@ def segment_samples(
                     last_year=last_year,
                     image_shape=rings_labels.shape,
                 )
-                RINGS.write(paths, Rings.of(rings_features, rings_labels.shape))
+                rings = Rings.of(rings_features, rings_labels.shape)
+                RINGS.write(paths, rings)
+                contents[RINGS] = rings
+                written[RINGS] = RINGS.fingerprint(rings)
                 values[Key.RINGS_OUTMOST_COMPLETE_YEAR] = last_year
                 values[Key.RINGS_SEGMENTATION_MODEL] = Path(
                     rings_model_path
@@ -200,16 +209,14 @@ def segment_samples(
                 **(metadata.get(Key.BUILT_FROM) or {}),
                 **records,
             }
-            METADATA.write(paths, metadata.with_values(values))
+            values.update(save_records(metadata, written))
+            metadata = metadata.with_values(values)
+            METADATA.write(paths, metadata)
 
             # Annotated image: cells and rings (if any) drawn onto the scan.
             # Without new cells, the cells file on disk (if any) is used.
-            save_sample_annotated_image(
-                paths,
-                rings_features,
-                cells_data=cells_data,
-                scan_data=scan_data,
-            )
+            contents[METADATA] = metadata
+            ANNOTATED_IMAGE.draw(SampleSnapshot(paths, contents))
 
             tasks = []
             if cells_model is not None:

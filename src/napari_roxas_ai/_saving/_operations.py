@@ -2,54 +2,16 @@
 Saving a sample: what its files say Save does (see ``_workspace.files``).
 """
 
-from collections.abc import Callable
-from typing import Any
-
 from napari_roxas_ai._jobs import Progress
 from napari_roxas_ai._workspace import (
-    CELLS,
     METADATA,
-    RINGS,
-    SCAN,
     DataFile,
-    Key,
-    Output,
     RenderedFile,
     SampleSnapshot,
     SaveResult,
     files_to_save,
+    save_records,
 )
-from napari_roxas_ai._writer.annotated import save_sample_annotated_image
-
-from ._outputs import render_reference_plot
-
-def _draw_annotated_image(snapshot: SampleSnapshot) -> dict[Key, Any]:
-    save_sample_annotated_image(
-        snapshot.paths,
-        snapshot.TBR_rings,
-        cells_data=snapshot.content(CELLS),
-        scan_data=snapshot.content(SCAN),
-    )
-    return {}
-
-
-def _draw_reference_plot(snapshot: SampleSnapshot) -> dict[Key, Any]:
-    reference_series, _message = render_reference_plot(
-        snapshot.paths,
-        snapshot.TBR_rings,
-        snapshot.content(RINGS).image_shape[1],
-        snapshot.metadata,
-    )
-    if reference_series is None:
-        return {}
-    return {Key.REFERENCE_SERIES: reference_series}
-
-
-# How each rendered file is drawn; returns the metadata values found
-_DRAWERS: dict[str, Callable[[SampleSnapshot], dict[Key, Any]]] = {
-    Output.ANNOTATED_IMAGE.value: _draw_annotated_image,
-    Output.REFERENCE_PLOT.value: _draw_reference_plot,
-}
 
 
 def save_sample(snapshot: SampleSnapshot):
@@ -58,8 +20,9 @@ def save_sample(snapshot: SampleSnapshot):
     files whose inputs changed (see ``_workspace.files``).
 
     The metadata is written last: with the reference series the reference
-    plot was drawn against, and what each drawn file was made from. Files
-    that are out of date are written as they are, never removed.
+    plot was drawn against, what each data file written holds and what each
+    drawn file was made from (``save_records``). Files that are out of date
+    are written as they are, never removed.
 
     Returns what was written (``SaveResult``, see ``Sample.saved``).
     """
@@ -83,7 +46,7 @@ def save_sample(snapshot: SampleSnapshot):
     values, drawn = {}, {}
     for step, file in enumerate(rendered, start=len(data_files)):
         yield Progress(step, total, f"Drawing {file.label.lower()}…")
-        values.update(_DRAWERS[file.name](snapshot))
+        values.update(file.draw(snapshot).values)
         # Made from the values it was drawn with (the reference series)
         drawn_with = snapshot.with_metadata(
             snapshot.metadata.with_values(values)
@@ -91,13 +54,9 @@ def save_sample(snapshot: SampleSnapshot):
         drawn[file.name] = file.inputs(drawn_with)
 
     yield Progress(total - 1, total, "Saving metadata…")
-    if snapshot.unsaved(METADATA) or values or drawn:
-        metadata = snapshot.metadata.with_values(values)
-        if drawn:
-            built_from = metadata.get(Key.BUILT_FROM) or {}
-            metadata = metadata.with_values(
-                {Key.BUILT_FROM: {**built_from, **drawn}}
-            )
+    records = save_records(snapshot.metadata, written, drawn)
+    if snapshot.unsaved(METADATA) or values or records:
+        metadata = snapshot.metadata.with_values({**values, **records})
         METADATA.write(paths, metadata)
         written[METADATA] = METADATA.fingerprint(metadata)
     yield Progress(total, total)

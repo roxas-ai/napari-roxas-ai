@@ -205,12 +205,20 @@ def test_the_rings_table_keeps_the_measurements_only(paths):
     assert list(RINGS_TABLE.read(paths).columns) == ["ID", "YEAR", "MRW"]
 
 
-def test_renumbering_a_table_back_gives_its_fingerprint():
-    fingerprint = CELLS_TABLE.fingerprint(pd.DataFrame({"YEAR": [2020]}))
-    shifted = CELLS_TABLE.shifted(fingerprint, 5)
+def test_renumbering_a_table_shifts_its_years_only():
+    table = pd.DataFrame({"YEAR": [2019, 2020], "MRW": [1.0, 2.0]})
 
-    assert shifted != fingerprint
-    assert CELLS_TABLE.shifted(fingerprint, 0) == fingerprint
+    renumbered = CELLS_TABLE.renumbered(table, 5)
+
+    assert list(renumbered["YEAR"]) == [2024, 2025]
+    assert list(renumbered["MRW"]) == [1.0, 2.0]
+    assert list(table["YEAR"]) == [2019, 2020]  # a new table
+    # Back: the same table, so the same fingerprint
+    back = CELLS_TABLE.renumbered(renumbered, -5)
+    assert CELLS_TABLE.fingerprint(back) == CELLS_TABLE.fingerprint(table)
+    # Without years: the same table
+    no_years = pd.DataFrame({"MRW": [1.0]})
+    assert CELLS_TABLE.renumbered(no_years, 5) is no_years
 
 
 def test_round_column_sci():

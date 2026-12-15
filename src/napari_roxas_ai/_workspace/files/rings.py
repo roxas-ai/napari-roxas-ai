@@ -19,7 +19,8 @@ import pandas as pd
 
 from napari_roxas_ai._utils._rings_geometry import (
     UNDATED_OUTMOST_YEAR,
-    update_rings_geometries,
+    rasterized,
+    rings_features,
 )
 
 from ..keys import Key, Kind
@@ -50,6 +51,15 @@ class Rings:
         shape = None if image_shape is None else tuple(image_shape[:2])
         return cls(boundaries, shape)
 
+    def features(self, outmost_year: int | None) -> pd.DataFrame:
+        """The rings' table (see ``rings_features``), dated back from the
+        ``outmost_year`` (undated: ``UNDATED_OUTMOST_YEAR``)."""
+        return rings_features(
+            pd.DataFrame({"RBXY": list(self.boundaries)}),
+            UNDATED_OUTMOST_YEAR if outmost_year is None else outmost_year,
+            self.image_shape,
+        )
+
 
 @dataclass(frozen=True)
 class RingsFile(DataFile, LayerFile):
@@ -66,12 +76,10 @@ class RingsFile(DataFile, LayerFile):
         return Rings.of(layer.features, layer.data.shape)
 
     def layer_from(self, content: Rings, metadata) -> LayerData:
-        year = metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
-        features, data, colormap = update_rings_geometries(
-            rings_table=pd.DataFrame({"RBXY": list(content.boundaries)}),
-            last_year=UNDATED_OUTMOST_YEAR if year is None else year,
-            image_shape=content.image_shape,
+        features = content.features(
+            metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
         )
+        data, colormap = rasterized(features, content.image_shape)
         return data, {"features": features, "colormap": colormap}, "labels"
 
     def fingerprint(self, content: Rings) -> str | None:

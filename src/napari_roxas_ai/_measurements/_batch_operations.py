@@ -3,27 +3,28 @@ from pathlib import Path
 from typing import Any, Optional
 
 import numpy as np
-import pandas as pd
 from PIL import Image
 
 from napari_roxas_ai._crossdating._reference._loader import ReferenceFile
 from napari_roxas_ai._jobs import Message, Progress
-from napari_roxas_ai._saving._outputs import render_reference_plot
 from napari_roxas_ai._workspace import (
+    ANNOTATED_IMAGE,
     CELLS,
     CELLS_TABLE,
     CWT,
+    MEASUREMENT_PARAMETERS,
     METADATA,
     RINGS,
+    REFERENCE_PLOT,
     RINGS_TABLE,
     Key,
     Rings,
     SamplePaths,
+    SampleSnapshot,
     built_from,
+    save_records,
 )
-from napari_roxas_ai._writer.annotated import save_sample_annotated_image
 
-from .._utils._metadata_keys import MEASUREMENT_PARAMETER_KEYS
 from .._utils._version_utils import (
     get_measurement_operator,
     get_software_version,
@@ -32,8 +33,6 @@ from ._operations import _cells_layer_data, measure_sample
 
 # Disable DecompressionBomb warnings for large images
 Image.MAX_IMAGE_PIXELS = None
-
-RingsLayer = tuple[np.ndarray, dict]  # (data, add_kwargs) as read from a file
 
 
 def measure_samples(
@@ -106,32 +105,28 @@ class BatchMeasurer:
     def process(self, stem: str, files: dict[str, Optional[str]]) -> list[str]:
         """Measure and update one sample. Returns what was done (for the log)."""
         paths = SamplePaths(stem)
-        # The rings as read or measured, shared by the later steps
-        rings = None
         tasks = []
 
         if self.measure_cells or self.measure_rings:
-            rings, task = self._measure(paths, files)
-            tasks.append(task)
+            tasks.append(self._measure(paths, files))
 
-        if self.update_annotated_images:
-            rings = rings or self._read_rings(paths, files)
-            tasks.append(self._update_annotated_image(paths, rings))
-
-        if self.update_reference_plots:
-            rings = rings or self._read_rings(paths, files)
-            tasks.append(self._update_reference_plot(paths, rings))
+        if self.update_annotated_images or self.update_reference_plots:
+            # As measured (its metadata as written)
+            sample = self._read(paths, files)
+            if self.update_annotated_images:
+                tasks.append(self._update_annotated_image(sample))
+            if self.update_reference_plots:
+                tasks.append(self._update_reference_plot(sample))
 
         return tasks
 
     def _measure(
         self, paths: SamplePaths, files: dict[str, Optional[str]]
-    ) -> tuple[Optional[RingsLayer], str]:
+    ) -> str:
         """
         Measure one sample and save the results.
 
-        Returns the rings (data, add_kwargs) of the sample if they were
-        measured, and what was done (for the log).
+        Returns what was done (for the log).
         """
         cells_file_path = files["cells"]
         rings_file_path = files["rings"]
@@ -184,23 +179,36 @@ class BatchMeasurer:
             Key.MEAS_BY: self._meas_by,
         }
 
+        # The fingerprint of each file written (see ``_workspace.files``)
+        written = {}
         if self.measure_cells:
             if cleaned_cells_array is not None:
                 cells_data = _cells_layer_data(cells_data, cleaned_cells_array)
             # Cells-only parameters, recorded so the run can be reproduced
-            for key in MEASUREMENT_PARAMETER_KEYS:
-                values[Key(key)] = float(self.config[key])
+            for key in MEASUREMENT_PARAMETERS:
+                values[key] = float(self.config[key.value])
             cwt_data["sample_name"] = (
                 metadata.get(Key.SAMPLE_NAME) or paths.name
             )
-            CWT.write(paths, cwt_data)
-            CELLS.write(paths, cells_data)
-            CELLS_TABLE.write(paths, CELLS_TABLE.format(cells_table, paths.name))
+            written.update(
+                _write(paths, CWT, cwt_data)
+                | _write(paths, CELLS, cells_data)
+                | _write(
+                    paths,
+                    CELLS_TABLE,
+                    CELLS_TABLE.format(cells_table, paths.name),
+                )
+            )
 
         if self.measure_rings:
             measured_rings = rings_add_kwargs["features"]
-            rings_add_kwargs["features"] = rings_table
-            RINGS_TABLE.write(paths, RINGS_TABLE.format(rings_table, paths.name))
+            written.update(
+                _write(
+                    paths,
+                    RINGS_TABLE,
+                    RINGS_TABLE.format(rings_table, paths.name),
+                )
+            )
 
         # What the files were measured from (see ``_workspace.files``)
         inputs = {
@@ -223,49 +231,36 @@ class BatchMeasurer:
             **(metadata.get(Key.BUILT_FROM) or {}),
             **records,
         }
+        values.update(save_records(metadata, written))
         METADATA.write(paths, metadata.with_values(values))
 
         if not self.measure_rings:
-            return None, "Cells"
-        task = "Cells, Rings" if self.measure_cells else "Rings"
-        return (rings_data, rings_add_kwargs), task
+            return "Cells"
+        return "Cells, Rings" if self.measure_cells else "Rings"
 
     @staticmethod
-    def _read_rings(
+    def _read(
         paths: SamplePaths, files: dict[str, Optional[str]]
-    ) -> Optional[RingsLayer]:
-        """Read the rings of a sample, None if it has none."""
-        if files["rings"] is None:
-            return None
-        rings_data, rings_add_kwargs, _ = RINGS.layer_from(
-            RINGS.read(paths), METADATA.read(paths)
-        )
-        return rings_data, rings_add_kwargs
+    ) -> SampleSnapshot:
+        """What the rendered files are drawn from: the metadata and the
+        rings (the cells are those of the cells file)."""
+        contents = {METADATA: METADATA.read(paths)}
+        rings = None if files["rings"] is None else RINGS.read(paths)
+        if rings is not None:
+            contents[RINGS] = rings
+        return SampleSnapshot(paths, contents)
 
     @staticmethod
-    def _rings_features(rings: Optional[RingsLayer]) -> Optional[pd.DataFrame]:
-        """The rings table, None if there is none or it is empty."""
-        if rings is None:
-            return None
-        features = rings[1].get("features")
-        if features is None or features.empty:
-            return None
-        return features
-
-    def _update_annotated_image(
-        self, paths: SamplePaths, rings: Optional[RingsLayer]
-    ) -> str:
+    def _update_annotated_image(sample: SampleSnapshot) -> str:
         """
-        Redraw the annotated image of a sample from its rings table.
+        Redraw the annotated image of a sample from its rings.
 
         Returns what was done (for the log).
         """
-        features = self._rings_features(rings)
-        if features is None:
+        rings = sample.content(RINGS)
+        if rings is None or not len(rings.boundaries):
             return "Annotated image skipped (no rings table)"
-        if save_sample_annotated_image(paths, features) is None:
-            return "Annotated image skipped (no scan file)"
-        return "Annotated image"
+        return ANNOTATED_IMAGE.draw(sample).note
 
     def _reference_file(self, path: Path) -> ReferenceFile:
         """A crossdating file, read once."""
@@ -273,28 +268,25 @@ class BatchMeasurer:
             self._reference_files[path] = ReferenceFile(path)
         return self._reference_files[path]
 
-    def _update_reference_plot(
-        self, paths: SamplePaths, rings: Optional[RingsLayer]
-    ) -> str:
+    def _update_reference_plot(self, sample: SampleSnapshot) -> str:
         """
-        Redraw the crossdating reference plot of a sample (see
-        ``render_reference_plot``), storing the reference series it was
-        drawn against.
+        Redraw the crossdating reference plot of a sample, storing the
+        reference series it was drawn against.
 
         Returns what was done (for the log).
         """
-        features = self._rings_features(rings)
-        image_width = rings[0].shape[1] if rings is not None else 0
-        reference_series, message = render_reference_plot(
-            paths,
-            features,
-            image_width,
-            METADATA.read(paths),
-            reference_file=self._reference_file,
-        )
+        drawn = REFERENCE_PLOT.draw(sample, reference_file=self._reference_file)
+        reference_series = drawn.values.get(Key.REFERENCE_SERIES)
         if reference_series is not None:
-            _store_reference_series(paths, reference_series)
-        return message
+            _store_reference_series(sample.paths, reference_series)
+        return drawn.note
+
+
+def _write(paths: SamplePaths, file, content) -> dict:
+    """Write ``content`` to the sample's ``file``; returns its fingerprint
+    by file."""
+    file.write(paths, content)
+    return {file: file.fingerprint(content)}
 
 
 def _store_reference_series(paths: SamplePaths, name: str) -> None:

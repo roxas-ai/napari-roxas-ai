@@ -6,7 +6,6 @@ from rapidfuzz.distance import Levenshtein
 
 from napari_roxas_ai._reader._crossdating_reader import read_crossdating_file
 from napari_roxas_ai._settings import SettingsManager
-from napari_roxas_ai._utils._metadata_keys import NO_REFERENCE_SERIES
 
 from .._analysis._series import build_crossdating_plot_df
 
@@ -47,30 +46,6 @@ def find_crossdating_files(start_dir: Union[str, Path]) -> list[Path]:
         if files or current_path == current_path.parent:
             return files
         current_path = current_path.parent
-
-
-def sample_directory(
-    metadata: dict, layer_name: str, project_dir: Optional[str]
-) -> Path:
-    """
-    Directory of a sample, resolved against its layer file's directory, else
-    the project directory.
-    """
-    stem = Path(metadata.get("sample_stem_path", layer_name))
-
-    base_dir = None
-    layer_file = metadata.get("path")
-    if isinstance(layer_file, str) and layer_file:
-        base_dir = Path(layer_file).parent
-    if base_dir is None and isinstance(project_dir, str) and project_dir:
-        base_dir = Path(project_dir)
-
-    if base_dir is not None and not stem.is_absolute():
-        stem = base_dir / stem
-
-    if stem.parent != Path("."):
-        return stem.parent
-    return base_dir or Path.cwd()
 
 
 class ReferenceFile:
@@ -117,15 +92,12 @@ class ReferenceFile:
         names: Optional[list[str]] = None,
     ) -> Optional[str]:
         """
-        The series to compare a sample with: the one stored for it, else the
-        first matching its name, else the one with the closest name. `names`:
-        series_names_for(sample_name), if already known.
+        The series to compare a sample with: the one stored for it (if it is
+        one of this file's), else the first matching its name, else the one
+        with the closest name. `names`: series_names_for(sample_name), if
+        already known.
         """
-        if (
-            isinstance(stored, str)
-            and stored != NO_REFERENCE_SERIES
-            and stored in self.series_names
-        ):
+        if isinstance(stored, str) and stored in self.series_names:
             return stored
         if names is None:
             names = self.series_names_for(sample_name)

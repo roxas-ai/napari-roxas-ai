@@ -1099,28 +1099,16 @@ class RingsLayerEditorWidget(Container):
                     rings_extension = settings.get("file_extensions.rings_file_extension")[0]
                     rings_layer_name = f"{self._sample.name}{rings_extension}"
                     
-                    # Create empty data and default metadata
+                    # Create empty data
                     data_shape = scan_layer.data.shape[:2]
                     empty_data = np.zeros(data_shape, dtype=np.int32)
-                    
-                    # Copy sample metadata from scan layer
-                    rings_metadata = {}
-                    if scan_layer.metadata:
-                        for k, v in scan_layer.metadata.items():
-                            if k.startswith(("sample_", "spatial_resolution", "meas_geometry")):
-                                rings_metadata[k] = v
-                    
-                    rings_metadata["rings_outmost_complete_year"] = (
-                        self._outmost_year()
-                    )
-                    
+
                     # Add new Labels layer to viewer
                     input_layer = Workspace.of(self._viewer).add_labels(
                         Kind.RINGS,
                         empty_data,
                         name=rings_layer_name,
                         scale=scan_layer.scale,
-                        metadata=rings_metadata,
                         features=pd.DataFrame(),
                     )
                     

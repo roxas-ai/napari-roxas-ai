@@ -307,12 +307,6 @@ def test_single_sample_measurements_cwt_layer_and_json(
 
     Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name="tree1.cells",
-        metadata={
-            "sample_name": "tree1",
-            "sample_stem_path": "tree1",
-            "spatial_resolution": 1.0,
-            "sample_type": "conifer",
-        },
     )
 
     cells_table = pd.DataFrame({
@@ -423,12 +417,6 @@ def test_single_sample_measurements_cwt_layer_disabled(
 
     Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name="tree2.cells",
-        metadata={
-            "sample_name": "tree2",
-            "sample_stem_path": "tree2",
-            "spatial_resolution": 1.0,
-            "sample_type": "conifer",
-        },
     )
 
     cwt_vis_data = {
@@ -767,7 +755,6 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
     # As read: the cells are the saved ones
     Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name=f"{sample_name}.cells",
-        metadata={"sample_name": sample_name},
     )
     Workspace.of(viewer).sample = sample
 
@@ -778,7 +765,6 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
     assert cwt_layer_name in viewer.layers
     cwt_layer = viewer.layers[cwt_layer_name]
     assert len(cwt_layer.data) == 1
-    assert cwt_layer.metadata["sample_name"] == sample_name
 
     # Test when disabled in settings: layer should not be loaded
     viewer.layers.remove(cwt_layer)
@@ -798,7 +784,6 @@ def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
 
     ws.add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name=f"{sample_name}.cells",
-        metadata={"sample_name": sample_name},
     )
     circle = {"center_yx": [10.0, 10.0], "radius_px": 5.0}
     sample.set_content(CWT, {"circles": [circle]})
@@ -834,7 +819,6 @@ def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
 
     rings_layer = Workspace.of(viewer).add_labels(Kind.RINGS, np.zeros((50, 50), dtype=np.uint8),
         name=f"{sample_name}.rings",
-        metadata={"sample_name": sample_name, "rings_outmost_complete_year": 2020},
         features=pd.DataFrame({
             "RBXY": [[[0.0, 0.0], [0.0, 49.0]], [[25.0, 0.0], [25.0, 49.0]]],
             "YEAR": [2019, 2020],
@@ -844,7 +828,6 @@ def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     cwt_layer = Workspace.of(viewer).add_shapes(Kind.CWT_CIRCLES, [np.array([[5, 5], [5, 15], [15, 15], [15, 5]])],
         shape_type="ellipse",
         name=f"{sample_name}.cwt_circles",
-        metadata={"sample_name": sample_name},
     )
 
     editor = RingsLayerEditorWidget(viewer)

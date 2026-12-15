@@ -16,6 +16,13 @@ state. Without a record (made before records were kept), it is not known
 what a file was made from: it is out of date (older projects are converted
 first, which records them).
 
+What a data file made from others holds is recorded too, whenever the plugin
+writes it (``Key.WRITTEN``: by file name, its fingerprint): by Save, and by
+batch code writing files directly (``save_records``). A file that holds
+something else was changed outside the plugin: what it was made from no
+longer says what it holds, so it is out of date. Without a record, it is not
+known whether it was: out of date too.
+
 Out of date spreads down: a data file made from a data file that is out of
 date is out of date too.
 """
@@ -23,11 +30,13 @@ date is out of date too.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from ..keys import Key, Output
+from ..keys import Key
+from .annotated import AnnotatedImageFile
 from .base import (
     DataFile,
+    Drawn,
     FileState,
     FileStatus,
     HeldFile,
@@ -41,6 +50,7 @@ from .base import (
 )
 from .images import CellsFile, ScanFile
 from .metadata import MetadataFile
+from .reference_plot import ReferencePlotFile
 from .rings import Rings, RingsFile
 from .tables import (
     BytesFile,
@@ -51,6 +61,7 @@ from .tables import (
 )
 
 if TYPE_CHECKING:
+    from ..metadata import SampleMetadata
     from ..sample import SampleSnapshot
 
 __all__ = [
@@ -65,10 +76,12 @@ __all__ = [
     "RINGS_TABLE",
     "SAMPLE_FILES",
     "SCAN",
+    "AnnotatedImageFile",
     "BytesFile",
     "CellsFile",
     "CellsTableFile",
     "DataFile",
+    "Drawn",
     "FileState",
     "FileStatus",
     "HeldFile",
@@ -79,6 +92,7 @@ __all__ = [
     "LayerData",
     "LayerFile",
     "MetadataFile",
+    "ReferencePlotFile",
     "RenderedFile",
     "Rings",
     "RingsFile",
@@ -89,6 +103,7 @@ __all__ = [
     "built_from",
     "layer_file",
     "file_states",
+    "save_records",
     "files_to_save",
 ]
 
@@ -123,16 +138,20 @@ CWT = JsonFile(
 RINGS_TABLE = RingsTableFile(
     "rings_table", "Rings table", made_from=MEASURED_FROM, fix="measure again"
 )
-ANNOTATED_IMAGE = RenderedFile(
-    Output.ANNOTATED_IMAGE.value,
+ANNOTATED_IMAGE = AnnotatedImageFile(
+    "annotated_image",
     "Annotated image",
+    scan=SCAN,
+    cells=CELLS,
+    rings=RINGS,
     needs=(SCAN,),
     needs_one_of=(CELLS, RINGS),
     made_from=(SCAN, CELLS, RINGS, Key.RINGS_OUTMOST_COMPLETE_YEAR),
 )
-REFERENCE_PLOT = RenderedFile(
-    Output.REFERENCE_PLOT.value,
+REFERENCE_PLOT = ReferencePlotFile(
+    "reference_plot",
     "Reference plot",
+    rings=RINGS,
     needs=(RINGS,),
     made_from=(
         RINGS,
@@ -191,6 +210,27 @@ def files_to_save(sample: SampleSnapshot) -> list[SampleFile]:
         for file, status in file_states(sample)
         if file.needs_saving(sample, status)
     ]
+
+
+def save_records(
+    metadata: SampleMetadata,
+    written: Mapping[HeldFile, str] | None = None,
+    drawn: Mapping[str, Mapping[str, str]] | None = None,
+) -> dict[Key, Any]:
+    """The metadata values (of ``metadata``, updated) recording what was
+    ``written`` (the fingerprint of each file written; those made from
+    others are recorded) and ``drawn`` (what each drawn file was made from,
+    by file name)."""
+    values = {}
+    files = {file.name: fp for file, fp in (written or {}).items() if file.made_from}
+    if files:
+        values[Key.WRITTEN] = {**(metadata.get(Key.WRITTEN) or {}), **files}
+    if drawn:
+        values[Key.BUILT_FROM] = {
+            **(metadata.get(Key.BUILT_FROM) or {}),
+            **drawn,
+        }
+    return values
 
 
 def built_from(

@@ -182,10 +182,6 @@ def add_sample_layer(viewer, directory, kind, **features):
         Kind(kind),
         np.zeros((10, 10), dtype=np.uint8),
         name=f"sample_1.{kind}",
-        metadata={
-            **metadata,
-            "sample_stem_path": str(directory / "sample_1"),
-        },
     )
     if features:
         layer.features = pd.DataFrame(features)
@@ -332,14 +328,13 @@ def test_scale_and_sample_type_come_from_the_sample_metadata(
     make_napari_viewer, sync_runner, project, measuring
 ):
     viewer = make_napari_viewer()
-    cells = add_sample_layer(viewer, project, "cells")
+    add_sample_layer(viewer, project, "cells")
     (project / "sample_1.metadata.json").write_text(
         json.dumps({"spatial_resolution": 2.5, "sample_type": "angiosperm"})
     )
     Workspace.of(viewer).sample = Sample(  # reads the rewritten file
         SamplePaths(str(project / "sample_1"))
     )
-    cells.metadata["spatial_resolution"] = 9.0  # a stale layer copy
     widget = SingleSampleMeasurementsWidget(viewer)
     widget._measure_rings_checkbox.value = False
 

@@ -5,8 +5,7 @@ CWT data (JSON).
 They are kept as measured, byte for byte: their fingerprint is that of their
 bytes. Measuring encodes them in its job (tables of tens of thousands of
 rows take a second), and reading has the bytes already. A table renumbered
-to new ring years (``renumbered``) is not encoded again: its fingerprint is
-derived from the table's (``shifted``).
+to new ring years (``renumbered``) is encoded again for its fingerprint.
 
 An unreadable file is read as none.
 """
@@ -21,14 +20,12 @@ from typing import Any
 
 import pandas as pd
 
-from napari_roxas_ai._utils._metadata_keys import sanitize_metadata_floats
+from napari_roxas_ai._utils._rounding import round_floats
 
 from ._table_formats import format_cells_output_table, format_rings_output_table
 from .base import DataFile, sha1
 
 _YEAR = "YEAR"
-# Separates a table's fingerprint from the years it was renumbered by
-_SHIFTED = "@"
 
 
 @dataclass(frozen=True)
@@ -81,17 +78,6 @@ class TableFile(BytesFile):
             shifted[_YEAR] = shifted[_YEAR].astype(int)
         return shifted
 
-    @staticmethod
-    def shifted(fingerprint: str | None, offset: int) -> str | None:
-        """The fingerprint of a table renumbered by ``offset`` years, from
-        the table's: renumbering back gives the table's again (the offset
-        since the table as encoded is part of the fingerprint)."""
-        if fingerprint is None or not offset:
-            return fingerprint
-        encoded, _, earlier = fingerprint.partition(_SHIFTED)
-        total = int(earlier or 0) + offset
-        return f"{encoded}{_SHIFTED}{total:+d}" if total else encoded
-
 
 @dataclass(frozen=True)
 class CellsTableFile(TableFile):
@@ -107,11 +93,10 @@ class RingsTableFile(TableFile):
 
 @dataclass(frozen=True)
 class JsonFile(BytesFile):
-    """JSON data, its floats rounded (2 decimals unless the key says
-    otherwise)."""
+    """JSON data, its floats rounded to 2 decimals."""
 
     def encode(self, content: dict[str, Any], paths) -> bytes:
-        rounded = sanitize_metadata_floats(content, default_decimals=2)
+        rounded = round_floats(content, 2)
         return json.dumps(rounded, indent=2).encode("utf-8")
 
     def decode(self, data: bytes) -> dict[str, Any]:

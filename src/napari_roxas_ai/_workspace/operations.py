@@ -6,10 +6,6 @@ from .files import LAYER_FILES
 from .metadata import SampleMetadata
 from .paths import SamplePaths
 
-# The layer metadata entry the sample's layers get its stem in, for napari's
-# File > Save (until the layers carry no sample values)
-TBR_LAYER_STEM = "sample_stem_path"
-
 
 def read_layers(paths: SamplePaths, metadata: SampleMetadata):
     """Read the layers of a sample (of the files it has); yields each layer

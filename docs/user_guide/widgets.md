@@ -504,7 +504,7 @@ The plot works like a video editor's timeline:
 
 When a sample's tree-ring layer is selected in napari, the widget automatically locates associated cross-dating text files using an upward directory traversal algorithm:
 
-1. **Starting Point**: The search begins in the directory containing the active sample scan (determined from `sample_stem_path`, the layer's file path, or the global `project_directory`).
+1. **Starting Point**: The search begins in the directory containing the open sample's scan.
 2. **Search Direction (Strictly Upward)**:
     - The search is strictly **upward** (from the sample's directory towards the root of the file system).
     - The widget does **not** search downwards into subdirectories.

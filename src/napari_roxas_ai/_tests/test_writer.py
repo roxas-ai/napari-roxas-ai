@@ -13,8 +13,8 @@ import pytest
 from PIL import Image
 
 from napari_roxas_ai._workspace import SamplePaths
-from napari_roxas_ai._writer import annotated
-from napari_roxas_ai._writer.annotated import (
+from napari_roxas_ai._workspace.files import annotated
+from napari_roxas_ai._workspace.files.annotated import (
     interpolate_row_at_col,
     save_annotated_scan_image,
     save_sample_annotated_image,
@@ -59,24 +59,24 @@ def files_in(directory: Path) -> set[str]:
 class TestWriterModule:
     """Tests for the writer module."""
 
-    def test_napari_writer_writes_the_layer_files_of_its_stem(self, temp_dir):
+    def test_napari_writer_writes_the_layer_files_of_the_path(self, temp_dir):
         stem = (temp_dir / "site" / "tree").as_posix()
         (temp_dir / "site").mkdir()
         meta = {
             "name": "tree.rings",
             "features": rings_features(),
-            "metadata": {"roxas_kind": "rings", "sample_stem_path": stem},
+            "metadata": {"roxas_kind": "rings"},
         }
 
-        # The path napari is given doesn't matter: the layer has a stem
+        # The layer carries no sample: the path napari is given is the stem
         written = write_single_layer(
-            str(temp_dir / "x"), np.zeros((100, 10), np.uint8), meta
+            stem, np.zeros((100, 10), np.uint8), meta
         )
 
         assert written == [str(SamplePaths(stem).rings)]
         assert files_in(temp_dir / "site") == {"tree.rings.svg"}
 
-    def test_napari_writer_without_stem_uses_the_path(self, temp_dir):
+    def test_napari_writer_takes_the_stem_of_a_sample_file(self, temp_dir):
         meta = {
             "name": "tree.cells",
             "features": pd.DataFrame(),
@@ -110,7 +110,7 @@ class TestWriterModule:
                 {
                     "name": "tree.cells",
                     "features": pd.DataFrame(),
-                    "metadata": {"roxas_kind": "cells", "sample_stem_path": stem},
+                    "metadata": {"roxas_kind": "cells"},
                 },
                 "labels",
             ),
@@ -119,13 +119,13 @@ class TestWriterModule:
                 {
                     "name": "tree.rings",
                     "features": rings_features(),
-                    "metadata": {"roxas_kind": "rings", "sample_stem_path": stem},
+                    "metadata": {"roxas_kind": "rings"},
                 },
                 "labels",
             ),
         ]
 
-        written = write_multiple_layers(str(temp_dir / "x"), layers)
+        written = write_multiple_layers(stem, layers)
 
         assert sorted(written) == [
             str(temp_dir / "tree.cells.png"),

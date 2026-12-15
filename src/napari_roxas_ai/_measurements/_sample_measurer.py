@@ -14,7 +14,7 @@ import pandas as pd
 from PIL import Image
 from rasterio import features
 
-from napari_roxas_ai._utils._metadata_keys import sanitize_metadata_floats
+from napari_roxas_ai._utils._rounding import round_floats
 
 
 class SampleAnalyzer:
@@ -920,9 +920,7 @@ class SampleAnalyzer:
             "sampled_cells_count": sampled_cells_count,
             "circles": circles,
         }
-        self.cwt_visualization_data = sanitize_metadata_floats(
-            data, default_decimals=2
-        )
+        self.cwt_visualization_data = round_floats(data, 2)
         return self.cwt_visualization_data
 
     def get_cwt_visualization_data(

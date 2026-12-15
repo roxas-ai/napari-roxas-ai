@@ -36,7 +36,7 @@ from ._components._visual import (
     CrossdatingTimeline,
     SeriesArrowKeys,
 )
-from ._reference._loader import find_crossdating_files, sample_directory
+from ._reference._loader import find_crossdating_files
 
 if TYPE_CHECKING:
     import napari
@@ -228,14 +228,14 @@ class CrossDatingPlotterWidget(Container):
         self.timeline.reset_view()
         self.timeline.set_offset(0)
 
-        files = find_crossdating_files(sample_directory(
-            layer.metadata, layer.name, settings.get("project_directory")
-        ))
+        files = find_crossdating_files(sample.paths.base.parent)
+        # The series stored for the sample (none: "NA")
+        stored = sample.metadata.get(Key.REFERENCE_SERIES)
+        if stored == NO_REFERENCE_SERIES:
+            stored = None
         # Reads the first file, which updates the plot. The sample's name, not
         # the layer's: its ".rings" would count when ranking the series names
-        self.reference_picker.set_files(
-            files, sample.name, sample.metadata.get(Key.REFERENCE_SERIES)
-        )
+        self.reference_picker.set_files(files, sample.name, stored)
         if not files:
             self._update_plot()
 

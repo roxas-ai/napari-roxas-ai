@@ -28,7 +28,6 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
-import pandas as pd
 from psygnal import Signal
 
 from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
@@ -42,6 +41,7 @@ from .files import (
     Input,
     LayerFile,
     TableFile,
+    save_records,
 )
 from .keys import Key
 from .metadata import SampleMetadata
@@ -60,17 +60,17 @@ class SampleSnapshot:
     A sample as it is: what saving needs, and what the files' states are
     told from (see ``files``). Taken on the GUI thread, it holds
     references, not copies: changes assign new values, never mutate them.
+
+    Batch code, with no open sample, makes one of what it read to draw the
+    rendered files (``contents`` only).
     """
 
     paths: SamplePaths
     # The content of each file the sample has (its layers' too)
     contents: Mapping[HeldFile, Any]
     # The fingerprints of what the sample holds, and of what its files hold
-    current: Mapping[HeldFile, str]
-    on_disk: Mapping[HeldFile, str]
-    # The rings layer's features, for drawing (until the rendered files
-    # draw from the files' content)
-    TBR_rings: pd.DataFrame | None = None
+    current: Mapping[HeldFile, str] = field(default_factory=dict)
+    on_disk: Mapping[HeldFile, str] = field(default_factory=dict)
 
     @property
     def metadata(self) -> SampleMetadata:
@@ -86,7 +86,6 @@ class SampleSnapshot:
             contents={**self.contents, METADATA: metadata},
             current=self.current,
             on_disk=self.on_disk,
-            TBR_rings=self.TBR_rings,
         )
 
     def fingerprint(self, item: Input) -> str | None:
@@ -107,6 +106,12 @@ class SampleSnapshot:
         records = self.metadata.get(Key.BUILT_FROM) or {}
         record = records.get(name)
         return record if isinstance(record, Mapping) else None
+
+    def written(self, name: str) -> str | None:
+        """The fingerprint of the file ``name`` as the plugin last wrote it
+        (see ``files``)."""
+        fingerprint = (self.metadata.get(Key.WRITTEN) or {}).get(name)
+        return fingerprint if isinstance(fingerprint, str) else None
 
 
 @dataclass(frozen=True)
@@ -263,11 +268,8 @@ class Sample:
                 continue
             renumbered = file.renumbered(table, offset)
             if renumbered is not table:
-                self.set_content(
-                    file,
-                    renumbered,
-                    file.shifted(self._current[file], offset),
-                )
+                # Encoded for its fingerprint (a second for a large table)
+                self.set_content(file, renumbered)
 
     def _changed(self, file: HeldFile, keys: frozenset[Key] = frozenset()):
         self.changed.emit(file, keys)
@@ -276,9 +278,7 @@ class Sample:
     # -- saving --
 
     def snapshot(
-        self,
-        layers: Mapping[LayerFile, Any] | None = None,
-        TBR_rings: pd.DataFrame | None = None,
+        self, layers: Mapping[LayerFile, Any] | None = None
     ) -> SampleSnapshot:
         """The sample as it is; ``layers``: the content of each layer file
         (see ``Workspace.snapshot``)."""
@@ -287,19 +287,18 @@ class Sample:
             contents={**self._contents, **(layers or {})},
             current=dict(self._current),
             on_disk=dict(self._on_disk),
-            TBR_rings=TBR_rings,
         )
 
     def saved(self, result: SaveResult) -> None:
         """A snapshot was saved: its files hold what was written. The values
-        found while saving and the records of what was drawn are set without
-        making the sample unsaved; what changed since the snapshot stays
-        unsaved."""
+        found while saving and the records of what was written and drawn
+        (``save_records``) are set without making the sample unsaved; what
+        changed since the snapshot stays unsaved."""
         self._on_disk.update(result.written)
-        values = dict(result.values)
-        if result.drawn:
-            built_from = self.metadata.get(Key.BUILT_FROM) or {}
-            values[Key.BUILT_FROM] = {**built_from, **result.drawn}
+        values = {
+            **result.values,
+            **save_records(self.metadata, result.written, result.drawn),
+        }
         new = self.metadata.with_values(values)
         changed = _changed_keys(self.metadata, new, values)
         if changed:

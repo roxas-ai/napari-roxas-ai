@@ -14,7 +14,6 @@ import pandas as pd
 
 from napari_roxas_ai._workspace.files import CELLS, RINGS, Rings
 from napari_roxas_ai._workspace.keys import Kind, kind_in
-from napari_roxas_ai._workspace.operations import TBR_LAYER_STEM
 from napari_roxas_ai._workspace.paths import SamplePaths
 
 if TYPE_CHECKING:
@@ -23,12 +22,9 @@ if TYPE_CHECKING:
 
 
 
-def layer_paths(path: str, metadata: dict) -> SamplePaths:
-    """The sample of a layer: the stem in its metadata, else the one of
-    ``path`` (a sample file, or the stem itself)."""
-    stem = metadata.get(TBR_LAYER_STEM)
-    if isinstance(stem, str) and stem.strip():
-        return SamplePaths(stem)
+def layer_paths(path: str) -> SamplePaths:
+    """The sample of the file napari saves to: that of ``path`` (a sample
+    file, or the stem itself)."""
     try:
         return SamplePaths.of_file(path)
     except ValueError:
@@ -55,7 +51,7 @@ def write_layer(
 def write_single_layer(path: str, data: Any, meta: dict) -> list[str]:
     """napari's writer of one layer: ``meta`` holds its attributes."""
     metadata = meta.get("metadata") or {}
-    paths = layer_paths(path, metadata)
+    paths = layer_paths(path)
     features = meta.get("features")
     if features is None:
         features = pd.DataFrame()

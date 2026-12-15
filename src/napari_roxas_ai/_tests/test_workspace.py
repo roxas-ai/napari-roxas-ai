@@ -260,14 +260,15 @@ def test_a_sample_without_files_has_nothing_unsaved(project):
 def measured_sample(project, year=2000):
     """A sample with its three measurement files."""
     write_metadata(project, "tree", rings_outmost_complete_year=year)
-    pd.DataFrame({"CID": [1, 2], "YEAR": [1999, 2000]}).to_csv(
-        project / "tree.cells_table.csv", sep=";", index=False
+    paths = SamplePaths("tree")
+    files.CELLS_TABLE.write(
+        paths, pd.DataFrame({"CID": [1, 2], "YEAR": [1999, 2000]})
     )
-    pd.DataFrame({"ID": ["tree"] * 2, "YEAR": [1999, 2000]}).to_csv(
-        project / "tree.rings_table.csv", sep=";", index=False
+    files.RINGS_TABLE.write(
+        paths, pd.DataFrame({"ID": ["tree"] * 2, "YEAR": [1999, 2000]})
     )
-    (project / "tree.cwt.json").write_text(json.dumps({"circles": []}))
-    return Sample(SamplePaths("tree"))
+    files.CWT.write(paths, {"circles": []})
+    return Sample(paths)
 
 
 def test_measurements_are_read_with_the_sample(project):
@@ -384,8 +385,16 @@ def segmented(project, scan="scan-1", cells=CELLS, rings=None):
 def measure(sample, *names, inputs=(files.CELLS, files.RINGS)):
     """Record ``names`` as measured from the sample's current ``inputs``."""
     used = {item: sample.fingerprint(item) for item in inputs}
-    for name in names:
-        sample.built(built_from(files.FILES_BY_NAME[name], used))
+    measured = [files.FILES_BY_NAME[name] for name in names]
+    for file in measured:
+        sample.built(built_from(file, used))
+    # As measuring wrote them
+    sample.set(
+        files.save_records(
+            sample.metadata,
+            {file: sample.on_disk[file] for file in measured},
+        )
+    )
 
 
 def test_a_changed_input_makes_a_data_file_out_of_date(project):
@@ -477,6 +486,61 @@ def test_files_without_a_record_are_out_of_date(project):
     assert detail_of(sample, "cells") == (
         "segment the cells again: not known what it was made from"
     )
+
+
+def reopened(sample) -> Sample:
+    """The sample as read again from its files (its metadata saved)."""
+    files.METADATA.write(sample.paths, sample.metadata)
+    return Sample(sample.paths)
+
+
+def test_a_file_changed_outside_the_plugin_is_out_of_date(project):
+    sample = segmented(project)
+    measure(sample, "cells_table", "rings_table")
+    assert state_of(reopened(sample))["cells_table"] is FileState.SAVED
+
+    files.CELLS_TABLE.write(sample.paths, pd.DataFrame({"CID": [9]}))
+
+    again = reopened(sample)
+    states = state_of(again)
+    assert states["cells_table"] is FileState.OUTDATED
+    assert detail_of(again, "cells_table") == (
+        "measure again: changed outside the plugin"
+    )
+    assert states["rings_table"] is FileState.SAVED
+
+
+def test_a_file_not_known_to_be_written_by_the_plugin_is_out_of_date(
+    project,
+):
+    sample = segmented(project)
+    # Measured from the current cells, but not recorded as written
+    sample.built(
+        built_from(
+            files.CELLS_TABLE, {files.CELLS: sample.fingerprint(files.CELLS)}
+        )
+    )
+
+    assert state_of(sample)["cells_table"] is FileState.OUTDATED
+    assert detail_of(sample, "cells_table") == (
+        "measure again: not known if it was changed outside the plugin"
+    )
+
+
+def test_files_the_plugin_writes_are_saved_when_read_again(project):
+    """Renumbered tables too: saving records what it wrote."""
+    sample = segmented(project)
+    measure(sample, "cells_table", "rings_table")
+    sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2010})
+    assert unsaved(sample) >= {files.CELLS_TABLE, files.RINGS_TABLE}
+
+    sample.saved(save(sample.snapshot()))
+
+    again = Sample(sample.paths)
+    assert list(again.content(files.RINGS_TABLE)["YEAR"]) == [2009, 2010]
+    states = state_of(again)
+    assert states["cells_table"] is FileState.SAVED
+    assert states["rings_table"] is FileState.SAVED
 
 
 def test_rendered_files_are_redrawn_when_their_inputs_change(project):
@@ -582,33 +646,6 @@ def test_open_reads_the_layers_of_one_sample(
     assert ws.sample is None
     ws.open(SamplePaths("site/other"))
     assert ws.sample.paths.stem == "site/other"
-
-
-def test_values_set_on_the_sample_are_mirrored_into_its_layers(
-    project, make_napari_viewer
-):
-    """Before anyone else hears of the change, and only into the sample's
-    data layers."""
-    viewer = make_napari_viewer()
-    ws = Workspace.of(viewer)
-    sample = ws.sample = Sample(SamplePaths("tree"))
-    own = ws.add_labels(Kind.CELLS, np.zeros((4, 4), dtype=np.uint8))
-    other = ws.add_labels(Kind.CELLS_EDIT, np.zeros((4, 4), dtype=np.uint8))
-    seen = []
-    sample.changed.connect(
-        lambda *_: seen.append(own.metadata.get("reference_series"))
-    )
-
-    sample.set({Key.REFERENCE_SERIES: "RAL16A"})
-
-    assert own.metadata["reference_series"] == "RAL16A"
-    assert "reference_series" not in other.metadata
-    assert seen == ["RAL16A"]
-
-    # A closed sample's changes go nowhere
-    ws.sample = None
-    sample.set({Key.REFERENCE_SERIES: "OTHER"})
-    assert own.metadata["reference_series"] == "RAL16A"
 
 
 def test_closing_the_sample_removes_its_generated_layers(

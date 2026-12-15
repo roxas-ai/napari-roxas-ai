@@ -8,7 +8,7 @@ from napari_roxas_ai._crossdating._reference._loader import (
     find_crossdating_files,
     name_distance,
 )
-from napari_roxas_ai._utils._metadata_keys import NO_REFERENCE_SERIES
+from napari_roxas_ai._workspace import NO_REFERENCE_SERIES
 
 
 def _write_crossdating_file(path: Path, columns: dict) -> Path:

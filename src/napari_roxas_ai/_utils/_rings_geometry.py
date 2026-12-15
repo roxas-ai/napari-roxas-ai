@@ -193,6 +193,19 @@ def update_rings_geometries(
     Returns:
         tuple: Updated rings table, rasterized rings, and colormap.
     """
+    rings_table = rings_features(rings_table, last_year, image_shape)
+    return (rings_table, *rasterized(rings_table, image_shape))
+
+
+def rings_features(
+    rings_table: pd.DataFrame, last_year: int, image_shape: tuple
+) -> pd.DataFrame:
+    """
+    The rings table of the boundaries (``RBXY``) of ``rings_table``: within
+    the image and completed to its edges, sorted from the pith side with the
+    area above each (``cells_above``), dated back from ``last_year``
+    (``YEAR``), the first ring disabled (``enabled``).
+    """
 
     # Defensive check: if table is empty or missing RBXY, ensure it has the required structure
     if rings_table is None or rings_table.empty or "RBXY" not in rings_table.columns:
@@ -252,12 +265,16 @@ def update_rings_geometries(
     # Disable rings (strictly enforce that ONLY the first ring is uncomplete/disabled)
     rings_table["enabled"] = True
     rings_table.loc[0, "enabled"] = False
+    return rings_table
 
-    # Rings_rasterization
+
+def rasterized(rings_table: pd.DataFrame, image_shape: tuple) -> tuple:
+    """The rings of ``rings_table`` (see ``rings_features``) as an image
+    labelled by year, and its colormap."""
     rings_raster = rasterize_rings(rings_table, image_shape)
 
     # Build a new colormap
     unique_rings_raster_values = np.unique(rings_raster)
     colormap = make_rings_colormap(unique_rings_raster_values)
 
-    return rings_table, rings_raster, colormap
+    return rings_raster, colormap

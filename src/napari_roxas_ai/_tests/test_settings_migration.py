@@ -19,7 +19,6 @@ from napari_roxas_ai._settings._settings_manager import (
     SettingsManager,
     upgrade_settings,
 )
-from napari_roxas_ai._utils._metadata_keys import migrate_legacy_metadata_keys
 
 
 def _field_ids(settings):
@@ -227,51 +226,6 @@ def test_legacy_file_on_disk_is_upgraded_and_rewritten(tmp_path, monkeypatch):
     # The repaired settings are written back to disk
     on_disk = json.loads(settings_file.read_text(encoding="utf-8"))
     assert _field_ids(on_disk) == _field_ids(DEFAULT_SETTINGS)
-
-
-def test_legacy_sample_metadata_keys_are_migrated():
-    """Samples prepared with an older version must stay readable."""
-    legacy_metadata = {
-        "sample_name": "NF_522A_1_2",
-        "sample_type": "conifer",
-        "sample_geometry": "linear",
-        "sample_scale": 2.2675,
-        "rings_outmost_complete_year": 1983,
-        "scan_format": "JPEG",
-    }
-
-    migrated = migrate_legacy_metadata_keys(legacy_metadata)
-
-    assert migrated["meas_geometry"] == "linear"
-    assert migrated["spatial_resolution"] == 2.2675
-    assert "sample_geometry" not in migrated
-    assert "sample_scale" not in migrated
-
-    # The renamed keys keep their position, so a migrated file looks like a
-    # freshly written one
-    assert list(migrated) == [
-        "sample_name",
-        "sample_type",
-        "meas_geometry",
-        "spatial_resolution",
-        "rings_outmost_complete_year",
-        "scan_format",
-    ]
-
-
-def test_current_sample_metadata_wins_over_legacy_key():
-    metadata = {
-        "sample_scale": 1.0,
-        "spatial_resolution": 2.2675,
-    }
-    assert migrate_legacy_metadata_keys(metadata) == {
-        "spatial_resolution": 2.2675
-    }
-
-
-def test_current_sample_metadata_is_untouched():
-    metadata = {"sample_name": "x", "spatial_resolution": 2.2675}
-    assert migrate_legacy_metadata_keys(metadata) == metadata
 
 
 def _edited_settings():

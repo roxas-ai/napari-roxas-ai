@@ -322,12 +322,10 @@ def create_or_update_cwt_circles_layer(
         existing_cwt_layer.features = features_df
         if scale is not None:
             existing_cwt_layer.scale = scale
-        existing_cwt_layer.metadata["sample_name"] = sample_name
         cwt_layer = existing_cwt_layer
     else:
         if existing_cwt_layer is not None:
             viewer.layers.remove(existing_cwt_layer)
-        metadata = {"sample_name": sample_name}
         cwt_layer = Workspace.of(viewer).add_shapes(
             Kind.CWT_CIRCLES,
             shapes_data,
@@ -339,7 +337,6 @@ def create_or_update_cwt_circles_layer(
             opacity=1.0,
             scale=scale,
             features=features_df,
-            metadata=metadata,
         )
 
     if hasattr(viewer, "mouse_move_callbacks"):

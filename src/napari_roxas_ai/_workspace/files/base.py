@@ -9,7 +9,7 @@ in ``files/__init__.py``:
   written by Save when it differs from the file. When what it was made from
   changed, Save can't fix it: it is out of date until made again (``fix``);
 - ``RenderedFile`` (annotated image, reference plot): drawn by Save from its
-  inputs. When they changed, Save redraws it.
+  inputs (``draw``). When they changed, Save redraws it.
 
 A file whose content the sample holds (``HeldFile``) knows how its content is
 kept: ``decode`` turns the file's bytes into the content, ``encode`` (data
@@ -32,7 +32,7 @@ from __future__ import annotations
 import hashlib
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Union
@@ -73,6 +73,15 @@ class FileStatus:
     state: FileState
     # Why, for the user (e.g. "measure again: the cells changed")
     detail: str = ""
+
+
+@dataclass(frozen=True)
+class Drawn:
+    """What drawing a rendered file did: what to tell (``note``, e.g.
+    for a log) and the metadata values it found."""
+
+    note: str
+    values: Mapping[Key, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -183,8 +192,8 @@ class InputFile(HeldFile):
 @dataclass(frozen=True)
 class DataFile(HeldFile):
     """Held in memory, written by Save when it differs from the file. When
-    what it was made from changed, Save can't fix it: ``fix`` says what
-    does."""
+    what it was made from changed, or the file was changed outside the
+    plugin, Save can't fix it: ``fix`` says what does."""
 
     fix: str = ""
 
@@ -212,6 +221,9 @@ class DataFile(HeldFile):
                 FileState.OUTDATED,
                 f"{self.fix}: not known what it was made from",
             )
+        outside = self._changed_outside(sample)
+        if outside:
+            return FileStatus(FileState.OUTDATED, f"{self.fix}: {outside}")
         changed = self.changed_inputs(sample)
         if changed:
             return FileStatus(
@@ -237,6 +249,19 @@ class DataFile(HeldFile):
 
     def needs_saving(self, sample, status) -> bool:
         return sample.unsaved(self)
+
+    def _changed_outside(self, sample: SampleSnapshot) -> str:
+        """Why the file may not hold what the plugin wrote ("" if it does,
+        or what it holds isn't known: no file, or not read)."""
+        on_disk = sample.on_disk.get(self)
+        if not self.made_from or on_disk is None or not self.exists(sample):
+            return ""
+        written = sample.written(self.name)
+        if written is None:
+            return "not known if it was changed outside the plugin"
+        if written != on_disk:
+            return "changed outside the plugin"
+        return ""
 
 
 @dataclass(frozen=True)
@@ -279,6 +304,10 @@ class RenderedFile(SampleFile):
 
     def needs_saving(self, sample, status) -> bool:
         return status.state is FileState.REDRAWN
+
+    @abstractmethod
+    def draw(self, sample: SampleSnapshot) -> Drawn:
+        """Draw the file of ``sample`` from what it holds."""
 
     def _changed_inputs(self, sample: SampleSnapshot) -> list[Input]:
         """The recorded inputs that changed, and those it was drawn

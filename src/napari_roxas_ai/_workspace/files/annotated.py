@@ -1,9 +1,13 @@
 """
-The annotated image of a sample: its cells and rings drawn onto its scan.
+The annotated image of a sample (``<sample>_annotated.jpg``): its cells and
+rings drawn onto its scan, with the year of each ring.
 """
 
+from __future__ import annotations
+
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 import cv2
 import numpy as np
@@ -11,9 +15,44 @@ import pandas as pd
 from PIL import Image, ImageColor
 
 from napari_roxas_ai._settings import SettingsManager
-from napari_roxas_ai._workspace.paths import SamplePaths
+
+from ..keys import Key
+from ..paths import SamplePaths
+from .base import Drawn, RenderedFile
+from .images import CellsFile, ScanFile
+from .rings import RingsFile
+
+if TYPE_CHECKING:
+    from ..sample import SampleSnapshot
 
 settings = SettingsManager()
+
+
+@dataclass(frozen=True, kw_only=True)
+class AnnotatedImageFile(RenderedFile):
+    """The scan with the cells and rings drawn onto it. Without the cells
+    of the sample, those of its cells file (if any) are drawn."""
+
+    scan: ScanFile
+    cells: CellsFile
+    rings: RingsFile
+
+    def draw(self, sample: SampleSnapshot) -> Drawn:
+        rings = sample.content(self.rings)
+        features = (
+            rings.features(sample.metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR))
+            if rings is not None and len(rings.boundaries)
+            else None
+        )
+        written = save_sample_annotated_image(
+            sample.paths,
+            features,
+            cells_data=sample.content(self.cells),
+            scan_data=sample.content(self.scan),
+        )
+        if written is None:
+            return Drawn(f"{self.label} skipped (no scan file)")
+        return Drawn(self.label)
 
 
 def _parse_color_rgb(color: Any) -> tuple[int, int, int]:
@@ -319,7 +358,7 @@ def save_annotated_scan_image(
 
 def save_sample_annotated_image(
     paths: SamplePaths,
-    rings_features: pd.DataFrame,
+    rings_features: Optional[pd.DataFrame],
     cells_data: Optional[np.ndarray] = None,
     scan_data: Optional[np.ndarray] = None,
 ) -> Optional[Path]:

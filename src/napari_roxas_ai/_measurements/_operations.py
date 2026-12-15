@@ -11,6 +11,7 @@ from napari_roxas_ai._workspace import (
     CELLS_TABLE,
     CWT,
     RINGS,
+    MEASUREMENT_PARAMETERS,
     RINGS_TABLE,
     DataFile,
     Input,
@@ -18,7 +19,6 @@ from napari_roxas_ai._workspace import (
     Rings,
 )
 
-from .._utils._metadata_keys import MEASUREMENT_PARAMETER_KEYS
 from .._utils._version_utils import (
     get_measurement_operator,
     get_software_version,
@@ -125,9 +125,9 @@ def measure(
         # Cells-only parameters, recorded so the run can be reproduced
         result.values.update(
             {
-                Key(key): float(config[key])
-                for key in MEASUREMENT_PARAMETER_KEYS
-                if key in config
+                key: float(config[key.value])
+                for key in MEASUREMENT_PARAMETERS
+                if key.value in config
             }
         )
     if not rings_table.empty:

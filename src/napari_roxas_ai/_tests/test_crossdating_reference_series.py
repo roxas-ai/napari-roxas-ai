@@ -101,8 +101,7 @@ def test_without_a_crossdating_file_only_a_message_is_shown(
     Workspace.of(viewer).add(Kind.RINGS, napari.layers.Labels(
         np.zeros((10, 10), dtype=np.uint32),
         name="S1.rings",
-        # Searched next to its file, not in the configured project directory
-        metadata={"sample_name": "S1", "path": str(tmp_path / "S1.rings.tif")},
+        # Searched next to the sample, not in the configured project directory
     ))
     widget = CrossDatingPlotterWidget(viewer)
     viewer.window.add_dock_widget(
@@ -153,13 +152,6 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
             "cells_above": np.cumsum(widths * image_width * resolution),
             "enabled": True,
         }),
-        metadata={
-            "rings_outmost_complete_year": 2000,
-            "spatial_resolution": resolution,
-            "sample_name": "S1",
-            "sample_stem_path": paths.stem,
-            "path": str(tmp_path / "S1.rings.svg"),
-        },
     )
     monkeypatch.setattr(
         _layer_dating, "update_rings_geometries",
@@ -259,7 +251,6 @@ def test_selecting_a_series_records_nothing(crossdating):
     assert widget.reference_picker.series_name == "UNRELATED_SERIES"
     assert crossdating.sample.metadata[Key.REFERENCE_SERIES] == NO_REFERENCE_SERIES
     assert _stored(crossdating.metadata_path)["reference_series"] == NO_REFERENCE_SERIES
-    assert crossdating.layer.metadata.get("reference_series") in (None, NO_REFERENCE_SERIES)
 
 
 def test_a_sample_without_widths_only_shows_a_message(crossdating):
