@@ -12,6 +12,7 @@ from .files import (
     CWT,
     FILES_BY_NAME,
     HELD_FILES,
+    LAYER_FILES,
     METADATA,
     REFERENCE_PLOT,
     RINGS,
@@ -27,6 +28,8 @@ from .files import (
     HeldFile,
     InputFile,
     JsonFile,
+    LayerData,
+    LayerFile,
     MetadataFile,
     RenderedFile,
     Rings,
@@ -38,6 +41,7 @@ from .files import (
     built_from,
     file_states,
     files_to_save,
+    layer_file,
 )
 from .keys import (
     DATA,
@@ -66,6 +70,7 @@ __all__ = [
     "DATA",
     "FILES_BY_NAME",
     "HELD_FILES",
+    "LAYER_FILES",
     "METADATA",
     "REFERENCE_PLOT",
     "RINGS",
@@ -76,6 +81,8 @@ __all__ = [
     "CellsTableFile",
     "HeldFile",
     "JsonFile",
+    "LayerData",
+    "LayerFile",
     "MetadataFile",
     "Rings",
     "RingsFile",
@@ -110,4 +117,5 @@ __all__ = [
     "file_states",
     "files_to_save",
     "kind_of",
+    "layer_file",
 ]

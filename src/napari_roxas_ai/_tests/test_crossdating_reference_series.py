@@ -159,7 +159,6 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
             "sample_name": "S1",
             "sample_stem_path": paths.stem,
             "path": str(tmp_path / "S1.rings.svg"),
-            "file_path": str(tmp_path / "S1.rings.svg"),
         },
     )
     monkeypatch.setattr(

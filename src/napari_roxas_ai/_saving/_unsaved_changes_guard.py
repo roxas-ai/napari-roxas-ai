@@ -15,15 +15,18 @@ from napari.utils.notifications import show_error
 from qtpy.QtWidgets import QMessageBox
 
 from napari_roxas_ai._jobs import Job, JobStatus, run_job_sync
-from napari_roxas_ai._workspace import DATA, Data, Kind, Workspace, kind_of
+from napari_roxas_ai._workspace import (
+    DATA,
+    DataFile,
+    Workspace,
+    kind_of,
+    layer_file,
+)
 
 from ._operations import save_sample
 
 if TYPE_CHECKING:
     import napari
-
-_LAYER_DATA = {Kind.CELLS: Data.CELLS, Kind.RINGS: Data.RINGS}
-
 
 def install_unsaved_changes_guard(viewer: "napari.viewer.Viewer") -> None:
     """Guard the layer removal of the viewer (idempotent)."""
@@ -63,8 +66,7 @@ def _lost_changes(viewer, removed_layers) -> tuple[list[str], list[str]]:
             unsaved += [
                 layer.name
                 for layer in removed_data
-                if kind_of(layer) in _LAYER_DATA
-                and sample.unsaved(_LAYER_DATA[kind_of(layer)])
+                if _is_unsaved(sample, layer)
             ]
     editing = workspace.editing
     not_applied = (
@@ -75,6 +77,13 @@ def _lost_changes(viewer, removed_layers) -> tuple[list[str], list[str]]:
         else []
     )
     return unsaved, not_applied
+
+
+def _is_unsaved(sample, layer) -> bool:
+    """Whether ``layer`` shows a data file of the sample with unsaved
+    changes."""
+    file = layer_file(kind_of(layer))
+    return isinstance(file, DataFile) and sample.unsaved(file.data)
 
 
 def _confirm_removal(viewer, removed_layers) -> bool:

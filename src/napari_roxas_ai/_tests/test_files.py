@@ -6,10 +6,13 @@ each file's encode, decode and fingerprint, and the storage they share.
 import json
 from pathlib import Path
 
+import napari.layers
 import numpy as np
 import pandas as pd
 import pytest
 from PIL import Image
+
+from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
 
 from napari_roxas_ai._workspace import (
     CELLS,
@@ -20,9 +23,11 @@ from napari_roxas_ai._workspace import (
     RINGS_TABLE,
     SCAN,
     Key,
+    Kind,
     Rings,
     SampleMetadata,
     SamplePaths,
+    layer_file,
 )
 from napari_roxas_ai._workspace.files import storage
 from napari_roxas_ai._workspace.files._table_formats import round_column_sci
@@ -264,3 +269,71 @@ def test_the_metadata_keeps_the_entries_it_does_not_know(paths):
     assert METADATA.fingerprint(METADATA.read(paths)) == METADATA.fingerprint(
         metadata
     )
+
+
+# -- layers --
+
+
+def test_each_layer_kind_has_its_file():
+    assert layer_file(Kind.SCAN) is SCAN
+    assert layer_file(Kind.CELLS) is CELLS
+    assert layer_file(Kind.RINGS) is RINGS
+    assert layer_file(Kind.CWT_CIRCLES) is None
+    assert layer_file(None) is None
+
+
+def test_the_scan_is_an_image_layer():
+    pixels = np.zeros((4, 5, 3), dtype=np.uint8)
+
+    data, attributes, layer_type = SCAN.layer_from(pixels, SampleMetadata())
+
+    assert layer_type == "image" and data is pixels and attributes == {}
+    layer = napari.layers.Layer.create(data, attributes, layer_type)
+    assert SCAN.content_of(layer) is layer.data
+
+
+def test_the_cells_are_a_labels_layer():
+    cells = np.zeros((4, 5), dtype=int)
+    cells[1, 1] = 1
+
+    data, attributes, layer_type = CELLS.layer_from(cells, SampleMetadata())
+
+    assert layer_type == "labels" and data is cells
+    # The measurements are the sample's, not the layer's
+    assert "features" not in attributes
+    layer = napari.layers.Layer.create(data, attributes, layer_type)
+    assert CELLS.fingerprint(CELLS.content_of(layer)) == CELLS.fingerprint(cells)
+
+
+def test_the_rings_layer_rasterizes_the_rings_by_year():
+    """At the image's size, labelled by year, counted back from the
+    sample's outmost year."""
+    # Normalized: each boundary reaches the image's edge
+    rings = Rings([[[5, 0], [5, 9], [5, 10]], [[12, 0], [12, 9], [12, 10]]], (20, 10))
+    metadata = SampleMetadata({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2020})
+
+    data, attributes, layer_type = RINGS.layer_from(rings, metadata)
+
+    assert layer_type == "labels"
+    features = attributes["features"]
+    assert features["YEAR"].tolist() == [2019, 2020]
+    assert features["enabled"].tolist() == [False, True]
+    assert data.shape == (20, 10)
+    assert data[8, 5] == 2020  # between the boundaries: the complete ring
+    assert data[2, 5] != 2019  # the first ring is incomplete
+    # The layer shows the rings it was made from
+    layer = napari.layers.Layer.create(data, attributes, layer_type)
+    shown = RINGS.content_of(layer)
+    assert shown.image_shape == (20, 10)
+    assert RINGS.fingerprint(shown) == RINGS.fingerprint(rings)
+
+
+def test_undated_rings_count_back_from_the_undated_year():
+    rings = Rings([[[5, 0], [5, 9]], [[12, 0], [12, 9]]], (20, 10))
+
+    _, attributes, _ = RINGS.layer_from(rings, SampleMetadata())
+
+    assert attributes["features"]["YEAR"].tolist() == [
+        UNDATED_OUTMOST_YEAR - 1,
+        UNDATED_OUTMOST_YEAR,
+    ]

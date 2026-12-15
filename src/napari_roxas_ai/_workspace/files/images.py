@@ -8,7 +8,10 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image
 
-from .base import DataFile, InputFile, array_bytes, sha1
+from napari_roxas_ai._utils._colormap_utils import make_binary_labels_colormap
+
+from ..keys import Kind, Part
+from .base import DataFile, InputFile, LayerData, LayerFile, array_bytes, sha1
 
 # Scans are large on purpose
 Image.MAX_IMAGE_PIXELS = None
@@ -20,8 +23,16 @@ def _pixels(data: bytes) -> np.ndarray:
 
 
 @dataclass(frozen=True)
-class ScanFile(InputFile):
-    """The scan: its pixels."""
+class ScanFile(InputFile, LayerFile):
+    """The scan: its pixels, an image layer."""
+
+    kind = Kind.SCAN
+
+    def content_of(self, layer) -> np.ndarray:
+        return layer.data
+
+    def layer_from(self, content: np.ndarray, metadata) -> LayerData:
+        return content, {}, "image"
 
     def decode(self, data: bytes) -> np.ndarray:
         return _pixels(data)
@@ -32,9 +43,19 @@ class ScanFile(InputFile):
 
 
 @dataclass(frozen=True)
-class CellsFile(DataFile):
+class CellsFile(DataFile, LayerFile):
     """The cells image: which pixels are cells (white on black). The content
-    is a labels array, cells where it is not 0."""
+    is a labels array, cells where it is not 0: a labels layer."""
+
+    kind = Kind.CELLS
+    TBR_part = Part.CELLS
+
+    def content_of(self, layer) -> np.ndarray:
+        return layer.data
+
+    def layer_from(self, content: np.ndarray, metadata) -> LayerData:
+        colormap = make_binary_labels_colormap(create_random_color=False)
+        return content, {"colormap": colormap}, "labels"
 
     def decode(self, data: bytes) -> np.ndarray:
         """1 where the image has its brightest value (the cells), else 0

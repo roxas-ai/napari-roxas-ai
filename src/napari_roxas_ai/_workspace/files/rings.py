@@ -17,7 +17,13 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from .base import DataFile, sha1
+from napari_roxas_ai._utils._rings_geometry import (
+    UNDATED_OUTMOST_YEAR,
+    update_rings_geometries,
+)
+
+from ..keys import Key, Kind, Part
+from .base import DataFile, LayerData, LayerFile, sha1
 
 SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 ET.register_namespace("", SVG_NAMESPACE)
@@ -46,9 +52,28 @@ class Rings:
 
 
 @dataclass(frozen=True)
-class RingsFile(DataFile):
+class RingsFile(DataFile, LayerFile):
     """The rings SVG: the boundary points as it keeps them (3 decimals), not
-    their years. Nothing to keep without boundaries."""
+    their years. Nothing to keep without boundaries.
+
+    Its layer is a labels layer of the rings, labelled by year, counted back
+    from the sample's outmost complete year; its features hold the
+    boundaries (``RBXY``) and what is computed from them."""
+
+    kind = Kind.RINGS
+    TBR_part = Part.RINGS
+
+    def content_of(self, layer) -> Rings:
+        return Rings.of(layer.features, layer.data.shape)
+
+    def layer_from(self, content: Rings, metadata) -> LayerData:
+        year = metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
+        features, data, colormap = update_rings_geometries(
+            rings_table=pd.DataFrame({"RBXY": list(content.boundaries)}),
+            last_year=UNDATED_OUTMOST_YEAR if year is None else year,
+            image_shape=content.image_shape,
+        )
+        return data, {"features": features, "colormap": colormap}, "labels"
 
     def fingerprint(self, content: Rings) -> str | None:
         if not len(content.boundaries):

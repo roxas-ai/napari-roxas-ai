@@ -1,13 +1,2 @@
-from ._reader import (
-    get_metadata_from_file,
-    read_cells_file,
-    read_rings_file,
-    read_scan_file,
-)
-
-__all__ = [
-    "read_scan_file",
-    "read_cells_file",
-    "read_rings_file",
-    "get_metadata_from_file",
-]
+"""Reading cross-dating files (see ``_crossdating_reader``). The sample's files
+are read by the files themselves (``_workspace.files``)."""

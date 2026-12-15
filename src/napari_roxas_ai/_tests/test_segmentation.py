@@ -21,6 +21,7 @@ from napari_roxas_ai._workspace import (
     Key,
     Kind,
     RingsFile,
+    ScanFile,
     Workspace,
 )
 
@@ -834,30 +835,13 @@ class TestBatchSegmentationOperation:
         written = []
         read = MagicMock(
             side_effect=[
-                (
-                    create_test_image(),
-                    {
-                        "metadata": {
-                            "sample_name": "sample_01",
-                            "sample_stem_path": "sample_01",
-                        },
-                        "scale": (1.0, 1.0),
-                    },
-                    "image",
-                ),
+                create_test_image(),
                 OSError("broken"),
-                (
-                    create_test_image(),
-                    {
-                        "metadata": {"sample_name": "sample_03"},
-                        "scale": (1, 1),
-                    },
-                    "image",
-                ),
+                create_test_image(),
             ]
         )
         with (
-            patch.object(_operations, "read_scan_file", read),
+            patch.object(ScanFile, "read", autospec=True, side_effect=read),
             patch.object(
                 CellsFile,
                 "write",

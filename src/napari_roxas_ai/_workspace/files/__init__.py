@@ -32,6 +32,8 @@ from .base import (
     FileStatus,
     HeldFile,
     InputFile,
+    LayerData,
+    LayerFile,
     RenderedFile,
     SampleFile,
 )
@@ -71,6 +73,9 @@ __all__ = [
     "HeldFile",
     "InputFile",
     "JsonFile",
+    "LAYER_FILES",
+    "LayerData",
+    "LayerFile",
     "MetadataFile",
     "RenderedFile",
     "Rings",
@@ -80,6 +85,7 @@ __all__ = [
     "ScanFile",
     "TableFile",
     "built_from",
+    "layer_file",
     "file_states",
     "files_to_save",
 ]
@@ -149,6 +155,18 @@ SAMPLE_FILES: tuple[SampleFile, ...] = (
 )
 
 FILES_BY_NAME = {file.name: file for file in SAMPLE_FILES}
+# The files shown as layers
+LAYER_FILES: tuple[LayerFile, ...] = (SCAN, CELLS, RINGS)
+
+
+def layer_file(kind) -> LayerFile | None:
+    """The file a layer of ``kind`` shows (None: a layer of no file)."""
+    for file in LAYER_FILES:
+        if file.kind is kind:
+            return file
+    return None
+
+
 # The file holding each data
 HELD_FILES: dict[Data, HeldFile] = {
     file.data: file for file in SAMPLE_FILES if isinstance(file, HeldFile)

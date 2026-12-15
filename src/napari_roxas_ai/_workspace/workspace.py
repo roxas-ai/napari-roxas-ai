@@ -34,19 +34,17 @@ from psygnal import Signal
 from napari_roxas_ai._job_runner import JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 
-from .files import HELD_FILES, Rings
+from .files import LAYER_FILES, DataFile, LayerFile, layer_file
 from .keys import (
     DATA,
     GENERATED,
-    Data,
     VIEW_ONLY,
     Key,
     Kind,
     LayerKey,
-    Part,
     kind_in,
 )
-from .operations import read_layers
+from .operations import TBR_LAYER_STEM, read_layers
 from .paths import SamplePaths
 from .sample import Sample, SampleSnapshot
 
@@ -55,20 +53,9 @@ _WORKSPACES: WeakKeyDictionary = WeakKeyDictionary()
 # The mirror runs before the other listeners of ``Sample.changed``
 _TBR_MIRROR_PRIORITY = 100
 
-# The layers whose changes are the sample's
-_PARTS = {Kind.CELLS: Part.CELLS, Kind.RINGS: Part.RINGS}
-# The layers whose data is the sample's (see ``Sample.set_fingerprint``)
-_DATA = {Kind.SCAN: Data.SCAN, Kind.CELLS: Data.CELLS, Kind.RINGS: Data.RINGS}
-
-
-def _fingerprint(layer, data: Data) -> str | None:
-    """The fingerprint of a layer's content: the rings are their boundaries
-    (in the features), the others their data."""
-    if data is Data.RINGS:
-        content = Rings.of(layer.features, layer.data.shape)
-    else:
-        content = layer.data
-    return HELD_FILES[data].fingerprint(content)
+def _fingerprint(file: LayerFile, layer) -> str | None:
+    """The fingerprint of what ``layer`` shows of ``file``."""
+    return file.fingerprint(file.content_of(layer))
 
 
 def kind_of(layer) -> Kind | None:
@@ -131,13 +118,13 @@ class Workspace:
                 self.TBR_mirror, priority=_TBR_MIRROR_PRIORITY
             )
             sample.state_changed.connect(self._on_state_changed)
-            for kind, data in _DATA.items():
-                layer = self.find(kind)
+            for file in LAYER_FILES:
+                layer = self.find(file.kind)
                 if layer is not None:
                     sample.set_fingerprint(
-                        data,
-                        _fingerprint(layer, data),
-                        saved=data is Data.SCAN,
+                        file.data,
+                        _fingerprint(file, layer),
+                        saved=not isinstance(file, DataFile),
                     )
         self.state_changed.emit()
 
@@ -195,27 +182,29 @@ class Workspace:
             self._viewer.add_layer(layer)
         else:
             self._viewer.layers.insert(index, layer)
-        if kind in _DATA and self._sample is not None:
-            data = _DATA[kind]
-            # The scan is never written: what is read is what there is
-            saved = not unsaved or data is Data.SCAN
+        file = layer_file(kind)
+        if file is not None and self._sample is not None:
+            # An input file is never written: what is read is what there is
+            saved = not unsaved or not isinstance(file, DataFile)
             self._sample.set_fingerprint(
-                data, _fingerprint(layer, data), saved=saved
+                file.data, _fingerprint(file, layer), saved=saved
             )
-        if kind in _PARTS:
-            self._join(layer, kind)
+        if isinstance(file, DataFile):
+            self._join(layer, file)
             if unsaved and self._sample is not None:
-                self._sample.layer_changed(_PARTS[kind])
+                self._sample.layer_changed(file.TBR_part)
         return layer
 
-    def _join(self, layer, kind: Kind) -> None:
-        """Report the changes of ``layer`` to the open sample."""
-        part, data = _PARTS[kind], _DATA[kind]
+    def _join(self, layer, file: LayerFile) -> None:
+        """Report the changes of ``layer`` (showing ``file``) to the open
+        sample."""
 
         def on_change(_event=None):
             if self._sample is not None and layer in self._viewer.layers:
-                self._sample.set_fingerprint(data, _fingerprint(layer, data))
-                self._sample.layer_changed(part)
+                self._sample.set_fingerprint(
+                    file.data, _fingerprint(file, layer)
+                )
+                self._sample.layer_changed(file.TBR_part)
 
         layer.events.data.connect(on_change)
         layer.events.features.connect(on_change)
@@ -253,20 +242,44 @@ class Workspace:
             )
         self.sample = Sample(paths)
         self._loading = get_runner().submit(
-            Job("Loading", read_layers, args=(paths,), tags={JobTag.LOADING}),
+            Job(
+                "Loading",
+                read_layers,
+                args=(paths, self.sample.metadata),
+                tags={JobTag.LOADING},
+            ),
             on_partial=self._add_read_layer,
             on_finished=self._on_loaded,
         )
         return self._loading
 
-    def _add_read_layer(self, layer_data: tuple) -> None:
-        data, add_kwargs, layer_type = layer_data
-        kind = Kind(add_kwargs["metadata"][LayerKey.KIND.value])
-        layer = napari.layers.Layer.create(data, add_kwargs, layer_type)
-        path = add_kwargs["metadata"].get("path")
-        if path:
-            layer.metadata["file_path"] = path
-        self._add(kind, layer, unsaved=False)
+    def _add_read_layer(self, read: tuple) -> None:
+        """Add a layer read from the sample's ``file``: named after it, at
+        the sample's scale."""
+        file, (data, attributes, layer_type) = read
+        sample = self._sample
+        if sample is None:  # Closed while loading
+            return
+        attributes = {
+            **attributes,
+            "name": f"{sample.paths.name}.{file.name}",
+            "metadata": self.TBR_layer_metadata(file),
+        }
+        resolution = sample.metadata.get(Key.SPATIAL_RESOLUTION)
+        if resolution:
+            attributes["scale"] = [1 / resolution, 1 / resolution]
+        layer = napari.layers.Layer.create(data, attributes, layer_type)
+        self._add(file.kind, layer, unsaved=False)
+
+    def TBR_layer_metadata(self, file: LayerFile) -> dict:
+        """The sample values a read layer carries (until nothing reads them
+        from layers), with its file and stem."""
+        paths = self._sample.paths
+        return {
+            **{key.value: value for key, value in self._sample.metadata.items()},
+            "path": str(file.path(paths)),
+            TBR_LAYER_STEM: paths.stem,
+        }
 
     def _on_loaded(self, _handle: JobHandle) -> None:
         self._close_without_layers()
@@ -281,9 +294,9 @@ class Workspace:
         if self.editing is not None and self.editing not in self._viewer.layers:
             self.editing = None
         if self._sample is not None:
-            for kind, data in _DATA.items():
-                if self.find(kind) is None:
-                    self._sample.set_fingerprint(data, None)
+            for file in LAYER_FILES:
+                if self.find(file.kind) is None:
+                    self._sample.set_fingerprint(file.data, None)
         self.state_changed.emit()
         # While loading, the layers are still to come
         if self._loading is None or not self._loading.is_running:

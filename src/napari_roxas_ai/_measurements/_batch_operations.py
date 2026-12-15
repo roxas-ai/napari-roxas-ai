@@ -8,7 +8,6 @@ from PIL import Image
 
 from napari_roxas_ai._crossdating._reference._loader import ReferenceFile
 from napari_roxas_ai._jobs import Message, Progress
-from napari_roxas_ai._reader import read_cells_file, read_rings_file
 from napari_roxas_ai._saving._outputs import render_reference_plot
 from napari_roxas_ai._workspace import (
     CELLS,
@@ -146,10 +145,10 @@ class BatchMeasurer:
         metadata = METADATA.read(paths)
         cells_data = rings_data = rings_add_kwargs = None
         if self.measure_cells:
-            cells_data, _, _ = read_cells_file(cells_file_path)
+            cells_data = CELLS.read(paths)
         if self.measure_rings:
-            rings_data, rings_add_kwargs, _ = read_rings_file(
-                rings_file_path
+            rings_data, rings_add_kwargs, _ = RINGS.layer_from(
+                RINGS.read(paths), metadata
             )
 
         if metadata.get(Key.SPATIAL_RESOLUTION) is None:
@@ -239,7 +238,9 @@ class BatchMeasurer:
         """Read the rings of a sample, None if it has none."""
         if files["rings"] is None:
             return None
-        rings_data, rings_add_kwargs, _ = read_rings_file(files["rings"])
+        rings_data, rings_add_kwargs, _ = RINGS.layer_from(
+            RINGS.read(paths), METADATA.read(paths)
+        )
         return rings_data, rings_add_kwargs
 
     @staticmethod

@@ -16,6 +16,11 @@ kept: ``decode`` turns the file's bytes into the content, ``encode`` (data
 files) the content into the bytes, and ``fingerprint`` takes the fingerprint
 of the content as the file keeps it, so that saving and reading give the same
 one. Reading and writing the bytes is the same for every file (``storage``).
+
+A file whose content is shown as a napari layer (``LayerFile``: the scan,
+cells and rings) also knows its layer: its ``kind``, how to take its content
+from a layer (``content_of``) and how to make a layer of it (``layer_from``).
+It holds no layer: the workspace finds them by kind.
 """
 
 from __future__ import annotations
@@ -26,16 +31,21 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
 
-from ..keys import Data, Input, Key
+from ..keys import Data, Input, Key, Kind, Part
 from . import storage
 
 if TYPE_CHECKING:
+    from ..metadata import SampleMetadata
     from ..paths import SamplePaths
     from ..sample import SampleSnapshot
+
+# A layer's data, its attributes (napari's ``add_*`` keyword arguments) and
+# its type: napari's layer data tuple
+LayerData = tuple[Any, dict[str, Any], str]
 
 class FileState(Enum):
     # The file holds what the sample has, made from its current data
@@ -273,6 +283,23 @@ class RenderedFile(SampleFile):
             labels.append(_labels(self.needs_one_of, "or"))
         return " and ".join(labels)
 
+
+
+class LayerFile(ABC):
+    """A file whose content is shown as a napari layer (of ``kind``)."""
+
+    kind: ClassVar[Kind]
+    # What of the sample changes with the layer (until the sample reports
+    # its changes by file)
+    TBR_part: ClassVar[Part | None] = None
+
+    @abstractmethod
+    def content_of(self, layer) -> Any:
+        """The content of the file that ``layer`` shows."""
+
+    @abstractmethod
+    def layer_from(self, content, metadata: SampleMetadata) -> LayerData:
+        """A layer of ``content``, for a sample of ``metadata``."""
 
 
 # -- Fingerprints --

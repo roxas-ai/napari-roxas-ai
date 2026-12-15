@@ -12,7 +12,6 @@ from PIL import Image
 
 from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
 from napari_roxas_ai._jobs import Message, Progress
-from napari_roxas_ai._reader import read_scan_file
 from napari_roxas_ai._workspace import (
     CELLS,
     METADATA,
@@ -140,7 +139,7 @@ def segment_samples(
         )
         try:
             paths = SamplePaths.of_file(scan_file_path)
-            scan_data, _, _ = read_scan_file(scan_file_path)
+            scan_data = SCAN.read(paths)
             metadata = METADATA.read(paths)
             values = {
                 Key.SAMPLE_NAME: metadata.get(Key.SAMPLE_NAME) or paths.name

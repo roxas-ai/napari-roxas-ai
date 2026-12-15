@@ -20,6 +20,7 @@ from napari_roxas_ai._workspace import (
     RINGS,
     Key,
     Rings,
+    RingsFile,
     SamplePaths,
 )
 
@@ -427,9 +428,13 @@ def test_updates_without_measurements_read_the_rings_file(tmp_path, settings):
     rings = _rings(np.full(10, 100.0))
     stem = str(tmp_path / "S1")
     with (
+        patch.object(RingsFile, "read", autospec=True) as read,
         patch.object(
-            operations, "read_rings_file", return_value=(*rings, "labels")
-        ) as read,
+            RingsFile,
+            "layer_from",
+            autospec=True,
+            return_value=(*rings, "labels"),
+        ),
         patch.object(operations, "save_sample_annotated_image") as annotate,
         patch.object(
             operations.BatchMeasurer, "_update_reference_plot"
@@ -462,9 +467,11 @@ def test_measured_rings_go_to_the_table_not_the_rings_file(
     data, add_kwargs = _rings(np.full(3, 100.0))
     measured = add_kwargs["features"].assign(MRW=[100.0] * 3)
     with (
+        patch.object(RingsFile, "read", autospec=True),
         patch.object(
-            operations,
-            "read_rings_file",
+            RingsFile,
+            "layer_from",
+            autospec=True,
             return_value=(data, add_kwargs, "labels"),
         ),
         patch.object(

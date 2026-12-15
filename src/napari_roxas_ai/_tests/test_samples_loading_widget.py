@@ -276,7 +276,7 @@ def test_loading_adds_the_sample_layers(
 def test_failed_loading_reports_and_leaves_the_widget_usable(
     widget, sync_runner, monkeypatch
 ):
-    def failing_read_layers(paths):
+    def failing_read_layers(paths, metadata):
         yield Progress(0, 3)
         raise OSError("damaged file")
 
