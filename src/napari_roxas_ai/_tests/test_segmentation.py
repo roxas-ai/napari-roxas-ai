@@ -15,7 +15,7 @@ import torch
 from PIL import Image
 
 from napari_roxas_ai._jobs import Job, JobStatus, Message, run_job_sync
-from napari_roxas_ai._tests._sample_state import unsaved
+from napari_roxas_ai._tests._sample_state import show, unsaved
 from napari_roxas_ai._workspace import (
     CELLS,
     METADATA,
@@ -139,14 +139,15 @@ def sample_image_dir(temp_dir):
 class TestSingleSampleSegmentation:
     """Tests for single sample segmentation functionality."""
 
-    def test_added_result_layers_are_unsaved(self, make_napari_viewer, tmp_path):
-        """New segmentation layers are unsaved, recorded as segmented from
-        the scan; nothing is written."""
-        from napari_roxas_ai._segmentation import _single_sample_segmentation
-        from napari_roxas_ai._segmentation._single_sample_segmentation import (
-            SingleSampleSegmentationWidget,
+    def test_applied_segmentation_is_unsaved_and_shown(
+        self, make_napari_viewer, tmp_path
+    ):
+        """The segmentation is the sample's, unsaved, recorded as segmented
+        from the scan; the workspace shows it; nothing is written."""
+        from napari_roxas_ai._segmentation._operations import (
+            Segmentation,
+            apply_segmentation,
         )
-
         from napari_roxas_ai._tests._sample_state import unsaved
         from napari_roxas_ai._workspace import (
             Key,
@@ -160,26 +161,18 @@ class TestSingleSampleSegmentation:
         sample = Workspace.of(viewer).sample = Sample(
             SamplePaths((tmp_path / "sample_01").as_posix()), SampleMetadata()
         )
-        scan_layer = Workspace.of(viewer).add_image(Kind.SCAN, create_test_image(),
-            name="sample_01.scan",
+        show(viewer, SCAN, create_test_image())
+        segmentation = Segmentation(
+            image_shape=(100, 100),
+            cells=np.ones((100, 100), dtype=np.uint8),
+            cells_model="TEST_FAKE_CELLS.pth",
         )
-        dummy_self = MagicMock()
-        dummy_self._viewer = viewer
-        dummy_self.input_layer = scan_layer
-        dummy_self.settings = _single_sample_segmentation.SettingsManager()
-        dummy_self.cells_model_file = "TEST_FAKE_CELLS.pth"
-        dummy_self.rings_model_file = None
-        dummy_self.decay_model_file = None
 
-        results = {
-            "cells": {
-                "data": np.ones((100, 100), dtype=np.uint8),
-                "name": "sample_01.cells",
-            }
-        }
-        SingleSampleSegmentationWidget._add_result_layers(dummy_self, results)
+        tasks = apply_segmentation(sample, segmentation, 2020)
 
+        assert tasks == ["Cells (TEST_FAKE_CELLS.pth)"]
         assert unsaved(sample) == {CELLS, METADATA}
+        assert Workspace.of(viewer).find(Kind.CELLS).data.all()
         assert sample.metadata[Key.BUILT_FROM] == {
             "cells": {"scan": sample.fingerprint(SCAN)}
         }
@@ -330,25 +323,18 @@ class TestSingleSegmentationOperation:
     def test_cells_and_rings_are_segmented(self, test_image, fake_models):
         from napari_roxas_ai._segmentation._operations import segment_sample
 
-        _, results = _run(
+        _, segmentation = _run(
             segment_sample(
-                test_image,
-                Path("cells.pth"),
-                Path("rings.pth"),
-                False,
-                "s.cells",
-                "s.rings",
+                test_image, Path("cells.pth"), Path("rings.pth"), False
             )
         )
 
-        cells = results["cells"]
-        assert cells["name"] == "s.cells"
-        assert set(np.unique(cells["data"])) == {0, 1}
-        rings = results["rings"]
-        assert rings["name"] == "s.rings"
-        assert rings["data"].dtype == np.int32
+        assert segmentation.image_shape == (100, 100)
+        assert set(np.unique(segmentation.cells)) == {0, 1}
+        assert segmentation.cells_model == "cells.pth"
+        assert segmentation.rings_model == "rings.pth"
         # The dummy top boundary first, then the found ones as lists
-        assert rings["features"]["RBXY"].tolist() == [
+        assert segmentation.rings["RBXY"].tolist() == [
             [[0, 0], [0, 99]],
             [[30, 0], [30, 99]],
             [[60, 0], [60, 99]],
@@ -359,17 +345,11 @@ class TestSingleSegmentationOperation:
     ):
         from napari_roxas_ai._segmentation._operations import segment_sample
 
-        _, results = _run(
-            segment_sample(
-                test_image,
-                None,
-                Path("rings.pth"),
-                False,
-                "s.cells",
-                "s.rings",
-            )
+        _, segmentation = _run(
+            segment_sample(test_image, None, Path("rings.pth"), False)
         )
-        assert list(results) == ["rings"]
+        assert segmentation.cells is None
+        assert segmentation.rings is not None
 
 
 class FakeDecayModel:
@@ -424,18 +404,13 @@ class TestDecayAnalysis:
             "load_decay_model",
             lambda path, try_gpu: FakeDecayModel(),
         )
-        _, results = _run(
+        _, segmentation = _run(
             _operations.segment_sample(
-                test_image,
-                Path("cells.pth"),
-                None,
-                False,
-                "s.cells",
-                "s.rings",
-                Path("decay.pt"),
+                test_image, Path("cells.pth"), None, False, Path("decay.pt")
             )
         )
-        assert results["cells"]["data"].sum() == 0
+        assert segmentation.cells.sum() == 0
+        assert segmentation.decay_model == "decay.pt"
 
 
 SINGLE = "napari_roxas_ai._segmentation._single_sample_segmentation"
@@ -461,9 +436,7 @@ def single_widget(make_napari_viewer, sync_runner):
         SamplePaths("sample_01"),
         SampleMetadata({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2015}),
     )
-    Workspace.of(viewer).add_image(Kind.SCAN, create_test_image(),
-        name="sample_01.scan",
-    )
+    show(viewer, SCAN, create_test_image())
     with (
         patch(
             "napari_roxas_ai._assets_files.AssetComboBox._files",

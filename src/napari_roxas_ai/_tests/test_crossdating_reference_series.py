@@ -6,16 +6,17 @@ import pandas as pd
 import pytest
 
 from napari_roxas_ai._jobs import run_to_end
-from napari_roxas_ai._crossdating import _layer_dating
 from napari_roxas_ai._crossdating._cross_dating_plotter import CrossDatingPlotterWidget
 from napari_roxas_ai._preparation._operations import save_metadata
-from napari_roxas_ai._tests._sample_state import unsaved
+from napari_roxas_ai._tests._sample_state import as_saved, show, unsaved
 from napari_roxas_ai._workspace import (
-    Sample,
-    NO_REFERENCE_SERIES,
     METADATA,
+    NO_REFERENCE_SERIES,
+    RINGS,
+    SCAN,
     Key,
-    Kind,
+    Rings,
+    Sample,
     SamplePaths,
     Workspace,
 )
@@ -95,15 +96,9 @@ def test_without_a_crossdating_file_only_a_message_is_shown(
     make_napari_viewer, qtbot, tmp_path
 ):
     """Applying without a reference would redate the sample for nothing."""
-    import napari.layers
-
     viewer = make_napari_viewer()
     Workspace.of(viewer).sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / "S1"))))
-    Workspace.of(viewer).add(Kind.RINGS, napari.layers.Labels(
-        np.zeros((10, 10), dtype=np.uint32),
-        name="S1.rings",
-        # Searched next to the sample, not in the configured project directory
-    ))
+    show(viewer, RINGS, Rings([], (10, 10)))
     widget = CrossDatingPlotterWidget(viewer)
     viewer.window.add_dock_widget(
         widget, name="7 – Visual crossdating", area="right"
@@ -124,8 +119,6 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
     whose "RAL16A" series matches the sample in 2051-2060. Everything it
     writes stays in tmp_path.
     """
-    import napari.layers
-
     years = np.arange(1900, 2100)
     rng = np.random.RandomState(7)
     reference = rng.rand(len(years)) * 100 + 50
@@ -143,25 +136,21 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
         "spatial_resolution": 1.0,
     }), encoding="utf-8")
     paths = SamplePaths(str(tmp_path / "S1"))
-    image_width, resolution = 10, 1.0
-    layer = napari.layers.Labels(
-        np.zeros((10, image_width), dtype=np.uint32),
-        name="S1.rings",
-        features=pd.DataFrame({
-            "YEAR": np.arange(1991, 2001),
-            # Width of year Y: cells_above(Y) - cells_above(Y - 1), per pixel column
-            "cells_above": np.cumsum(widths * image_width * resolution),
-            "enabled": True,
-        }),
-    )
-    monkeypatch.setattr(
-        _layer_dating, "update_rings_geometries",
-        lambda rings_table, last_year, image_shape: (rings_table, layer.data, layer.colormap),
+    # Horizontal boundaries: the width of a ring is the distance to the
+    # boundary before it; the first ring (before 1991) is incomplete
+    image_width = 10
+    rows = 20 + np.concatenate([[0], np.cumsum(widths)])
+    rings = Rings.of(
+        pd.DataFrame(
+            {"RBXY": [[[row, 0.0], [row, image_width - 1.0]] for row in rows]}
+        ),
+        (int(np.ceil(rows[-1])) + 1, image_width),
     )
 
     viewer = make_napari_viewer()
     sample = Workspace.of(viewer).sample = run_to_end(Sample.read(paths))
-    Workspace.of(viewer).add(Kind.RINGS, layer)
+    layer = show(viewer, RINGS, rings)
+    as_saved(sample)
     widget = CrossDatingPlotterWidget(viewer)
     qtbot.addWidget(widget.native)
     widget.native.resize(1200, 800)
@@ -198,6 +187,19 @@ def test_opening_shows_the_sample_against_its_crossdating_file(crossdating):
     best = widget.overlap_picker.overlaps[0]
     assert (best.start_year, best.end_year) == (2051, 2060)
     assert _checked(widget) == [False, False, False]
+
+
+def test_the_rings_are_crossdated_with_their_layer_removed(crossdating):
+    """The layer only shows the rings: the sample still has them."""
+    viewer = crossdating.widget._viewer
+    image_shape = crossdating.sample.content(RINGS).image_shape
+    show(viewer, SCAN, np.zeros(image_shape, dtype=np.uint8))
+    as_saved(crossdating.sample)  # removing a layer asks nothing
+
+    viewer.layers.remove(crossdating.layer)
+
+    assert crossdating.widget._message_page.isHidden()
+    assert _sample_years(crossdating.widget) == (1991, 2000)
 
 
 def test_picking_an_overlap_moves_the_series_there(crossdating):
@@ -256,10 +258,13 @@ def test_selecting_a_series_records_nothing(crossdating):
 
 def test_a_sample_without_widths_only_shows_a_message(crossdating):
     """Without a red curve there is nothing to crossdate (or to apply)."""
-    widget, layer = crossdating.widget, crossdating.layer
-    features = layer.features.copy()
-    features["enabled"] = False  # No ring has a width left
-    layer.features = features
+    widget, sample = crossdating.widget, crossdating.sample
+    # One boundary: only the first ring, incomplete, without a width
+    shape = sample.content(RINGS).image_shape
+    sample.set_content(
+        RINGS,
+        Rings.of(pd.DataFrame({"RBXY": [[[20.0, 0.0], [20.0, 9.0]]]}), shape),
+    )
 
     assert widget._content_page.isHidden()
     assert "no ring widths" in widget._message.text()
@@ -273,7 +278,8 @@ def test_applying_dates_the_sample_and_records_the_series(crossdating):
 
     assert sample.metadata[Key.RINGS_OUTMOST_COMPLETE_YEAR] == 2060
     assert sample.metadata[Key.REFERENCE_SERIES] == "RAL16A"
-    assert list(layer.features["YEAR"]) == list(range(2051, 2061))
+    # (with the incomplete first ring)
+    assert list(layer.features["YEAR"]) == list(range(2050, 2061))
     # Unsaved: the dating (the ring boundaries are the same)
     assert unsaved(sample) == {METADATA}
     # The series stays where it is, now without an offset, and so does the view

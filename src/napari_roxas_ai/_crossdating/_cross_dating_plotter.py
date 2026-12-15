@@ -18,14 +18,15 @@ from napari_roxas_ai._utils._floating_dock import make_own_dock_popup
 from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
 from napari_roxas_ai._workspace import (
     NO_REFERENCE_SERIES,
+    RINGS,
     Key,
-    Kind,
+    Rings,
     Sample,
     Workspace,
 )
 from napari_roxas_ai._workspace.file_names import CROSSDATING
 
-from ._layer_dating import shift_rings_layer_years
+from ._layer_dating import shift_rings_years
 from ._analysis._agreement import crossdating_stats
 from ._analysis._labels import series_labels
 from ._analysis._overlaps import Overlap, find_best_overlaps
@@ -45,7 +46,7 @@ if TYPE_CHECKING:
 class CrossDatingPlotterWidget(Container):
     """
     Visual crossdating: shift a sample's ring widths along a reference series
-    and apply the match as its dating. Coordinates the rings layer,
+    and apply the match as its dating. Coordinates the sample's rings,
     ReferencePicker, CrossdatingTimeline and OverlapPicker.
 
     Applying sets the dating on the sample (its outmost year and reference
@@ -56,8 +57,8 @@ class CrossDatingPlotterWidget(Container):
         super().__init__()
         self._viewer = viewer
         self.plot_df: Optional[pd.DataFrame] = None
-        # The rings layer and the sample whose changes are followed
-        self._followed: Optional[tuple] = None
+        # The sample whose changes are followed
+        self._followed: Optional[Sample] = None
         self._applying = False
 
         self.reference_picker = ReferencePicker()
@@ -98,7 +99,7 @@ class CrossDatingPlotterWidget(Container):
         self._viewer.layers.events.inserted.connect(self._on_layer_change)
         self._viewer.layers.events.removed.connect(self._on_layer_change)
 
-        self._on_new_input_layer()
+        self._on_new_sample()
         self._show_page()
         make_own_dock_popup(self)
 
@@ -124,7 +125,8 @@ class CrossDatingPlotterWidget(Container):
         return page
 
     def _show_page(self) -> None:
-        """The crossdating if the rings layer can be crossdated, else why not."""
+        """The crossdating if the sample's rings can be crossdated, else why
+        not."""
         problem = self._nothing_to_crossdate()
         self._message.setText(problem or "")
         self._content_page.setVisible(problem is None)
@@ -132,22 +134,22 @@ class CrossDatingPlotterWidget(Container):
 
     def _nothing_to_crossdate(self) -> Optional[str]:
         """Why there is nothing to crossdate, if there isn't."""
-        layer = self._input_layer
-        if layer is None:
-            return "Load a rings layer to crossdate it."
-        if self._sample is None:
-            return "Open the sample through the loading widget to crossdate it."
+        sample = self._sample
+        if sample is None:
+            return "Open an image to crossdate its rings."
+        if self._rings is None:
+            return f"{sample.name} has no rings to crossdate."
         reference_file = self.reference_picker.reference_file
         if reference_file is None:
             return (
-                f"No crossdating file (*{CROSSDATING}) found for {layer.name}.\n"
+                f"No crossdating file (*{CROSSDATING}) found for {sample.name}.\n"
                 "It is looked for in the sample's folder and the folders above it."
             )
         if self.reference_picker.series_name is None:
             return f"The crossdating file {Path(reference_file.path).name} has no series."
         if self.plot_df is None:
             # E.g. all its rings are disabled, or no widths were measured
-            return f"{layer.name} has no ring widths to plot."
+            return f"{sample.name} has no ring widths to plot."
         return None
 
     def _build_top_bar(self) -> QWidget:
@@ -180,12 +182,13 @@ class CrossDatingPlotterWidget(Container):
             layout.addWidget(button.native)
         return bar
 
-    # ---------------------------------------------------------- the layer
+    # --------------------------------------------------------- the sample
 
     @property
-    def _input_layer(self) -> Optional["napari.layers.Labels"]:
-        """The rings layer in the viewer, if there is one."""
-        return Workspace.of(self._viewer).find(Kind.RINGS)
+    def _rings(self) -> Optional[Rings]:
+        """The open sample's rings, shown or not, if it has any."""
+        sample = self._sample
+        return None if sample is None else sample.content(RINGS)
 
     @property
     def _sample(self) -> Optional[Sample]:
@@ -202,23 +205,19 @@ class CrossDatingPlotterWidget(Container):
         return year if year is not None else UNDATED_OUTMOST_YEAR
 
     def _on_layer_change(self, event=None):
-        """Called when layers are added to or removed from the viewer."""
-        if self._input_layer is not None:
-            self._on_new_input_layer()
-            return
-        self._unfollow()
-        self.reference_picker.set_files([], "")
-        self._clear_plot()
+        """Layers come and go as a sample opens and closes: follow it."""
+        if self._sample is not self._followed:
+            self._on_new_sample()
 
-    def _on_new_input_layer(self):
-        """Show the rings layer in the viewer against its crossdating files."""
-        layer = self._input_layer
+    def _on_new_sample(self):
+        """Show the open sample's rings against its crossdating files."""
         sample = self._sample
-        if layer is None or sample is None:
+        if sample is None:
             self._unfollow()
-            self._show_page()
+            self.reference_picker.set_files([], "")
+            self._clear_plot()
             return
-        self._follow(layer, sample)
+        self._follow(sample)
 
         self.timeline.reset_view()
         self.timeline.set_offset(0)
@@ -234,30 +233,24 @@ class CrossDatingPlotterWidget(Container):
         if not files:
             self._update_plot()
 
-    def _follow(self, layer, sample: Sample) -> None:
-        """Redraw when the rings (their widths) or the sample's year
+    def _follow(self, sample: Sample) -> None:
+        """Redraw when the sample's rings (their widths) or its year
         change."""
-        if self._followed == (layer, sample):
+        if self._followed is sample:
             return
         self._unfollow()
-        layer.events.data.connect(self._on_rings_changed)
-        layer.events.features.connect(self._on_rings_changed)
         sample.changed.connect(self._on_sample_changed)
-        self._followed = (layer, sample)
+        self._followed = sample
 
     def _unfollow(self) -> None:
-        if self._followed is None:
-            return
-        layer, sample = self._followed
-        layer.events.data.disconnect(self._on_rings_changed)
-        layer.events.features.disconnect(self._on_rings_changed)
-        sample.changed.disconnect(self._on_sample_changed)
+        if self._followed is not None:
+            self._followed.changed.disconnect(self._on_sample_changed)
         self._followed = None
 
-    def _on_rings_changed(self, _event=None):
-        self._update_plot()
-
-    def _on_sample_changed(self, _file, keys: frozenset):
+    def _on_sample_changed(self, file, keys: frozenset):
+        if file is RINGS:
+            self._update_plot()
+            return
         if Key.RINGS_OUTMOST_COMPLETE_YEAR not in keys or self._applying:
             return
         # A new outmost year set elsewhere replaces any alignment that was
@@ -282,20 +275,20 @@ class CrossDatingPlotterWidget(Container):
 
     def _build_plot_df(self) -> Optional[pd.DataFrame]:
         """The reference series, the average and the sample's ring widths."""
-        layer = self._input_layer
+        rings = self._rings
         sample = self._sample
         reference_file = self.reference_picker.reference_file
         series_name = self.reference_picker.series_name
         if (
-            layer is None
+            rings is None
             or sample is None
             or reference_file is None
             or series_name is None
         ):
             return None
 
-        features = getattr(layer, "features", None)
-        if features is None or features.empty or "YEAR" not in features.columns:
+        features = rings.features(self._outmost_year())
+        if features.empty or "YEAR" not in features.columns:
             return None
         if "cells_above" not in features.columns:
             show_info("Cannot plot series: ring widths are not available for this sample.")
@@ -305,7 +298,10 @@ class CrossDatingPlotterWidget(Container):
             return None
 
         width_series = ring_width_series(
-            features, self._outmost_year(), layer.data.shape[1], resolution
+            features,
+            self._outmost_year(),
+            rings.image_shape[1],
+            resolution,
         )
         return reference_file.plot_df(series_name, width_series)
 
@@ -360,14 +356,14 @@ class CrossDatingPlotterWidget(Container):
 
     def _show_last_ring_year(self):
         """Show the year the sample's last ring is at with the current offset."""
-        if self.plot_df is None or self._input_layer is None:
+        if self.plot_df is None or self._rings is None:
             self.overlap_picker.set_year(None)
             return
         self.overlap_picker.set_year(self._outmost_year() + self.timeline.offset)
 
     def _on_year_entered(self, year: int):
         """Move the sample so that its last ring is at `year`."""
-        if self.plot_df is None or self._input_layer is None:
+        if self.plot_df is None or self._rings is None:
             return
         # The view stays, widened where the series sticks out of it
         self.timeline.set_offset(year - self._outmost_year())
@@ -401,7 +397,7 @@ class CrossDatingPlotterWidget(Container):
         Shift the sample series to an overlap. The view stays, widened where
         the series sticks out of it.
         """
-        if self._input_layer is None:
+        if self._rings is None:
             return
         self.timeline.set_offset(overlap.offset_for(self._outmost_year()))
 
@@ -414,22 +410,19 @@ class CrossDatingPlotterWidget(Container):
         (applying vouches for the crossdating; selecting a series does
         not). Nothing is written: the changes are saved with the sample.
         """
-        layer = self._input_layer
         sample = self._sample
-        if layer is None or sample is None:
+        if sample is None or self._rings is None:
             return
         offset = self.timeline.offset
         # The sample stays where it is shown, now dated there without an
         # offset: so do the years shown
         shown = self.timeline.x_window
-        # Back to no offset first: the layer's events below redraw the plot
+        # Back to no offset first: the sample's changes below redraw the plot
         # with the shifted years
         self.timeline.set_offset(0, show_years=shown)
         self._applying = True
         try:
-            years = shift_rings_layer_years(
-                self._viewer, sample, layer, offset
-            )
+            years = shift_rings_years(sample, offset)
             sample.set({
                 Key.REFERENCE_SERIES: (
                     self.reference_picker.series_name or NO_REFERENCE_SERIES

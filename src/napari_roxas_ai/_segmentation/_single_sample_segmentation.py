@@ -1,8 +1,6 @@
-from datetime import datetime
-from typing import TYPE_CHECKING, Any, Dict, Optional
+from typing import TYPE_CHECKING
 
 from scipy import ndimage as ndi
-import pandas as pd
 from magicgui.widgets import (
     CheckBox,
     Container,
@@ -21,24 +19,13 @@ from napari_roxas_ai._assets_files import (
     AssetComboBox,
     ensure_file,
 )
-from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 from napari_roxas_ai._settings import SettingsManager
-from napari_roxas_ai._utils import make_binary_labels_colormap
-from napari_roxas_ai._workspace import (
-    CELLS,
-    RINGS,
-    SCAN,
-    Key,
-    Kind,
-    Sample,
-    Workspace,
-    built_from,
-)
+from napari_roxas_ai._workspace import SCAN, Key, Workspace
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
-from ._operations import segment_sample
+from ._operations import Segmentation, apply_segmentation, segment_sample
 
 if TYPE_CHECKING:
     import napari
@@ -49,135 +36,6 @@ Image.MAX_IMAGE_PIXELS = None
 
 # Gap between a row's label/checkbox and its combo box
 LABEL_SPACING = 10
-
-def apply_segmentation_results_to_viewer(
-    viewer,
-    *,
-    sample: Sample,
-    results: Dict[str, Any],
-    settings,
-    input_scale,
-    cells_model_file: Optional[str] = None,
-    rings_model_file: Optional[str] = None,
-    decay_model_file: Optional[str] = None,
-) -> None:
-    """Apply segmentation outputs to the napari viewer, and the run's
-    values (models, dates, the rings' outmost year) to the sample."""
-
-    values: Dict[Key, Any] = {}
-
-    # --- CELLS ---
-    if "cells" in results:
-        cells = results["cells"]
-        cells_name = cells["name"]
-
-        cells_values = {
-            Key.CELLS_SEGMENTATION_MODEL: cells_model_file,
-            # None without the decay analysis, replacing that of an earlier run
-            Key.CELLS_DECAY_MODEL: decay_model_file,
-            Key.CELLS_SEGMENTATION_DATETIME: datetime.now().isoformat(),
-        }
-        values.update(cells_values)
-
-        cells_layer = Workspace.of(viewer).find(Kind.CELLS)
-        if cells_layer is not None:
-            cells_layer.data = cells["data"]
-            cells_layer.colormap = make_binary_labels_colormap()
-        else:
-            cells_layer = Workspace.of(viewer).add_labels(
-                Kind.CELLS,
-                cells["data"],
-                name=cells_name,
-                colormap=make_binary_labels_colormap(),
-            )
-
-        cells_layer.scale = input_scale
-
-    # --- RINGS ---
-    if "rings" in results:
-        rings = results["rings"]
-        rings_name = rings["name"]
-
-        last_year = sample.metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
-        if last_year is None:
-            last_year = int(
-                [
-                    field["default"]
-                    for field in settings.get("samples_metadata.fields")
-                    if field["id"] == Key.RINGS_OUTMOST_COMPLETE_YEAR.value
-                ][0]
-            )
-        rings_values = {
-            Key.RINGS_OUTMOST_COMPLETE_YEAR: last_year,
-            Key.RINGS_SEGMENTATION_MODEL: rings_model_file,
-            Key.RINGS_SEGMENTATION_DATETIME: datetime.now().isoformat(),
-        }
-        values.update(rings_values)
-
-        rings_layer = Workspace.of(viewer).find(Kind.RINGS)
-        if rings_layer is not None:
-            rings_layer.data = rings["data"]
-        else:
-            rings_layer = Workspace.of(viewer).add_labels(
-                Kind.RINGS,
-                rings["data"],
-                name=rings_name,
-            )
-
-        rings_layer.scale = input_scale
-
-        # Apply / merge features
-        new_df = rings.get("features", None)
-
-        if new_df is not None and not new_df.empty:
-            df = new_df.copy()
-
-            # Normalize YEAR
-            if "YEAR" not in df.columns:
-                if "ring_year" in df.columns:
-                    df = df.rename(columns={"ring_year": "YEAR"})
-                else:
-                    # Pre-fill YEAR based on last_year and number of boundaries
-                    n = len(df)
-                    df["YEAR"] = list(range(last_year - n + 1, last_year + 1))
-
-            # Ensure enabled exists
-            if "enabled" not in df.columns:
-                df["enabled"] = True
-                if len(df) > 0:
-                    df.loc[df.index[0], "enabled"] = False
-
-            # Replaces the existing features: the new boundaries (with the
-            # dummy top boundary) don't map row by row onto the old table,
-            # and YEAR / enabled are recomputed by update_rings_geometries
-        elif not rings_layer.features.empty:
-            df = rings_layer.features
-        else:
-            df = pd.DataFrame({"RBXY": [], "YEAR": [], "enabled": []})
-
-        new_rings_table, new_rings_raster, new_colormap = update_rings_geometries(
-            rings_table=df,
-            last_year=last_year,
-            image_shape=rings_layer.data.shape,
-        )
-        # Assigned, not blocked: the sample hears of the new boundaries
-        rings_layer.features = new_rings_table
-        rings_layer.data = new_rings_raster
-        rings_layer.colormap = new_colormap
-
-    # Segmented from the scan (see ``_workspace.files``)
-    scan = sample.fingerprint(SCAN)
-    if scan is not None:
-        records = {}
-        for file in (CELLS, RINGS):
-            if file.name in results:
-                records.update(built_from(file, {SCAN: scan}))
-        values[Key.BUILT_FROM] = {
-            **(sample.metadata.get(Key.BUILT_FROM) or {}),
-            **records,
-        }
-    sample.set(values)
-
 
 class SingleSampleSegmentationWidget(Container):
     def __init__(self, viewer: "napari.viewer.Viewer"):
@@ -367,14 +225,10 @@ class SingleSampleSegmentationWidget(Container):
 
         # Get the input layer
         workspace = Workspace.of(self._viewer)
-        self.input_layer = workspace.find(Kind.SCAN)
-        if self.input_layer is None:
+        if workspace.sample is None or workspace.sample.content(SCAN) is None:
             QMessageBox.warning(
                 None, "Error", "Please open a thin section image first"
             )
-            return
-        if workspace.sample is None:
-            show_info("Open the image through the loading widget first.")
             return
 
         # Check if at least one segmentation method is selected
@@ -423,11 +277,13 @@ class SingleSampleSegmentationWidget(Container):
             if not ensure_file(RINGS_MODELS.directory / self.rings_model_file):
                 return
 
-        # The layers are named after the sample
-        base_name = workspace.sample.name
-
-        def on_segmented(results: Dict[str, Any]) -> None:
-            self._add_result_layers(results)
+        def on_segmented(segmentation: Segmentation) -> None:
+            sample = Workspace.of(self._viewer).sample
+            if sample is None:
+                show_info("The sample was closed: its segmentation is dropped.")
+                return
+            # The workspace shows what the sample now holds
+            apply_segmentation(sample, segmentation, self._default_year())
             show_info("Segmentation complete")
 
         show_info("Segmentation in progress...")
@@ -436,7 +292,7 @@ class SingleSampleSegmentationWidget(Container):
                 "Segmentation",
                 segment_sample,
                 args=(
-                    self.input_layer.data,
+                    workspace.sample.content(SCAN),
                     (
                         CELLS_MODELS.directory / self.cells_model_file
                         if self.cells_model_file
@@ -448,8 +304,6 @@ class SingleSampleSegmentationWidget(Container):
                         else None
                     ),
                     self.settings.get("processing.try_to_use_gpu"),
-                    f"{base_name}.{CELLS.name}",
-                    f"{base_name}.{RINGS.name}",
                     (
                         DECAY_MODELS.directory / self.decay_model_file
                         if self.decay_model_file
@@ -461,20 +315,13 @@ class SingleSampleSegmentationWidget(Container):
             on_result=on_segmented,
         )
 
-    def _add_result_layers(self, results: Dict[str, Any]) -> None:
-        sample = Workspace.of(self._viewer).sample
-        if sample is None:
-            show_info("The sample was closed: its segmentation is dropped.")
-            return
-        input_scale = self.input_layer.scale
-        apply_segmentation_results_to_viewer(
-            self._viewer,
-            sample=sample,
-            results=results,
-            settings=self.settings,
-            input_scale=input_scale,
-            cells_model_file=self.cells_model_file,
-            rings_model_file=self.rings_model_file,
-            decay_model_file=self.decay_model_file,
+    def _default_year(self) -> int:
+        """The outmost year of rings of an undated sample (the settings')."""
+        return int(
+            [
+                field["default"]
+                for field in self.settings.get("samples_metadata.fields")
+                if field["id"] == Key.RINGS_OUTMOST_COMPLETE_YEAR.value
+            ][0]
         )
 

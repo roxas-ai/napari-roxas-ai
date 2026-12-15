@@ -87,22 +87,26 @@ def measure(
     config: dict[str, Any],
     measurement: str,
     cells_data: np.ndarray,
-    rings_table: pd.DataFrame | None,
+    rings: Rings | None,
+    outmost_year: int | None,
     sample_name: str,
     file_name: str | None = None,
 ):
     """
-    Measure a sample ("both", "cells" or "rings"; the rings need a cells
+    Measure a sample's cells and/or ``rings`` (dated from
+    ``outmost_year``): "both", "cells" or "rings" (the rings need a cells
     array of the sample's shape only). Writes nothing: returns a
     MeasurementResult. ``file_name``: the name of the sample's files (its
     tables are written with it), else ``sample_name``.
     """
     file_name = file_name or sample_name
     yield Progress(0, 1, "Measuring…")
-    measured_rings = rings_table  # the input (the output replaces it)
     cells_table, rings_table, cleaned_cells_array, cwt_vis_data = (
         measure_sample(
-            config, measurement, cells_data.astype("uint8") * 255, rings_table
+            config,
+            measurement,
+            cells_data.astype("uint8") * 255,
+            None if rings is None else rings.features(outmost_year),
         )
     )
 
@@ -144,7 +148,7 @@ def measure(
         )
         result.inputs[CELLS] = CELLS.fingerprint(measured_cells)
     if measurement in ("both", "rings"):
-        rings_fp = RINGS.fingerprint(Rings.of(measured_rings))
+        rings_fp = RINGS.fingerprint(rings)
         if rings_fp is not None:
             result.inputs[RINGS] = rings_fp
     # The files that will hold it, byte for byte (encoding a large table
@@ -162,10 +166,12 @@ MEASURED_WITH = (Key.SPATIAL_RESOLUTION, Key.SAMPLE_TYPE)
 def record_measurement(
     sample: Sample, result: MeasurementResult, values_used: dict[Key, str]
 ) -> None:
-    """Give the sample what was measured, and record what from
-    (``values_used``: the fingerprints of the ``MEASURED_WITH`` values
-    measured with). The cleaned cells (``result.cells_data``) are the
-    caller's: in the viewer, the cells layer's."""
+    """Give the sample what was measured (the cleaned cells too), and
+    record what from (``values_used``: the fingerprints of the
+    ``MEASURED_WITH`` values measured with)."""
+    if result.cells_data is not None:
+        # The cleaned cells, which were measured
+        sample.set_content(CELLS, result.cells_data)
     inputs = {**result.inputs, **values_used}
     for file, content in result.measured.items():
         sample.set_content(file, content, result.fingerprints[file])

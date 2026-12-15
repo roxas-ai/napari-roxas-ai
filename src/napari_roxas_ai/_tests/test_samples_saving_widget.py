@@ -14,25 +14,24 @@ from napari_roxas_ai._saving import (
 )
 from napari_roxas_ai._saving._operations import save_sample
 from napari_roxas_ai._workspace.files import annotated, reference_plot
-from napari_roxas_ai._tests._sample_state import as_saved, unsaved
+from napari_roxas_ai._tests._sample_state import as_saved, show, unsaved
 from napari_roxas_ai._workspace import (
-    Sample,
+    CELLS,
     CELLS_TABLE,
     CWT,
     METADATA,
+    RINGS,
     RINGS_TABLE,
     SCAN,
     AnnotatedImageFile,
     Drawn,
     FileState,
     Key,
-    Kind,
     ReferencePlotFile,
+    Rings,
+    Sample,
     SamplePaths,
     Workspace,
-    CELLS,
-    RINGS,
-    Rings,
     built_from,
 )
 
@@ -212,7 +211,7 @@ def test_nothing_to_save_is_reported(viewer, sample, messages):
 def test_the_sample_is_saved(viewer, sample, sync_runner, messages, tmp_path):
     ws = Workspace.of(viewer)
     ws.sample = sample
-    ws.add_labels(Kind.CELLS, np.zeros((10, 10), dtype=np.uint8))
+    show(viewer, CELLS, np.zeros((10, 10), dtype=np.uint8))
 
     handle = start_saving(viewer)
 
@@ -327,7 +326,7 @@ def test_the_lights_follow_the_sample(viewer, sample, sync_runner):
     widget = SamplesSavingWidget(viewer)
 
     # A new cells layer: unsaved, Save enabled
-    ws.add_labels(Kind.CELLS, np.zeros((10, 10), dtype=np.uint8))
+    show(viewer, CELLS, np.zeros((10, 10), dtype=np.uint8))
     sample.built(SEGMENTED)
     assert widget.states["Cells"] is FileState.UNSAVED
     assert color(FileState.UNSAVED) in shown_lights(widget)["Cells"]
@@ -382,7 +381,7 @@ def test_measurements_of_changed_cells_are_out_of_date(
     )
     ws = Workspace.of(viewer)
     ws.sample = run_to_end(Sample.read(SamplePaths((tmp_path / "s1").as_posix())))
-    cells = ws.add_labels(Kind.CELLS, cells_data)
+    show(viewer, CELLS, cells_data)
     as_saved(ws.sample)
     widget = SamplesSavingWidget(viewer)
     assert widget.states["Cells table"] is FileState.SAVED
@@ -390,7 +389,7 @@ def test_measurements_of_changed_cells_are_out_of_date(
 
     edited = cells_data.copy()
     edited[0, 0] = 1
-    cells.data = edited
+    ws.sample.set_content(CELLS, edited)
 
     assert widget.states["Cells table"] is FileState.OUTDATED
     assert widget.states["CWT circles"] is FileState.OUTDATED
@@ -404,7 +403,7 @@ def test_measurements_of_changed_cells_are_out_of_date(
     assert not widget._save_button.enabled
 
     # Back as measured: green again (the cells unsaved)
-    cells.data = cells_data
+    ws.sample.set_content(CELLS, cells_data)
     assert widget.states["Cells table"] is FileState.SAVED
 
 
@@ -417,11 +416,7 @@ def test_rendered_files_are_orange_when_save_redraws_them(viewer, sample):
     # No rings to draw them from
     assert widget.states["Reference plot"] is FileState.MISSING
 
-    ws.add_labels(
-        Kind.RINGS,
-        np.zeros((10, 10), dtype=np.uint8),
-        features=rings_features(),
-    )
+    show(viewer, RINGS, Rings.of(rings_features(), (10, 10)))
     assert widget.states["Reference plot"] is FileState.REDRAWN
     # Yellow, like unsaved: either way Save brings it up to date
     assert color(FileState.UNSAVED) in shown_lights(widget)["Reference plot"]

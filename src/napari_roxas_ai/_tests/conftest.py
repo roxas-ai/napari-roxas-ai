@@ -42,6 +42,25 @@ def no_unanswered_dialogs(monkeypatch):
         monkeypatch.setattr(QMessageBox, name, unanswered)
 
 
+
+@pytest.fixture(autouse=True)
+def layers_drawn_from_the_sample(monkeypatch):
+    """
+    The scan, cells and rings layers show the sample: changing one but
+    through the sample (``set_content`` / ``set``) fails the test.
+    """
+    from napari_roxas_ai._workspace import workspace
+
+    changed = []
+    monkeypatch.setattr(workspace, "_changed_outside", changed.append)
+    yield
+    if changed:
+        names = sorted({layer.name for layer in changed})
+        pytest.fail(
+            f"Data layers changed outside the sample: {names}", pytrace=False
+        )
+
+
 @pytest.fixture
 def sync_runner(monkeypatch):
     """

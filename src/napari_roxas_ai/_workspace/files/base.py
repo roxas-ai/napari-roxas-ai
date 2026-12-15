@@ -18,9 +18,9 @@ of the content as the file keeps it, so that saving and reading give the same
 one. Reading and writing the bytes is the same for every file (``storage``).
 
 A file whose content is shown as a napari layer (``LayerFile``: the scan,
-cells and rings) also knows its layer: its ``kind``, how to take its content
-from a layer (``content_of``) and how to make a layer of it (``layer_from``).
-It holds no layer: the workspace finds them by kind.
+cells and rings) also knows its layer: its ``kind`` and how to make a layer
+of its content (``layer_from``). It holds no layer: the workspace draws them
+from the sample, never reading them back.
 
 A file is made from other files (``HeldFile``) and metadata values (``Key``):
 its inputs (``Input``), named in ``Key.BUILT_FROM`` by the file's name or
@@ -336,10 +336,6 @@ class LayerFile(ABC):
     """A file whose content is shown as a napari layer (of ``kind``)."""
 
     kind: ClassVar[Kind]
-
-    @abstractmethod
-    def content_of(self, layer) -> Any:
-        """The content of the file that ``layer`` shows."""
 
     @abstractmethod
     def layer_from(self, content, metadata: SampleMetadata) -> LayerData:

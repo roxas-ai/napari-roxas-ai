@@ -10,7 +10,12 @@ from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
 from napari_roxas_ai._jobs import Job, JobStatus, run_job_sync, run_to_end
 from napari_roxas_ai._saving._operations import save_sample
 from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
-from napari_roxas_ai._tests._sample_state import as_saved, states, unsaved
+from napari_roxas_ai._tests._sample_state import (
+    as_saved,
+    show,
+    states,
+    unsaved,
+)
 from napari_roxas_ai._workspace import (
     FileState,
     Key,
@@ -22,6 +27,7 @@ from napari_roxas_ai._workspace import (
     Workspace,
     built_from,
     file_states,
+    kind_of,
     files,
 )
 
@@ -658,7 +664,7 @@ def test_closing_the_sample_removes_its_generated_layers(
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
     ws.sample = run_to_end(Sample.read(SamplePaths("tree")))
-    rings = ws.add_labels(Kind.RINGS, np.zeros((4, 4), dtype=np.uint8))
+    rings = show(viewer, files.RINGS, files.Rings([], (4, 4)))
     ws.add_points(Kind.RINGS_YEARS, name="years")
     ws.add_shapes(Kind.CWT_CIRCLES, name="circles")
     # The editors' working layers are not generated: theirs to remove
@@ -670,7 +676,7 @@ def test_closing_the_sample_removes_its_generated_layers(
     assert list(viewer.layers) == [edit]
 
 
-def test_read_layers_are_saved_and_their_changes_are_the_samples(
+def test_read_layers_are_saved_and_show_the_samples_changes(
     project, make_napari_viewer, sync_runner
 ):
     measured_sample(project)
@@ -684,34 +690,38 @@ def test_read_layers_are_saved_and_their_changes_are_the_samples(
     assert not ws.is_unsaved
 
     cells = ws.find(Kind.CELLS)
-    original = cells.data
-    cells.data = np.ones((4, 4), dtype=int)
+    original = sample.content(files.CELLS)
+    sample.set_content(files.CELLS, np.ones((4, 4), dtype=int))
 
     assert unsaved(sample) == {files.CELLS}
+    assert cells.data.all()  # the layer shows them
     # The measurements are kept
     assert sample.content(files.CELLS_TABLE) is not None
     assert sample.content(files.CWT) is not None
     assert sample.content(files.RINGS_TABLE) is not None
 
     # The same cells again: saved
-    cells.data = original.copy()
+    sample.set_content(files.CELLS, original.copy())
     assert not sample.is_unsaved
+    assert not cells.data.any()
 
 
 def test_ring_years_are_no_change_of_the_rings(project, make_napari_viewer):
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
     sample = ws.sample = measured_sample(project)
-    rings = ws.add_labels(
-        Kind.RINGS, np.zeros((4, 4), dtype=np.uint8), features=rings_of()
-    )
+    rings = show(viewer, files.RINGS, files.Rings.of(rings_of(), (4, 4)))
     as_saved(sample)
 
-    rings.features = rings_of(year=2010)
-    assert not sample.is_unsaved
+    sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2010})
+    # The tables are renumbered, the rings are the same
+    assert files.RINGS not in unsaved(sample)
+    assert rings.features["YEAR"].max() == 2010  # redrawn with its years
 
-    rings.features = rings_of([[2.0, 0.0], [2.0, 3.0]], year=2010)
-    assert unsaved(sample) == {files.RINGS}
+    sample.set_content(
+        files.RINGS, files.Rings.of(rings_of([[2.0, 0.0], [2.0, 3.0]]), (4, 4))
+    )
+    assert files.RINGS in unsaved(sample)
 
 
 def test_out_of_date_measurements_stay_so_after_saving_and_reloading(
@@ -730,12 +740,10 @@ def test_out_of_date_measurements_stay_so_after_saving_and_reloading(
         ws.sample.saved(save(ws.snapshot()))
 
     sample = ws.sample = measured_sample(project)
-    ws.add_labels(Kind.CELLS, CELLS)
+    show(viewer, files.CELLS, CELLS)
     # Rings as the plugin makes them (completed to the image's edges)
     features, _, _ = update_rings_geometries(rings_of(), 2000, (4, 4))
-    ws.add_labels(
-        Kind.RINGS, np.zeros((4, 4), dtype=np.uint8), features=features
-    )
+    show(viewer, files.RINGS, files.Rings.of(features, (4, 4)))
     # As segmentation records them
     sample.built(
         {
@@ -755,7 +763,7 @@ def test_out_of_date_measurements_stay_so_after_saving_and_reloading(
 
     edited = CELLS.copy()
     edited[3, 3] = 1
-    ws.find(Kind.CELLS).data = edited
+    ws.sample.set_content(files.CELLS, edited)
     assert states(ws)["cells_table"] is FileState.OUTDATED
     save_open_sample()
     # The out of date files are kept
@@ -766,6 +774,28 @@ def test_out_of_date_measurements_stay_so_after_saving_and_reloading(
     reopen()
     assert states(ws)["cells_table"] is FileState.OUTDATED
     assert states(ws)["rings_table"] is FileState.OUTDATED
+
+
+def test_data_layers_are_drawn_in_their_order(make_napari_viewer):
+    """Scan, cells, rings from the bottom, whatever order they come in:
+    a removed layer comes back at its place, not on top."""
+    viewer = make_napari_viewer()
+    cells = np.zeros((4, 4), dtype=np.uint8)
+    show(viewer, files.RINGS, files.Rings([], (4, 4)))
+    cells_layer = show(viewer, files.CELLS, cells)
+    show(viewer, files.SCAN, cells)
+    viewer.add_points(name="other")  # e.g. the CWT circles
+    as_saved(Workspace.of(viewer).sample)  # removing a layer asks nothing
+
+    def kinds():
+        return [kind_of(layer) for layer in viewer.layers]
+
+    assert kinds() == [Kind.SCAN, Kind.CELLS, Kind.RINGS, None]
+
+    viewer.layers.remove(cells_layer)
+    Workspace.of(viewer).sample.set_content(files.CELLS, cells.copy() + 1)
+
+    assert kinds() == [Kind.SCAN, Kind.CELLS, Kind.RINGS, None]
 
 
 def test_unapplied_edits_are_unsaved_until_their_layer_goes(
@@ -785,7 +815,7 @@ def test_unapplied_edits_are_unsaved_until_their_layer_goes(
 def test_view_only_layers_can_be_selected_but_not_edited(make_napari_viewer):
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
-    cells = ws.add_labels(Kind.CELLS, np.zeros((4, 4), dtype=np.uint8))
+    cells = show(viewer, files.CELLS, np.zeros((4, 4), dtype=np.uint8))
     edit = ws.add_labels(Kind.CELLS_EDIT, np.zeros((4, 4), dtype=np.uint8))
 
     assert not cells.editable

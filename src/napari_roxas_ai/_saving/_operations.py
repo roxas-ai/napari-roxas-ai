@@ -61,5 +61,5 @@ def save_sample(snapshot: SampleSnapshot):
         metadata = snapshot.metadata.with_values({**values, **records})
         METADATA.write(paths, metadata)
         written[METADATA] = METADATA.fingerprint(metadata)
-    yield Progress(total, total)
+    yield Progress(total, total, "Saving metadata…")
     return SaveResult(written=written, values=values, drawn=drawn, notes=notes)

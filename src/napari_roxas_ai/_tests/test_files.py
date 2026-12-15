@@ -296,8 +296,6 @@ def test_the_scan_is_an_image_layer():
     data, attributes, layer_type = SCAN.layer_from(pixels, SampleMetadata())
 
     assert layer_type == "image" and data is pixels and attributes == {}
-    layer = napari.layers.Layer.create(data, attributes, layer_type)
-    assert SCAN.content_of(layer) is layer.data
 
 
 def test_the_cells_are_a_labels_layer():
@@ -309,8 +307,6 @@ def test_the_cells_are_a_labels_layer():
     assert layer_type == "labels" and data is cells
     # The measurements are the sample's, not the layer's
     assert "features" not in attributes
-    layer = napari.layers.Layer.create(data, attributes, layer_type)
-    assert CELLS.fingerprint(CELLS.content_of(layer)) == CELLS.fingerprint(cells)
 
 
 def test_the_rings_layer_rasterizes_the_rings_by_year():
@@ -329,9 +325,9 @@ def test_the_rings_layer_rasterizes_the_rings_by_year():
     assert data.shape == (20, 10)
     assert data[8, 5] == 2020  # between the boundaries: the complete ring
     assert data[2, 5] != 2019  # the first ring is incomplete
-    # The layer shows the rings it was made from
+    # The layer shows the rings it was made from (the editors read them)
     layer = napari.layers.Layer.create(data, attributes, layer_type)
-    shown = RINGS.content_of(layer)
+    shown = Rings.of(layer.features, layer.data.shape)
     assert shown.image_shape == (20, 10)
     assert RINGS.fingerprint(shown) == RINGS.fingerprint(rings)
 

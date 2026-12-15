@@ -28,9 +28,6 @@ class ScanFile(InputFile, LayerFile):
 
     kind = Kind.SCAN
 
-    def content_of(self, layer) -> np.ndarray:
-        return layer.data
-
     def layer_from(self, content: np.ndarray, metadata) -> LayerData:
         return content, {}, "image"
 
@@ -48,9 +45,6 @@ class CellsFile(DataFile, LayerFile):
     is a labels array, cells where it is not 0: a labels layer."""
 
     kind = Kind.CELLS
-
-    def content_of(self, layer) -> np.ndarray:
-        return layer.data
 
     def layer_from(self, content: np.ndarray, metadata) -> LayerData:
         colormap = make_binary_labels_colormap(create_random_color=False)

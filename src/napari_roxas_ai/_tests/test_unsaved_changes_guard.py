@@ -3,8 +3,15 @@ import pytest
 from qtpy.QtWidgets import QMessageBox
 
 from napari_roxas_ai._jobs import run_to_end
-from napari_roxas_ai._tests._sample_state import as_saved
-from napari_roxas_ai._workspace import Key, Kind, Sample, SamplePaths, Workspace
+from napari_roxas_ai._tests._sample_state import as_saved, show
+from napari_roxas_ai._workspace import (
+    CELLS,
+    Key,
+    Kind,
+    Sample,
+    SamplePaths,
+    Workspace,
+)
 
 
 @pytest.fixture
@@ -34,9 +41,7 @@ def _viewer_with_cells(make_napari_viewer, tmp_path, name, dirty):
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
     ws.sample = run_to_end(Sample.read(SamplePaths((tmp_path / "sample").as_posix())))
-    layer = ws.add_labels(
-        Kind.CELLS, np.zeros((5, 5), dtype=np.uint8), name=name
-    )
+    layer = show(viewer, CELLS, np.zeros((5, 5), dtype=np.uint8))
     if not dirty:
         as_saved(ws.sample)
     viewer.layers.selection = {layer}

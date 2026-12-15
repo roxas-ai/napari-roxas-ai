@@ -152,14 +152,16 @@ class Sample:
         it reads; returns the sample."""
         sample = cls(paths, SampleMetadata())
         total = len(_HELD)
+        message = f"Loading {paths.name}"
         for step, file in enumerate(_HELD):
             path = file.path(paths)
             if path is not None and path.exists():
-                yield Progress(step, total, f"Loading {path.name}")
+                message = f"Loading {path.name}"
+                yield Progress(step, total, message)
             loaded = file.load(paths)
             if loaded is not None:
                 sample._hold(file, *loaded)
-        yield Progress(total, total)
+        yield Progress(total, total, message)
         # As read
         sample._on_disk.update(sample._current)
         return sample

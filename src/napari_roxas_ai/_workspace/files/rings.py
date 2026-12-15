@@ -72,9 +72,6 @@ class RingsFile(DataFile, LayerFile):
 
     kind = Kind.RINGS
 
-    def content_of(self, layer) -> Rings:
-        return Rings.of(layer.features, layer.data.shape)
-
     def layer_from(self, content: Rings, metadata) -> LayerData:
         features = content.features(
             metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)

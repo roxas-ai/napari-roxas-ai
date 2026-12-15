@@ -15,7 +15,7 @@ from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._settings._settings_widget import SettingsWidget
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
-from napari_roxas_ai._workspace import CWT, Key, Kind, Sample, Workspace
+from napari_roxas_ai._workspace import CELLS, CWT, RINGS, Key, Kind, Sample, Workspace
 from ._actions import start_measuring
 
 import numpy as np
@@ -371,9 +371,8 @@ def show_cwt_circles(viewer: "napari.viewer.Viewer", sample: Sample) -> None:
 
 
 def _draw_cwt_circles(viewer, sample: Sample) -> None:
-    cells_layer = Workspace.of(viewer).find(Kind.CELLS)
     create_or_update_cwt_circles_layer(
-        viewer, sample, scale=getattr(cells_layer, "scale", None)
+        viewer, sample, scale=Workspace.of(viewer).scale()
     )
 
 
@@ -420,18 +419,6 @@ class SingleSampleMeasurementsWidget(Container):
         """Open SettingsWidget as a floating window centered on the active screen with measurements expanded."""
         SettingsWidget.open_floating(self._viewer, section_name="measurements")
 
-    @property
-    def _cells_layer(self) -> Optional["napari.layers.Labels"]:
-        return Workspace.of(self._viewer).find(Kind.CELLS)
-
-    @property
-    def _rings_layer(self) -> Optional["napari.layers.Labels"]:
-        return Workspace.of(self._viewer).find(Kind.RINGS)
-
-    @property
-    def _scan_layer(self) -> Optional["napari.layers.Image"]:
-        return Workspace.of(self._viewer).find(Kind.SCAN)
-
     def _run_analysis(self) -> JobHandle | None:
         """Measure the open sample; None when nothing was started."""
         measure_cells = self._measure_cells_checkbox.value
@@ -440,17 +427,21 @@ class SingleSampleMeasurementsWidget(Container):
             show_info("Please select at least one measurement (cells or rings).")
             return None
 
-        cells_layer = self._cells_layer
-        if measure_cells and cells_layer is None:
+        # What the open sample holds (shown or not)
+        sample = Workspace.of(self._viewer).sample
+        if sample is None:
+            show_info("No image is open. Please load one first.")
+            return None
+        if measure_cells and sample.content(CELLS) is None:
             show_info(
-                "Cells layer not found in the viewer. Please load the cells layer first or uncheck 'Measure Cells'."
+                f"{sample.name} has no cells. Segment them first or uncheck "
+                "'Measure Cells'."
             )
             return None
-
-        rings_layer = self._rings_layer
-        if measure_rings and rings_layer is None:
+        if measure_rings and sample.content(RINGS) is None:
             show_info(
-                "Rings layer not found in the viewer. Please load the rings layer first or uncheck 'Measure Rings'."
+                f"{sample.name} has no rings. Segment them first or uncheck "
+                "'Measure Rings'."
             )
             return None
 
@@ -462,10 +453,6 @@ class SingleSampleMeasurementsWidget(Container):
             measurement = "rings"
 
         # Scale and sample type: from the open sample
-        sample = Workspace.of(self._viewer).sample
-        if sample is None:
-            show_info("No image is open. Please load one first.")
-            return None
         spatial_resolution = sample.metadata.get(Key.SPATIAL_RESOLUTION)
         sample_type = sample.metadata.get(Key.SAMPLE_TYPE)
         if spatial_resolution is None or sample_type is None:
@@ -511,6 +498,4 @@ class SingleSampleMeasurementsWidget(Container):
 
         # The circles of the new measurements are drawn once they are in
         show_cwt_circles(self._viewer, sample)
-        return start_measuring(
-            measurement, config, cells_layer, rings_layer, sample
-        )
+        return start_measuring(measurement, config, sample)

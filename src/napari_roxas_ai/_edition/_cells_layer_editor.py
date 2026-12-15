@@ -24,7 +24,7 @@ from napari_roxas_ai._napari_patches import (
     enable_view_culling,
 )
 from napari_roxas_ai._settings import SettingsManager
-from napari_roxas_ai._workspace import Kind, Workspace, kind_of
+from napari_roxas_ai._workspace import CELLS, Kind, Workspace, kind_of
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from ._operations import vectorize_cells
@@ -107,9 +107,10 @@ def fill_cells_holes(cells_raster: np.ndarray) -> np.ndarray:
 
 class CellsLayerEditorWidget(Container):
     @property
-    def _input_layer(self) -> Optional["napari.layers.Labels"]:
-        """The cells layer in the viewer, if there is one."""
-        return self._workspace.find(Kind.CELLS)
+    def _cells(self) -> Optional[np.ndarray]:
+        """The open sample's cells, shown or not, if it has any."""
+        sample = self._workspace.sample
+        return None if sample is None else sample.content(CELLS)
 
     @property
     def _workspace(self) -> Workspace:
@@ -235,17 +236,20 @@ class CellsLayerEditorWidget(Container):
         self._update_edit_button_state()
 
     def _on_layer_removed(self, event) -> None:
-        """Cancel the edit session when its input or working layer is removed."""
-        if self._is_editing and (
-            event.value is self.input_layer
-            or kind_of(event.value) is Kind.CELLS_EDIT
-        ):
+        """Cancel the edit session when its working layer or the sample goes.
+
+        Removing the cells layer only hides the cells: the session edits the
+        sample's cells and goes on, unless that removal closed the sample.
+        """
+        if self._is_editing:
             # Deferred: removing layers while napari is still removing the
             # selected ones makes napari fail on the already removed layers
-            QTimer.singleShot(0, self._cancel_if_editing)
+            QTimer.singleShot(0, self._cancel_if_orphaned)
 
-    def _cancel_if_editing(self) -> None:
-        if self._is_editing:
+    def _cancel_if_orphaned(self) -> None:
+        if self._is_editing and (
+            self._get_edit_layer() is None or self._cells is None
+        ):
             self._cancel_cells_geometries()
 
     def _update_edit_button_state(self, *args) -> None:
@@ -452,11 +456,16 @@ class CellsLayerEditorWidget(Container):
             show_warning("Please apply or cancel active ring edits before editing cells.")
             return
 
-        # Get the selected input layer
-        input_layer = self._input_layer
-        if not input_layer:
-            QMessageBox.warning(None, "Error", "No cells layer found in the viewer")
+        cells = self._cells
+        if cells is None:
+            show_warning(
+                "No image is open."
+                if self._workspace.sample is None
+                else f"{self._workspace.sample.name} has no cells to edit. "
+                "Segment them first."
+            )
             return
+        scale = self._workspace.scale()
 
         # --- LAYER VISIBILITY MANAGEMENT ---
         # Hide the rings, their years and the CWT circles to reduce clutter
@@ -470,8 +479,6 @@ class CellsLayerEditorWidget(Container):
                 layer.visible = False
 
         self._edition_mode = self._edition_mode_choice.value
-        self.input_layer = input_layer
-
 
         if self._edition_mode == "Raster":
             # Update button visibility
@@ -481,10 +488,13 @@ class CellsLayerEditorWidget(Container):
             self._cancel_cells_geometries_button.visible = True
             self._apply_cells_geometries_button.visible = True
 
-            self._layer_visibility_states[self.input_layer] = (
-                self.input_layer.visible
-            )
-            self.input_layer.visible = False
+            # The cells layer, if shown, would hide the working layer
+            cells_layer = self._workspace.find(Kind.CELLS)
+            if cells_layer is not None:
+                self._layer_visibility_states[cells_layer] = (
+                    cells_layer.visible
+                )
+                cells_layer.visible = False
 
             colormap = defaultdict(lambda: [0, 0, 0, 0])
             colormap[1] = self.settings.get("vectorization.cells_face_color")
@@ -492,9 +502,9 @@ class CellsLayerEditorWidget(Container):
             # Create working layer with a copy - original layer stays untouched
             work_layer = Workspace.of(self._viewer).add_labels(
                 Kind.CELLS_EDIT,
-                self.input_layer.data.copy(),
+                cells.copy(),
                 name="Cells Modification",
-                scale=self.input_layer.scale,
+                scale=scale,
                 colormap=colormap,
             )
 
@@ -528,7 +538,7 @@ class CellsLayerEditorWidget(Container):
                     edge_width=settings.get("vectorization.cells_edge_width"),
                     opacity=1,
                     name="Cells Modification",
-                    scale=self.input_layer.scale,
+                    scale=scale,
                     ndim=2,
                 )
                 Workspace.of(self._viewer).add(Kind.CELLS_EDIT, work_layer)
@@ -562,7 +572,7 @@ class CellsLayerEditorWidget(Container):
                 Job(
                     "Vectorization",
                     vectorize_cells,
-                    args=(self.input_layer.data, tolerance),
+                    args=(cells, tolerance),
                     tags={JobTag.VECTORIZATION},
                 ),
                 on_result=_on_vectorization_finished,
@@ -621,8 +631,8 @@ class CellsLayerEditorWidget(Container):
             # Rasterize the new shapes. Each polygon is filled individually so
             # overlapping polygons are combined (OR) instead of being toggled
             # by the even-odd rule (XOR) of filling all contours at once.
-            new_cells_raster = np.zeros_like(self.input_layer.data).astype(
-                "uint8"
+            new_cells_raster = np.zeros_like(
+                self._cells, dtype="uint8"
             )
             for shape in new_cells_shapes:
                 cv2.drawContours(new_cells_raster, [shape], -1, 1, -1)
@@ -633,8 +643,9 @@ class CellsLayerEditorWidget(Container):
 
         self._reset_undo_history()
 
-        # The new cells: their measurements (and CWT circles) are cleared
-        self.input_layer.data = new_cells_raster
+        # The sample's new cells (the workspace draws them); their
+        # measurements are out of date until measured again
+        self._workspace.sample.set_content(CELLS, new_cells_raster)
 
         # Reset the button visibility
         self._edition_mode_choice.visible = True

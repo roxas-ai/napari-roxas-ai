@@ -3,8 +3,9 @@ import pandas as pd
 import pytest
 from napari.layers import Shapes
 
+from napari_roxas_ai._workspace import RINGS, Rings, SCAN
 from napari_roxas_ai._jobs import run_to_end
-from napari_roxas_ai._tests._sample_state import as_saved
+from napari_roxas_ai._tests._sample_state import as_saved, show
 from napari_roxas_ai._edition import _rings_layer_editor
 from napari_roxas_ai._edition._rings_layer_editor import (
     UNDO_HISTORY_LIMIT,
@@ -51,12 +52,7 @@ def _add_rings_layer(viewer):
             "enabled": [False, True, True],
         }
     )
-    layer = workspace.add_labels(
-        Kind.RINGS,
-        np.zeros(shape, dtype=np.int32),
-        name="sample.rings",
-        features=features,
-    )
+    layer = show(viewer, RINGS, Rings.of(features, shape))
     # As loaded: saved
     as_saved(workspace.sample)
     return layer
@@ -630,6 +626,32 @@ def test_removing_session_layer_cancels_edit_session(
     assert not widget._edit_tools.visible
 
 
+def test_the_rings_are_edited_with_their_layer_removed(
+    make_napari_viewer, qtbot
+):
+    """The layer only shows the rings: the sample still has them, and
+    applying shows them again."""
+    from napari_roxas_ai._workspace import Kind, Workspace
+
+    viewer = make_napari_viewer()
+    rings_layer = _add_rings_layer(viewer)
+    sample = Workspace.of(viewer).sample
+    image_shape = sample.content(RINGS).image_shape
+    show(viewer, SCAN, np.zeros(image_shape, dtype=np.uint8))
+    as_saved(sample)  # removing a layer asks nothing
+    viewer.layers.remove(rings_layer)
+    widget = RingsLayerEditorWidget(viewer)
+    widget.show()
+
+    widget._edit_rings_geometries()
+    assert widget._is_editing
+    assert len(Workspace.of(viewer).find(Kind.RINGS_EDIT).data) == 3
+    widget._apply_rings_geometries()
+
+    assert len(sample.content(RINGS).boundaries) == 3
+    assert Workspace.of(viewer).find(Kind.RINGS) is not None
+
+
 def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
@@ -988,7 +1010,7 @@ def test_rings_drawn_from_scratch_are_made_from_the_scan(make_napari_viewer):
     viewer = make_napari_viewer()
     workspace = Workspace.of(viewer)
     workspace.sample = run_to_end(Sample.read(SamplePaths("sample")))
-    workspace.add_image(Kind.SCAN, np.zeros((60, 50), dtype=np.uint8))
+    show(viewer, SCAN, np.zeros((60, 50), dtype=np.uint8))
     widget = RingsLayerEditorWidget(viewer)
     widget.show()
     widget._edit_rings_geometries()

@@ -114,25 +114,18 @@ class BatchMeasurer:
             if self.measure_cells
             else np.zeros(rings.image_shape, dtype="uint8")
         )
-        rings_table = (
-            rings.features(metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR))
-            if self.measure_rings
-            else None
-        )
         values_used = {key: sample.fingerprint(key) for key in MEASURED_WITH}
         result = run_to_end(
             measure(
                 config,
                 measurement,
                 cells_data,
-                rings_table,
+                rings if self.measure_rings else None,
+                metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR),
                 sample.name,
                 file_name=sample.paths.name,
             )
         )
-        if result.cells_data is not None:
-            # The cleaned cells, which were measured
-            sample.set_content(CELLS, result.cells_data)
         record_measurement(sample, result, values_used)
         return task
 
