@@ -17,6 +17,8 @@ from napari_roxas_ai._workspace import (
     Input,
     Key,
     Rings,
+    Sample,
+    built_from,
 )
 
 from .._utils._version_utils import (
@@ -151,6 +153,24 @@ def measure(
         result.fingerprints[file] = file.fingerprint(content)
     yield Progress(1, 1)
     return result
+
+
+# The metadata values the measurement config takes
+MEASURED_WITH = (Key.SPATIAL_RESOLUTION, Key.SAMPLE_TYPE)
+
+
+def record_measurement(
+    sample: Sample, result: MeasurementResult, values_used: dict[Key, str]
+) -> None:
+    """Give the sample what was measured, and record what from
+    (``values_used``: the fingerprints of the ``MEASURED_WITH`` values
+    measured with). The cleaned cells (``result.cells_data``) are the
+    caller's: in the viewer, the cells layer's."""
+    inputs = {**result.inputs, **values_used}
+    for file, content in result.measured.items():
+        sample.set_content(file, content, result.fingerprints[file])
+        sample.built(built_from(file, inputs))
+    sample.set(result.values)
 
 
 def _cells_layer_data(original: np.ndarray, cleaned: np.ndarray) -> np.ndarray:

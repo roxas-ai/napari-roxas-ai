@@ -10,8 +10,15 @@ import pytest
 from PIL import Image
 
 from napari_roxas_ai._job_runner import _runner
-from napari_roxas_ai._jobs import Job, JobStatus, Message, run_job_sync
+from napari_roxas_ai._jobs import (
+    Job,
+    JobStatus,
+    Message,
+    run_job_sync,
+    run_to_end,
+)
 from napari_roxas_ai._measurements import _batch_operations as operations
+from napari_roxas_ai._measurements import _operations as measuring
 from napari_roxas_ai._measurements import _batch_sample_measurements as module
 from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
 from napari_roxas_ai._workspace import (
@@ -23,6 +30,7 @@ from napari_roxas_ai._workspace import (
     FileState,
     Key,
     Rings,
+    Sample,
     SampleMetadata,
     SamplePaths,
     SampleSnapshot,
@@ -377,7 +385,7 @@ def _saved_sample(stem, rings):
     )
     paths = SamplePaths(stem)
     RINGS.write(paths, rings)
-    scan = {SCAN: SampleSnapshot.read(paths).fingerprint(SCAN)}
+    scan = {SCAN: SCAN.load(paths)[1]}
     metadata = SampleMetadata().with_values(
         {
             Key.SPATIAL_RESOLUTION: SPATIAL_RESOLUTION,
@@ -393,7 +401,7 @@ def _saved_sample(stem, rings):
 def _states(paths):
     return {
         file.name: status.state
-        for file, status in file_states(SampleSnapshot.read(paths))
+        for file, status in file_states(run_to_end(Sample.read(paths)).snapshot())
     }
 
 
@@ -433,7 +441,7 @@ def test_measured_rings_go_to_the_table_not_the_rings_file(
     rings_file = paths.rings.read_bytes()
     measured = rings.features(OUTMOST_YEAR).assign(MRW=[100.0] * 3)
     with patch.object(
-        operations,
+        measuring,
         "measure_sample",
         return_value=(pd.DataFrame(), measured, None, None),
     ):
@@ -464,7 +472,7 @@ def test_each_processed_file_is_reported(tmp_path, settings):
         patch.object(
             operations.BatchMeasurer,
             "_measure",
-            side_effect=[({}, "Rings"), RuntimeError("broken")],
+            side_effect=["Rings", RuntimeError("broken")],
         ),
         patch.object(operations, "save_sample", save),
     ):
@@ -534,15 +542,13 @@ def test_failed_batch_reports_and_leaves_the_widget_usable(batch_widget):
     errors = []
     with (
         patch.object(
-            operations,
-            "get_software_version",
-            side_effect=OSError("no version"),
+            operations, "BatchMeasurer", side_effect=OSError("broken")
         ),
         patch.object(_runner, "show_error", errors.append),
     ):
         batch_widget._run_analysis_button.press()
 
-    assert errors == ["Batch measuring failed: no version"]
+    assert errors == ["Batch measuring failed: broken"]
     assert batch_widget._run_analysis_button.enabled
 
 

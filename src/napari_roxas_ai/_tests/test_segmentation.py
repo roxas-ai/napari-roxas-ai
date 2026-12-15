@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 from PIL import Image
@@ -24,7 +25,9 @@ from napari_roxas_ai._workspace import (
     CellsFile,
     Key,
     Kind,
+    Rings,
     RingsFile,
+    SamplePaths,
     ScanFile,
     Workspace,
 )
@@ -828,15 +831,16 @@ class TestBatchSegmentationOperation:
     @pytest.fixture
     def scans(self, sample_image_dir, fake_models):
         written = []
-        read = MagicMock(
+        # The scan of each sample, with its fingerprint
+        load = MagicMock(
             side_effect=[
-                create_test_image(),
+                (create_test_image(), "scan-1"),
                 OSError("broken"),
-                create_test_image(),
+                (create_test_image(), "scan-3"),
             ]
         )
         with (
-            patch.object(ScanFile, "read", autospec=True, side_effect=read),
+            patch.object(ScanFile, "load", autospec=True, side_effect=load),
             patch.object(
                 CellsFile,
                 "write",
@@ -909,20 +913,27 @@ class TestBatchSegmentationOperation:
             "[Batch Segmentation] Completed 2 of 3 file(s) successfully."
         ]
 
-    def test_cells_only_writes_the_annotated_image(
+    def test_segmenting_the_cells_keeps_the_rings_on_disk(
         self, sample_image_dir, scans
     ):
+        """The sample is saved whole, as Save does: the annotated image is
+        drawn from the new cells and the rings the sample already has."""
         written, annotate = scans
+        paths = SamplePaths(str(sample_image_dir / "sample_01"))
+        rings = Rings.of(
+            pd.DataFrame({"RBXY": [[[30.0, 0.0], [30.0, 99.0]]]}), (100, 100)
+        )
+        paths.rings.write_bytes(RINGS.encode(rings, paths))
 
         _run(self._segment(sample_image_dir, rings=False))
 
         assert written == ["sample_01.cells", "sample_03.cells"]
         drawn_from = annotate.call_args_list[0].args[1]
-        assert drawn_from.paths.base.resolve() == (
-            sample_image_dir / "sample_01"
-        ).resolve()
-        assert drawn_from.content(RINGS) is None
+        assert drawn_from.paths.base.resolve() == paths.base.resolve()
         assert drawn_from.content(CELLS) is not None
+        assert RINGS.fingerprint(drawn_from.content(RINGS)) == (
+            RINGS.fingerprint(rings)
+        )
 
     def test_cancelling_stops_between_samples(self, sample_image_dir, scans):
         written, _ = scans

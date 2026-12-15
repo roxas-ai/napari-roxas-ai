@@ -294,7 +294,7 @@ flowchart TD
 1. Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> to return to the **Batch Operations Group**.
 2. In **9B - Batch measure & update**:
     - Check **Measure Cells** and **Measure Rings**.
-    - **Linked Operations Locking**: Notice that **Update Annotated image** and **Update Crossdating Reference Files** are **automatically locked ON** whenever measurements are active. This guarantees that all numerical CSV tables, CWT JSON files (`.cwt.json`), annotated overview images (`_annotated.jpg`), and reference cross-dating plots (`_ReferenceSeries.jpg`) remain 100% consistent and synchronized across every sample folder in the project.
+    - Each sample is saved as **Save** saves an open image: the measurement tables and `.cwt.json` are written, and the annotated images (`_annotated.jpg`) and reference plots (`_ReferenceSeries.jpg`) are redrawn when they are out of date, so they always match the measurements.
     - **Reference Plot Auto-Generation**: ROXAS AI automatically searches upwards through the directory tree for cross-dating files and matches sample stems to reference chronologies (or uses the validated `reference_series` in metadata).
 3. Click **Measure & Update**.
 4. The batch engine executes across all samples, writing `.cells_table.csv`, `.rings_table.csv`, `.cwt.json`, `_annotated.jpg`, and `_ReferenceSeries.jpg` directly to each sample folder.

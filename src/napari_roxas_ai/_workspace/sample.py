@@ -36,13 +36,10 @@ from napari_roxas_ai._jobs import Progress
 from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
 
 from .files import (
-    CELLS,
     CELLS_TABLE,
     METADATA,
-    RINGS,
     RINGS_TABLE,
     SAMPLE_FILES,
-    SCAN,
     HeldFile,
     Input,
     InputFile,
@@ -67,9 +64,6 @@ class SampleSnapshot:
     A sample as it is: what saving needs, and what the files' states are
     told from (see ``files``). Taken on the GUI thread, it holds
     references, not copies: changes assign new values, never mutate them.
-
-    Batch code, with no open sample, reads one from the files (``read``),
-    replaces what it made (``with_contents``) and saves it as Save does.
     """
 
     paths: SamplePaths
@@ -79,24 +73,6 @@ class SampleSnapshot:
     current: Mapping[HeldFile, str] = field(default_factory=dict)
     on_disk: Mapping[HeldFile, str] = field(default_factory=dict)
 
-    @classmethod
-    def read(
-        cls,
-        paths: SamplePaths,
-        files: tuple[HeldFile, ...] = (SCAN, CELLS, RINGS, METADATA),
-    ) -> "SampleSnapshot":
-        """The sample as its ``files`` hold it: what the rendered files are
-        drawn from, by default."""
-        contents, fingerprints = {}, {}
-        for file in files:
-            loaded = file.load(paths)
-            if loaded is None:
-                continue
-            contents[file], fingerprint = loaded
-            if fingerprint is not None:
-                fingerprints[file] = fingerprint
-        return cls(paths, contents, fingerprints, dict(fingerprints))
-
     @property
     def metadata(self) -> SampleMetadata:
         return self.contents[METADATA]
@@ -105,23 +81,13 @@ class SampleSnapshot:
         """The content of ``file``; None when the sample has none."""
         return self.contents.get(file)
 
-    def with_contents(
-        self, contents: Mapping[HeldFile, Any]
-    ) -> "SampleSnapshot":
-        """The sample holding ``contents`` instead (None: none)."""
-        new_contents, current = dict(self.contents), dict(self.current)
-        for file, content in contents.items():
-            fingerprint = None if content is None else file.fingerprint(content)
-            for held in (new_contents, current):
-                held.pop(file, None)
-            if content is not None:
-                new_contents[file] = content
-            if fingerprint is not None:
-                current[file] = fingerprint
-        return SampleSnapshot(self.paths, new_contents, current, self.on_disk)
-
     def with_metadata(self, metadata: SampleMetadata) -> "SampleSnapshot":
-        return self.with_contents({METADATA: metadata})
+        return SampleSnapshot(
+            paths=self.paths,
+            contents={**self.contents, METADATA: metadata},
+            current=self.current,
+            on_disk=self.on_disk,
+        )
 
     def fingerprint(self, item: Input) -> str | None:
         """The current fingerprint of a file's content or of a metadata

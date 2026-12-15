@@ -15,13 +15,12 @@ from napari_roxas_ai._jobs import Message, Progress, run_to_end
 from napari_roxas_ai._saving._operations import save_sample
 from napari_roxas_ai._workspace import (
     CELLS,
-    METADATA,
     RINGS,
     SCAN,
     Key,
     Rings,
+    Sample,
     SamplePaths,
-    SampleSnapshot,
     built_from,
 )
 
@@ -113,114 +112,42 @@ def segment_samples(
     decay_model_path: Optional[Path] = None,
 ):
     """
-    Segment the scans one after the other and save the cells and/or rings
-    of each as Save does: what changed is written, and the rendered files
-    drawn from it (annotated image, reference plot) are redrawn.
+    Segment the samples of the scans one after the other: each is read as
+    the viewer opens it (no layers), segmented, and saved as Save does.
 
     With a decay model, the cells touching a decay area are left out.
 
-    A scan that fails is reported and skipped.
+    A sample that fails is reported and skipped.
     """
     total = len(scan_file_paths)
     yield Progress(0, total, "Loading the models…")
-    _import_torch()
-    cells_model = rings_model = decay_model = None
-    if cells_model_path is not None:
-        cells_model = load_cells_model(cells_model_path, try_gpu)
-        if decay_model_path is not None:
-            decay_model = load_decay_model(decay_model_path, try_gpu)
-    if rings_model_path is not None:
-        rings_model = load_rings_model(rings_model_path, try_gpu)
+    segmenter = BatchSegmenter(
+        cells_model_path,
+        rings_model_path,
+        try_gpu,
+        default_rings_year,
+        decay_model_path,
+    )
 
     processed = 0
-    for file_idx, scan_file_path in enumerate(scan_file_paths, 1):
-        file_name = Path(scan_file_path).name
-        yield Progress(
-            file_idx - 1, total, f"Segmenting {file_name} ({file_idx}/{total})"
-        )
+    for index, scan_file_path in enumerate(scan_file_paths, 1):
+        name = Path(scan_file_path).name
+        yield Progress(index - 1, total, f"Segmenting {name} ({index}/{total})")
         try:
-            # As its files hold it; saved as Save does (see ``save_sample``)
-            sample = SampleSnapshot.read(SamplePaths.of_file(scan_file_path))
-            scan_data = sample.content(SCAN)
-            if scan_data is None:
-                raise ValueError("the scan can't be read")
-            metadata = sample.metadata
-            values = {
-                Key.SAMPLE_NAME: metadata.get(Key.SAMPLE_NAME)
-                or sample.paths.name
-            }
-            made = {}
-            # Segmented from the scan (see ``_workspace.files``)
-            scan = {SCAN: sample.fingerprint(SCAN)}
-            records = {}
-
-            if cells_model is not None:
-                cells_binary = run_to_end(
-                    detect_cells(scan_data, cells_model, decay_model)
-                )
-                made[CELLS] = (cells_binary * 255).astype("uint8")
-                records.update(built_from(CELLS, scan))
-                values[Key.CELLS_SEGMENTATION_MODEL] = Path(
-                    cells_model_path
-                ).name
-                # None without the decay analysis
-                values[Key.CELLS_DECAY_MODEL] = (
-                    Path(decay_model_path).name
-                    if decay_model is not None
-                    else None
-                )
-                values[Key.CELLS_SEGMENTATION_DATETIME] = (
-                    datetime.now().isoformat()
-                )
-
-            if rings_model is not None:
-                rings_labels, rings_boundaries = rings_model.infer(scan_data)
-                boundaries_df = boundaries_table(
-                    rings_boundaries, scan_data.shape[1]
-                )
-                last_year = int(
-                    metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
-                    or default_rings_year
-                )
-                # Normalized, as the rings file keeps them
-                rings_features, _, _ = update_rings_geometries(
-                    rings_table=boundaries_df,
-                    last_year=last_year,
-                    image_shape=rings_labels.shape,
-                )
-                made[RINGS] = Rings.of(rings_features, rings_labels.shape)
-                records.update(built_from(RINGS, scan))
-                values[Key.RINGS_OUTMOST_COMPLETE_YEAR] = last_year
-                values[Key.RINGS_SEGMENTATION_MODEL] = Path(
-                    rings_model_path
-                ).name
-                values[Key.RINGS_SEGMENTATION_DATETIME] = (
-                    datetime.now().isoformat()
-                )
-
-            values[Key.BUILT_FROM] = {
-                **(metadata.get(Key.BUILT_FROM) or {}),
-                **records,
-            }
-            made[METADATA] = metadata.with_values(values)
-            # Writes what changed, redraws the rendered files drawn from it
-            run_to_end(save_sample(sample.with_contents(made)))
-
-            tasks = []
-            if cells_model is not None:
-                tasks.append(f"Cells ({Path(cells_model_path).name})")
-            if rings_model is not None:
-                tasks.append(f"Rings ({Path(rings_model_path).name})")
+            sample = run_to_end(
+                Sample.read(SamplePaths.of_file(scan_file_path))
+            )
+            tasks = segmenter.segment(sample)
+            run_to_end(save_sample(sample.snapshot()))
             print(
-                f"[Batch Segmentation] [{file_idx}/{total}] {file_name}: "
+                f"[Batch Segmentation] [{index}/{total}] {name}: "
                 f"{', '.join(tasks)}"
             )
             processed += 1
-
         except Exception as e:  # noqa: BLE001
             print(
-                f"[Batch Segmentation] [{file_idx}/{total}] Error processing "
-                f"{file_name}: {e}"
+                f"[Batch Segmentation] [{index}/{total}] Error processing "
+                f"{name}: {e}"
             )
 
     if total > 0:
@@ -230,6 +157,88 @@ def segment_samples(
         )
         print(summary)
         yield Message(summary)
+
+
+class BatchSegmenter:
+    """Segments single samples with the models of a batch run (loaded
+    once)."""
+
+    def __init__(
+        self,
+        cells_model_path: Optional[Path],
+        rings_model_path: Optional[Path],
+        try_gpu: bool,
+        default_rings_year: Any,
+        decay_model_path: Optional[Path] = None,
+    ):
+        _import_torch()
+        self.cells_model_path = cells_model_path
+        self.rings_model_path = rings_model_path
+        self.decay_model_path = decay_model_path
+        self.default_rings_year = default_rings_year
+        self.cells_model = self.rings_model = self.decay_model = None
+        if cells_model_path is not None:
+            self.cells_model = load_cells_model(cells_model_path, try_gpu)
+            if decay_model_path is not None:
+                self.decay_model = load_decay_model(decay_model_path, try_gpu)
+        if rings_model_path is not None:
+            self.rings_model = load_rings_model(rings_model_path, try_gpu)
+
+    def segment(self, sample: Sample) -> list[str]:
+        """Segment ``sample``: its new cells and/or rings, recorded as made
+        from its scan, and the run's values. Returns what was done (for the
+        log)."""
+        scan_data = sample.content(SCAN)
+        if scan_data is None:
+            raise ValueError("the scan can't be read")
+        values = {Key.SAMPLE_NAME: sample.name}
+        # Segmented from the scan (see ``_workspace.files``)
+        scan = {SCAN: sample.fingerprint(SCAN)}
+        tasks = []
+
+        if self.cells_model is not None:
+            cells_binary = run_to_end(
+                detect_cells(scan_data, self.cells_model, self.decay_model)
+            )
+            sample.set_content(CELLS, (cells_binary * 255).astype("uint8"))
+            sample.built(built_from(CELLS, scan))
+            model = Path(self.cells_model_path).name
+            values[Key.CELLS_SEGMENTATION_MODEL] = model
+            # None without the decay analysis
+            values[Key.CELLS_DECAY_MODEL] = (
+                Path(self.decay_model_path).name
+                if self.decay_model is not None
+                else None
+            )
+            values[Key.CELLS_SEGMENTATION_DATETIME] = datetime.now().isoformat()
+            tasks.append(f"Cells ({model})")
+
+        if self.rings_model is not None:
+            rings_labels, rings_boundaries = self.rings_model.infer(scan_data)
+            last_year = int(
+                sample.metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
+                or self.default_rings_year
+            )
+            # Normalized, as the rings file keeps them
+            rings_features, _, _ = update_rings_geometries(
+                rings_table=boundaries_table(
+                    rings_boundaries, scan_data.shape[1]
+                ),
+                last_year=last_year,
+                image_shape=rings_labels.shape,
+            )
+            sample.set_content(
+                RINGS, Rings.of(rings_features, rings_labels.shape)
+            )
+            sample.built(built_from(RINGS, scan))
+            model = Path(self.rings_model_path).name
+            values[Key.RINGS_OUTMOST_COMPLETE_YEAR] = last_year
+            values[Key.RINGS_SEGMENTATION_MODEL] = model
+            values[Key.RINGS_SEGMENTATION_DATETIME] = datetime.now().isoformat()
+            tasks.append(f"Rings ({model})")
+
+        sample.set(values)
+        return tasks
 
 
 def detect_cells(image: np.ndarray, cells_model, decay_model=None):

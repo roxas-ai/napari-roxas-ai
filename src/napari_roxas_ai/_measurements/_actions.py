@@ -5,9 +5,14 @@ from napari.utils.notifications import show_info
 
 from napari_roxas_ai._job_runner import JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
-from napari_roxas_ai._workspace import Key, Sample, built_from
+from napari_roxas_ai._workspace import Sample
 
-from ._operations import MeasurementResult, measure
+from ._operations import (
+    MEASURED_WITH,
+    MeasurementResult,
+    measure,
+    record_measurement,
+)
 
 
 def start_measuring(
@@ -30,7 +35,7 @@ def start_measuring(
         raise ValueError(f"Unknown measurement {measurement!r}")
     rings_table = None if measurement == "cells" else rings_layer.features
     # The metadata values measured with (the measurement config's)
-    values_used = {key: sample.fingerprint(key) for key in _MEASURED_WITH}
+    values_used = {key: sample.fingerprint(key) for key in MEASURED_WITH}
 
     def on_measured(result: MeasurementResult) -> None:
         _apply(result, sample, cells_layer, values_used)
@@ -47,10 +52,6 @@ def start_measuring(
     )
 
 
-# The metadata values the measurement config takes
-_MEASURED_WITH = (Key.SPATIAL_RESOLUTION, Key.SAMPLE_TYPE)
-
-
 def _apply(
     result: MeasurementResult, sample: Sample, cells_layer, values_used
 ) -> None:
@@ -58,11 +59,5 @@ def _apply(
     if result.cells_data is not None:
         # The cleaned cells, which were measured
         cells_layer.data = result.cells_data
-    inputs = {**result.inputs, **values_used}
-    records = {}
-    for file, content in result.measured.items():
-        sample.set_content(file, content, result.fingerprints[file])
-        records.update(built_from(file, inputs))
-    recorded = {**(sample.metadata.get(Key.BUILT_FROM) or {}), **records}
-    sample.set({**result.values, Key.BUILT_FROM: recorded})
+    record_measurement(sample, result, values_used)
     show_info("Measurements completed. Save the image to keep them.")
