@@ -8,9 +8,12 @@ from napari_roxas_ai._workspace import (
 )
 
 
-def as_saved(sample) -> None:
-    """As if the sample's files held what it has (just read or saved)."""
-    sample._on_disk.update(sample.current)
+def as_saved(sample, *files: HeldFile) -> None:
+    """As if the sample's ``files`` (default: all) held what it has (just
+    read or saved)."""
+    for file in files or tuple(sample.current):
+        if file in sample.current:
+            sample._on_disk[file] = sample.current[file]
 
 
 def unsaved(sample) -> set[HeldFile]:

@@ -41,6 +41,7 @@ How these layers behave:
 - **Names are for display only**: ROXAS AI recognizes its layers by their kind, not their name, so renaming a layer changes nothing.
 - **The sample's values live with the image, not in its layers**: the outermost year, the reference series, the spatial resolution and the other metadata are kept with the open image and saved to `<sample>.metadata.json`; the layers hold their data only.
 - **View-only layers**: the scan, cells, rings, `Rings Years` and CWT circles can be selected (e.g. to change their opacity) but not painted or drawn on; cells and rings are edited in the editors (5 and 6).
+- **The image holds its files, the layers show them**: opening an image reads all its files; the scan, cells and rings layers are views of what the image holds. Removing one of them hides it without changing the image (its file is still saved by **Save**); the image closes when its last layer goes, and only then asks about unsaved changes.
 - **Saving**: [8 - Save Cells & Rings Editing](../user_guide/widgets.md#8-save-cells-rings-editing) saves the image. napari's **File > Save** on a cells or rings layer writes that layer's file only (named after the path you choose), without metadata: ROXAS AI then shows the file as changed outside the plugin.
 
 ---

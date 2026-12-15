@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 from napari.layers import Shapes, Labels
 
+from napari_roxas_ai._jobs import run_to_end
 from napari_roxas_ai._edition import CellsLayerEditorWidget, RingsLayerEditorWidget
 from napari.components._viewer_mouse_bindings import dims_scroll
 
@@ -399,7 +400,7 @@ def test_dims_scroll_disabled_during_raster_editing(make_napari_viewer):
 def test_mutual_editing_exclusion_cells_and_rings(make_napari_viewer, tmp_path):
     viewer = make_napari_viewer()
     # Editing the rings needs an open sample
-    Workspace.of(viewer).sample = Sample(SamplePaths(str(tmp_path / "sample")))
+    Workspace.of(viewer).sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / "sample"))))
 
     # Add sample.cells layer
     cells_data = np.zeros((50, 50), dtype=np.uint8)

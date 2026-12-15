@@ -1,3 +1,4 @@
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional, Union
 
@@ -8,6 +9,7 @@ from napari_roxas_ai._reader._crossdating_reader import read_crossdating_file
 from napari_roxas_ai._workspace.file_names import CROSSDATING
 
 from .._analysis._series import build_crossdating_plot_df
+
 
 def simplify_string(string: str) -> str:
     """The letters and digits of a string, lowercased."""
@@ -43,6 +45,21 @@ def find_crossdating_files(start_dir: Union[str, Path]) -> list[Path]:
         if files or current_path == current_path.parent:
             return files
         current_path = current_path.parent
+
+
+def read_reference_file(path: Union[str, Path]) -> "ReferenceFile":
+    """A crossdating file, read again only once it changed: the samples of
+    a project share one (batch runs, saving)."""
+    path = Path(path)
+    stat = path.stat()
+    return _read_reference_file(path, stat.st_mtime_ns, stat.st_size)
+
+
+@lru_cache(maxsize=8)
+def _read_reference_file(
+    path: Path, mtime_ns: int, size: int
+) -> "ReferenceFile":
+    return ReferenceFile(path)
 
 
 class ReferenceFile:

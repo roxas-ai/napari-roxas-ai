@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from napari_roxas_ai._job_runner import JobHandle, _runner
-from napari_roxas_ai._jobs import Job, JobStatus, Progress, run_job_sync
+from napari_roxas_ai._jobs import Job, JobStatus, Progress, run_job_sync, run_to_end
 from napari_roxas_ai._saving import (
     SamplesSavingWidget,
     _samples_saving_widget,
@@ -16,6 +16,7 @@ from napari_roxas_ai._saving._operations import save_sample
 from napari_roxas_ai._workspace.files import annotated, reference_plot
 from napari_roxas_ai._tests._sample_state import as_saved, unsaved
 from napari_roxas_ai._workspace import (
+    Sample,
     CELLS_TABLE,
     CWT,
     METADATA,
@@ -27,7 +28,6 @@ from napari_roxas_ai._workspace import (
     Key,
     Kind,
     ReferencePlotFile,
-    Sample,
     SamplePaths,
     Workspace,
     CELLS,
@@ -55,7 +55,7 @@ def viewer(make_napari_viewer):
 @pytest.fixture
 def sample(tmp_path):
     """A sample without files."""
-    return Sample(SamplePaths((tmp_path / "s1").as_posix()))
+    return run_to_end(Sample.read(SamplePaths((tmp_path / "s1").as_posix())))
 
 
 @pytest.fixture
@@ -103,12 +103,11 @@ def save(snapshot):
 def test_only_what_the_files_dont_hold_is_written(sample, tmp_path, drawn):
     cells = np.zeros((10, 10), dtype=np.uint8)
     rings = rings_features()
-    sample.set_fingerprint(CELLS, CELLS.fingerprint(cells), saved=True)
-    sample.set_fingerprint(RINGS, RINGS.fingerprint(Rings.of(rings)))
+    sample.set_content(CELLS, cells)
+    as_saved(sample, CELLS)
+    sample.set_content(RINGS, Rings.of(rings, (10, 10)))
 
-    result = save(
-        sample.snapshot({CELLS: cells, RINGS: Rings.of(rings, (10, 10))})
-    )
+    result = save(sample.snapshot())
 
     # The rings, and the reference plot drawn from them (the annotated image
     # needs a scan); the metadata records what it was drawn from
@@ -154,8 +153,10 @@ def test_rendered_files_are_drawn_from_the_snapshot(sample):
     scan = np.zeros((10, 10, 3), dtype=np.uint8)
     cells = np.zeros((10, 10), dtype=np.uint8)
     rings = rings_features()
-    sample.set_fingerprint(SCAN, "scan", saved=True)
-    sample.set_fingerprint(RINGS, RINGS.fingerprint(Rings.of(rings)), saved=True)
+    sample.set_content(SCAN, scan, fingerprint="scan")
+    sample.set_content(CELLS, cells)
+    sample.set_content(RINGS, Rings.of(rings, (10, 10)))
+    as_saved(sample, CELLS, RINGS)
     with (
         patch.object(annotated, "save_sample_annotated_image") as annotate,
         patch.object(
@@ -164,11 +165,7 @@ def test_rendered_files_are_drawn_from_the_snapshot(sample):
             return_value=("RAL16A", "Reference plot (RAL16A, best match)"),
         ) as plot,
     ):
-        result = save(
-            sample.snapshot(
-                {SCAN: scan, CELLS: cells, RINGS: Rings.of(rings, (10, 10))}
-            )
-        )
+        result = save(sample.snapshot())
 
     # The rings as the sample holds them, dated by its year (undated here)
     features = Rings.of(rings, (10, 10)).features(None)
@@ -294,13 +291,18 @@ def test_without_a_sample_no_file_is_shown(viewer):
 
 
 def test_a_saved_sample_shows_its_files(viewer, tmp_path):
+    paths = SamplePaths((tmp_path / "s1").as_posix())
+    cells = np.zeros((4, 4), dtype=np.uint8)
+    CELLS.write(paths, cells)
     (tmp_path / "s1.metadata.json").write_text(
-        json.dumps({"built_from": SEGMENTED})
+        json.dumps(
+            {
+                "built_from": SEGMENTED,
+                "written": {"cells": CELLS.fingerprint(cells)},
+            }
+        )
     )
-    (tmp_path / "s1.cells.png").write_bytes(b"")
-    Workspace.of(viewer).sample = Sample(
-        SamplePaths((tmp_path / "s1").as_posix())
-    )
+    Workspace.of(viewer).sample = run_to_end(Sample.read(paths))
     widget = SamplesSavingWidget(viewer)
 
     assert widget.states == {
@@ -379,7 +381,7 @@ def test_measurements_of_changed_cells_are_out_of_date(
         )
     )
     ws = Workspace.of(viewer)
-    ws.sample = Sample(SamplePaths((tmp_path / "s1").as_posix()))
+    ws.sample = run_to_end(Sample.read(SamplePaths((tmp_path / "s1").as_posix())))
     cells = ws.add_labels(Kind.CELLS, cells_data)
     as_saved(ws.sample)
     widget = SamplesSavingWidget(viewer)

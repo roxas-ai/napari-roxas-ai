@@ -43,10 +43,12 @@ def save_sample(snapshot: SampleSnapshot):
         file.write(paths, snapshot.content(file))
         written[file] = snapshot.current[file]
 
-    values, drawn = {}, {}
+    values, drawn, notes = {}, {}, {}
     for step, file in enumerate(rendered, start=len(data_files)):
         yield Progress(step, total, f"Drawing {file.label.lower()}…")
-        values.update(file.draw(snapshot).values)
+        drawing = file.draw(snapshot)
+        values.update(drawing.values)
+        notes[file.name] = drawing.note
         # Made from the values it was drawn with (the reference series)
         drawn_with = snapshot.with_metadata(
             snapshot.metadata.with_values(values)
@@ -60,4 +62,4 @@ def save_sample(snapshot: SampleSnapshot):
         METADATA.write(paths, metadata)
         written[METADATA] = METADATA.fingerprint(metadata)
     yield Progress(total, total)
-    return SaveResult(written=written, values=values, drawn=drawn)
+    return SaveResult(written=written, values=values, drawn=drawn, notes=notes)

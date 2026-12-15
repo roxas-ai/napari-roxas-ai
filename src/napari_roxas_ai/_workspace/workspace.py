@@ -1,15 +1,15 @@
 """
 ``Workspace.of(viewer)``: what the plugin works on in a viewer.
 
-There is one sample at a time (``sample``). ``open`` opens it and reads its
-layers into the viewer; it is closed once none of its data layers (``DATA``)
-is left, and its generated layers are removed with it.
+There is one sample at a time (``sample``). ``open`` reads it and shows its
+scan, cells and rings as layers; it is closed once none of its data layers
+(``DATA``) is left, and its generated layers are removed with it.
 
-The cells and rings layers report their changes to the sample, and the
-scan, cells and rings layers their fingerprints (see ``Sample``): layers
-read by ``open`` are what their files hold (saved), layers added otherwise
-(e.g. a segmentation) are not. ``editing`` is
-the editors' working layer while it has edits not applied yet.
+The layers are views of the sample (see ``Sample``): a scan, cells or rings
+layer added otherwise (e.g. by a segmentation) and every change of a cells or
+rings layer set the sample's content. Removing a layer leaves the sample as
+it is: only closing it loses unsaved changes. ``editing`` is the editors'
+working layer while it has edits not applied yet.
 
 A layer's metadata holds its kind only (``LayerKey``): the sample's values
 are the sample's (``Sample.metadata``), never copied into its layers.
@@ -43,15 +43,11 @@ from .keys import (
     LayerKey,
     kind_in,
 )
-from .operations import read_layers
+from .operations import read_sample
 from .paths import SamplePaths
 from .sample import Sample, SampleSnapshot
 
 _WORKSPACES: WeakKeyDictionary = WeakKeyDictionary()
-
-def _fingerprint(file: LayerFile, layer) -> str | None:
-    """The fingerprint of what ``layer`` shows of ``file``."""
-    return file.fingerprint(file.content_of(layer))
 
 
 def kind_of(layer) -> Kind | None:
@@ -110,14 +106,11 @@ class Workspace:
         self._sample = sample
         if sample is not None:
             sample.state_changed.connect(self._on_state_changed)
+            # Layers shown before: what the sample holds
             for file in LAYER_FILES:
                 layer = self.find(file.kind)
                 if layer is not None:
-                    sample.set_fingerprint(
-                        file,
-                        _fingerprint(file, layer),
-                        saved=not isinstance(file, DataFile),
-                    )
+                    sample.set_content(file, file.content_of(layer))
         self.state_changed.emit()
 
     @property
@@ -140,21 +133,18 @@ class Workspace:
 
     def snapshot(self) -> SampleSnapshot:
         """What saving the open sample needs (see ``Sample.snapshot``)."""
-        layers = {}
-        for file in LAYER_FILES:
-            layer = self.find(file.kind)
-            if layer is not None:
-                layers[file] = file.content_of(layer)
-        return self._sample.snapshot(layers)
+        return self._sample.snapshot()
 
     # -- the plugin's layers --
 
     def add(self, kind: Kind, layer, *, index: int | None = None):
         """Add ``layer`` as a layer of ``kind`` (at ``index`` of the layer
-        list, else on top); returns it. A cells or rings layer is unsaved."""
-        return self._add(kind, layer, index=index, unsaved=True)
+        list, else on top); returns it. A scan, cells or rings layer is the
+        open sample's content."""
+        return self._add(kind, layer, index=index, shown=False)
 
-    def _add(self, kind: Kind, layer, *, index=None, unsaved: bool):
+    def _add(self, kind: Kind, layer, *, index=None, shown: bool):
+        """``shown``: the layer shows what the sample holds."""
         layer.metadata[LayerKey.KIND.value] = kind.value
         if kind in VIEW_ONLY:
             _keep_view_only(layer)
@@ -163,26 +153,19 @@ class Workspace:
         else:
             self._viewer.layers.insert(index, layer)
         file = layer_file(kind)
-        if file is not None and self._sample is not None:
-            # An input file is never written: what is read is what there is
-            saved = not unsaved or not isinstance(file, DataFile)
-            self._sample.set_fingerprint(
-                file, _fingerprint(file, layer), saved=saved
-            )
+        if file is not None and self._sample is not None and not shown:
+            self._sample.set_content(file, file.content_of(layer))
         if isinstance(file, DataFile):
             self._join(layer, file)
-            if unsaved and self._sample is not None:
-                self._sample.layer_changed(file)
         return layer
 
     def _join(self, layer, file: LayerFile) -> None:
-        """Report the changes of ``layer`` (showing ``file``) to the open
+        """Pass the changes of ``layer`` (showing ``file``) on to the open
         sample."""
 
         def on_change(_event=None):
             if self._sample is not None and layer in self._viewer.layers:
-                self._sample.set_fingerprint(file, _fingerprint(file, layer))
-                self._sample.layer_changed(file)
+                self._sample.set_content(file, file.content_of(layer))
 
         layer.events.data.connect(on_change)
         layer.events.features.connect(on_change)
@@ -212,41 +195,38 @@ class Workspace:
         ]
 
     def open(self, paths: SamplePaths) -> JobHandle:
-        """Open the sample of ``paths`` and read its layers into the viewer
-        (in the background). RuntimeError while a sample is open."""
+        """Open the sample of ``paths``: read it and show its layers (in the
+        background). RuntimeError while a sample is open or opening."""
         if self.sample is not None:
             raise RuntimeError(
                 f"The sample {self.sample.paths.stem!r} is still open"
             )
-        self.sample = Sample(paths)
+        if self._loading is not None and self._loading.is_running:
+            raise RuntimeError("A sample is being opened")
         self._loading = get_runner().submit(
-            Job(
-                "Loading",
-                read_layers,
-                args=(paths, self.sample.metadata),
-                tags={JobTag.LOADING},
-            ),
-            on_partial=self._add_read_layer,
-            on_finished=self._on_loaded,
+            Job("Loading", read_sample, args=(paths,), tags={JobTag.LOADING}),
+            on_result=self._show,
         )
         return self._loading
 
-    def _add_read_layer(self, read: tuple) -> None:
-        """Add a layer read from the sample's ``file``: named after it, at
-        the sample's scale."""
-        file, (data, attributes, layer_type) = read
-        sample = self._sample
-        if sample is None:  # Closed while loading
+    def _show(self, read: tuple) -> None:
+        """Open the sample read and show its layers (``LayerData`` by
+        file): named after its files, at its scale. Without any, it is
+        not opened."""
+        sample, layers = read
+        if not layers:
             return
-        attributes = {**attributes, "name": f"{sample.paths.name}.{file.name}"}
+        self.sample = sample
         resolution = sample.metadata.get(Key.SPATIAL_RESOLUTION)
-        if resolution:
-            attributes["scale"] = [1 / resolution, 1 / resolution]
-        layer = napari.layers.Layer.create(data, attributes, layer_type)
-        self._add(file.kind, layer, unsaved=False)
-
-    def _on_loaded(self, _handle: JobHandle) -> None:
-        self._close_without_layers()
+        for file, (data, attributes, layer_type) in layers:
+            attributes = {
+                **attributes,
+                "name": f"{sample.paths.name}.{file.name}",
+            }
+            if resolution:
+                attributes["scale"] = [1 / resolution, 1 / resolution]
+            layer = napari.layers.Layer.create(data, attributes, layer_type)
+            self._add(file.kind, layer, shown=True)
 
     def _on_state_changed(self, _event=None) -> None:
         self.state_changed.emit()
@@ -257,14 +237,8 @@ class Workspace:
     def _on_removed(self, _event=None) -> None:
         if self.editing is not None and self.editing not in self._viewer.layers:
             self.editing = None
-        if self._sample is not None:
-            for file in LAYER_FILES:
-                if self.find(file.kind) is None:
-                    self._sample.set_fingerprint(file, None)
         self.state_changed.emit()
-        # While loading, the layers are still to come
-        if self._loading is None or not self._loading.is_running:
-            self._close_without_layers()
+        self._close_without_layers()
 
     def _close_without_layers(self) -> None:
         if self.sample is None or any(

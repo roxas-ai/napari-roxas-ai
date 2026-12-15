@@ -212,7 +212,7 @@ Click **Save** in **8 - Save cells & rings editing**, at the bottom of the Manua
     - `.cells.png`, `.rings.svg` and `.metadata.json`;
     - the measurement tables and `.cwt.json` (kept, and shown out of date, when the cells or ring boundaries changed after measuring);
     - `<sample>_annotated.jpg` and `<sample>_ReferenceSeries.jpg`, redrawn from what changed.
-- Removing the image's layers with unsaved changes asks whether to save them first.
+- Removing the image's last layer while it has unsaved changes asks whether to save them first; removing other layers keeps the image's content.
 
 ![Screenshot: Save editing dialog](../assets/user_guide/08_samples_saving_widget.png)
 

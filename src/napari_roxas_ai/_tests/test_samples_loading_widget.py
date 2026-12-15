@@ -276,11 +276,11 @@ def test_loading_adds_the_sample_layers(
 def test_failed_loading_reports_and_leaves_the_widget_usable(
     widget, sync_runner, monkeypatch
 ):
-    def failing_read_layers(paths, metadata):
-        yield Progress(0, 3)
+    def failing_read_sample(paths):
+        yield Progress(0, 2)
         raise OSError("damaged file")
 
-    monkeypatch.setattr(workspace, "read_layers", failing_read_layers)
+    monkeypatch.setattr(workspace, "read_sample", failing_read_sample)
     errors = []
     monkeypatch.setattr(_runner, "show_error", errors.append)
     widget._sample_select_widget.value = "sample_1"

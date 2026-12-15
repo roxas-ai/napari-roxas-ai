@@ -1,14 +1,16 @@
 """
 ``Sample``: the sample being worked on, held in memory until it is saved.
 
-It holds the content of its files (``content(file)``), each changed as a
-whole, never in place:
+It holds the content of its files (``content(file)``), read when it is
+created, each changed as a whole, never in place:
 
 - the metadata (``metadata``), changed with ``set``;
-- the measurements (cells table, rings table, CWT data), changed with
-  ``set_content``; a new outmost year renumbers the ring years in the tables;
-- its scan, cells and rings are layers (see ``Workspace``), which report
-  their changes (``layer_changed``) and fingerprints (``set_fingerprint``).
+- the other files (scan, cells, rings, measurements), changed with
+  ``set_content``; a new outmost year renumbers the ring years in the tables.
+
+The same in the viewer and in batch code: in the viewer, its scan, cells and
+rings are shown as layers, which pass their changes on (see ``Workspace``);
+removing a layer leaves the sample as it is.
 
 Every change is reported by ``changed(file, keys)``: the file whose content
 changed, and for the metadata the keys whose value changed.
@@ -30,16 +32,20 @@ from typing import Any
 
 from psygnal import Signal
 
+from napari_roxas_ai._jobs import Progress
 from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
 
 from .files import (
+    CELLS,
     CELLS_TABLE,
-    CWT,
     METADATA,
+    RINGS,
     RINGS_TABLE,
+    SAMPLE_FILES,
+    SCAN,
     HeldFile,
     Input,
-    LayerFile,
+    InputFile,
     TableFile,
     save_records,
 )
@@ -47,9 +53,10 @@ from .keys import Key
 from .metadata import SampleMetadata
 from .paths import SamplePaths
 
-# The files whose content the sample holds itself; the layers' content is
-# the workspace's
-_OWN: tuple[HeldFile, ...] = (METADATA, CELLS_TABLE, RINGS_TABLE, CWT)
+# The files whose content the sample holds
+_HELD: tuple[HeldFile, ...] = tuple(
+    file for file in SAMPLE_FILES if isinstance(file, HeldFile)
+)
 # The tables whose ring years follow the sample's outmost year
 _DATED: tuple[TableFile, ...] = (CELLS_TABLE, RINGS_TABLE)
 
@@ -61,8 +68,8 @@ class SampleSnapshot:
     told from (see ``files``). Taken on the GUI thread, it holds
     references, not copies: changes assign new values, never mutate them.
 
-    Batch code, with no open sample, makes one of what it read to draw the
-    rendered files (``contents`` only).
+    Batch code, with no open sample, reads one from the files (``read``),
+    replaces what it made (``with_contents``) and saves it as Save does.
     """
 
     paths: SamplePaths
@@ -72,6 +79,24 @@ class SampleSnapshot:
     current: Mapping[HeldFile, str] = field(default_factory=dict)
     on_disk: Mapping[HeldFile, str] = field(default_factory=dict)
 
+    @classmethod
+    def read(
+        cls,
+        paths: SamplePaths,
+        files: tuple[HeldFile, ...] = (SCAN, CELLS, RINGS, METADATA),
+    ) -> "SampleSnapshot":
+        """The sample as its ``files`` hold it: what the rendered files are
+        drawn from, by default."""
+        contents, fingerprints = {}, {}
+        for file in files:
+            loaded = file.load(paths)
+            if loaded is None:
+                continue
+            contents[file], fingerprint = loaded
+            if fingerprint is not None:
+                fingerprints[file] = fingerprint
+        return cls(paths, contents, fingerprints, dict(fingerprints))
+
     @property
     def metadata(self) -> SampleMetadata:
         return self.contents[METADATA]
@@ -80,13 +105,23 @@ class SampleSnapshot:
         """The content of ``file``; None when the sample has none."""
         return self.contents.get(file)
 
+    def with_contents(
+        self, contents: Mapping[HeldFile, Any]
+    ) -> "SampleSnapshot":
+        """The sample holding ``contents`` instead (None: none)."""
+        new_contents, current = dict(self.contents), dict(self.current)
+        for file, content in contents.items():
+            fingerprint = None if content is None else file.fingerprint(content)
+            for held in (new_contents, current):
+                held.pop(file, None)
+            if content is not None:
+                new_contents[file] = content
+            if fingerprint is not None:
+                current[file] = fingerprint
+        return SampleSnapshot(self.paths, new_contents, current, self.on_disk)
+
     def with_metadata(self, metadata: SampleMetadata) -> "SampleSnapshot":
-        return SampleSnapshot(
-            paths=self.paths,
-            contents={**self.contents, METADATA: metadata},
-            current=self.current,
-            on_disk=self.on_disk,
-        )
+        return self.with_contents({METADATA: metadata})
 
     def fingerprint(self, item: Input) -> str | None:
         """The current fingerprint of a file's content or of a metadata
@@ -117,12 +152,13 @@ class SampleSnapshot:
 @dataclass(frozen=True)
 class SaveResult:
     """What saving wrote: the fingerprint of each file written, the metadata
-    values found (the reference series of the plot) and what each drawn
-    file was made from."""
+    values found (the reference series of the plot), what each drawn file
+    was made from and what drawing it did (for a log), by file name."""
 
     written: Mapping[HeldFile, str] = field(default_factory=dict)
     values: Mapping[Key, Any] = field(default_factory=dict)
     drawn: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    notes: Mapping[str, str] = field(default_factory=dict)
 
 
 class Sample:
@@ -133,33 +169,41 @@ class Sample:
     # What the sample holds or its files hold changed
     state_changed = Signal()
 
-    def __init__(
-        self, paths: SamplePaths, metadata: SampleMetadata | None = None
-    ):
-        """The sample of ``paths``, holding what its files hold (its
-        ``metadata`` instead, when given: as read)."""
+    def __init__(self, paths: SamplePaths, metadata: SampleMetadata):
+        """The sample of ``paths`` holding its ``metadata`` only, as read
+        (to open a sample from its files: ``read``)."""
         self.paths = paths
         self._contents: dict[HeldFile, Any] = {}
         self._current: dict[HeldFile, str] = {}
         self._on_disk: dict[HeldFile, str] = {}
-        for file in _OWN:
-            loaded = (
-                (metadata, METADATA.fingerprint(metadata))
-                if file is METADATA and metadata is not None
-                else file.load(paths)
-            )
-            if loaded is not None:
-                self._hold(file, *loaded)
-        # As read
+        self._hold(METADATA, metadata, METADATA.fingerprint(metadata))
         self._on_disk.update(self._current)
+
+    @classmethod
+    def read(cls, paths: SamplePaths):
+        """Read the sample of ``paths``, holding what its files hold: an
+        operation (in the viewer, run in the background), yielding each file
+        it reads; returns the sample."""
+        sample = cls(paths, SampleMetadata())
+        total = len(_HELD)
+        for step, file in enumerate(_HELD):
+            path = file.path(paths)
+            if path is not None and path.exists():
+                yield Progress(step, total, f"Loading {path.name}")
+            loaded = file.load(paths)
+            if loaded is not None:
+                sample._hold(file, *loaded)
+        yield Progress(total, total)
+        # As read
+        sample._on_disk.update(sample._current)
+        return sample
 
     @property
     def metadata(self) -> SampleMetadata:
         return self._contents[METADATA]
 
     def content(self, file: HeldFile) -> Any:
-        """What the sample holds of ``file`` (not of its layers); None when
-        it has none."""
+        """What the sample holds of ``file``; None when it has none."""
         return self._contents.get(file)
 
     @property
@@ -183,21 +227,6 @@ class Sample:
         if isinstance(item, Key):
             return self.metadata.fingerprint(item)
         return self._current.get(item)
-
-    def set_fingerprint(
-        self, file: LayerFile, fingerprint: str | None, saved: bool = False
-    ) -> None:
-        """The fingerprint of what a layer shows of ``file`` (None: no such
-        layer); ``saved``: the file holds it (the layer was read from it)."""
-        before = (self._current.get(file), self._on_disk.get(file))
-        if fingerprint is None:
-            self._current.pop(file, None)
-        else:
-            self._current[file] = fingerprint
-            if saved:
-                self._on_disk[file] = fingerprint
-        if (self._current.get(file), self._on_disk.get(file)) != before:
-            self.state_changed.emit()
 
     def unsaved(self, file: HeldFile) -> bool:
         """Whether the sample has content of ``file`` the file doesn't
@@ -240,16 +269,15 @@ class Sample:
     def set_content(
         self, file: HeldFile, content: Any, fingerprint: str | None = None
     ) -> None:
-        """Hold ``content`` of ``file`` (a measurement; None: none), with its
+        """Hold ``content`` of ``file`` (None: none), with its
         ``fingerprint`` when known (else taken here)."""
-        assert file in _OWN and file is not METADATA, "set metadata with set"
+        assert file is not METADATA, "set metadata with set"
         if fingerprint is None and content is not None:
             fingerprint = file.fingerprint(content)
         self._hold(file, content, fingerprint)
-        self._changed(file)
-
-    def layer_changed(self, file: LayerFile) -> None:
-        """The layer showing ``file`` changed."""
+        if isinstance(file, InputFile) and fingerprint is not None:
+            # Never written: what there is, is what its file holds
+            self._on_disk[file] = fingerprint
         self._changed(file)
 
     def _hold(self, file: HeldFile, content, fingerprint: str | None) -> None:
@@ -258,7 +286,10 @@ class Sample:
             self._current.pop(file, None)
         else:
             self._contents[file] = content
-            self._current[file] = fingerprint
+            if fingerprint is None:
+                self._current.pop(file, None)
+            else:
+                self._current[file] = fingerprint
 
     def _renumber(self, offset: int) -> None:
         """Shift the ring years of the tables by ``offset``."""
@@ -277,14 +308,11 @@ class Sample:
 
     # -- saving --
 
-    def snapshot(
-        self, layers: Mapping[LayerFile, Any] | None = None
-    ) -> SampleSnapshot:
-        """The sample as it is; ``layers``: the content of each layer file
-        (see ``Workspace.snapshot``)."""
+    def snapshot(self) -> SampleSnapshot:
+        """The sample as it is (what saving needs)."""
         return SampleSnapshot(
             paths=self.paths,
-            contents={**self._contents, **(layers or {})},
+            contents=dict(self._contents),
             current=dict(self._current),
             on_disk=dict(self._on_disk),
         )

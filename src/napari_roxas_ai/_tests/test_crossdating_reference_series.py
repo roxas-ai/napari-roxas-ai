@@ -5,16 +5,17 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from napari_roxas_ai._jobs import run_to_end
 from napari_roxas_ai._crossdating import _layer_dating
 from napari_roxas_ai._crossdating._cross_dating_plotter import CrossDatingPlotterWidget
 from napari_roxas_ai._preparation._operations import save_metadata
 from napari_roxas_ai._tests._sample_state import unsaved
 from napari_roxas_ai._workspace import (
+    Sample,
     NO_REFERENCE_SERIES,
     METADATA,
     Key,
     Kind,
-    Sample,
     SamplePaths,
     Workspace,
 )
@@ -97,7 +98,7 @@ def test_without_a_crossdating_file_only_a_message_is_shown(
     import napari.layers
 
     viewer = make_napari_viewer()
-    Workspace.of(viewer).sample = Sample(SamplePaths(str(tmp_path / "S1")))
+    Workspace.of(viewer).sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / "S1"))))
     Workspace.of(viewer).add(Kind.RINGS, napari.layers.Labels(
         np.zeros((10, 10), dtype=np.uint32),
         name="S1.rings",
@@ -159,7 +160,7 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
     )
 
     viewer = make_napari_viewer()
-    sample = Workspace.of(viewer).sample = Sample(paths)
+    sample = Workspace.of(viewer).sample = run_to_end(Sample.read(paths))
     Workspace.of(viewer).add(Kind.RINGS, layer)
     widget = CrossDatingPlotterWidget(viewer)
     qtbot.addWidget(widget.native)

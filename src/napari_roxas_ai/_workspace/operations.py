@@ -1,23 +1,19 @@
-"""Reading a sample's layers from its files."""
+"""Reading a sample from its files (in the background)."""
 
-from napari_roxas_ai._jobs import Partial, Progress
-
-from .files import LAYER_FILES
-from .metadata import SampleMetadata
+from .files import LAYER_FILES, LayerData, LayerFile
 from .paths import SamplePaths
+from .sample import Sample
 
 
-def read_layers(paths: SamplePaths, metadata: SampleMetadata):
-    """Read the layers of a sample (of the files it has); yields each layer
-    file with its layer data (``LayerFile``, ``LayerData``), as a
-    ``Partial``."""
-    total = len(LAYER_FILES)
-    for step, file in enumerate(LAYER_FILES):
-        path = file.path(paths)
-        if path is None or not path.exists():
-            continue
-        yield Progress(step, total, f"Loading {path.name}")
-        content = file.read(paths)
-        if content is not None:
-            yield Partial((file, file.layer_from(content, metadata)))
-    yield Progress(total, total)
+def read_sample(
+    paths: SamplePaths,
+) -> tuple[Sample, list[tuple[LayerFile, LayerData]]]:
+    """The sample of ``paths`` and a layer of each of its scan, cells and
+    rings it has."""
+    sample = yield from Sample.read(paths)
+    layers = [
+        (file, file.layer_from(sample.content(file), sample.metadata))
+        for file in LAYER_FILES
+        if sample.content(file) is not None
+    ]
+    return sample, layers

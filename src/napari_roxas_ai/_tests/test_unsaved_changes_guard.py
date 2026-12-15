@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 from qtpy.QtWidgets import QMessageBox
 
+from napari_roxas_ai._jobs import run_to_end
 from napari_roxas_ai._tests._sample_state import as_saved
 from napari_roxas_ai._workspace import Key, Kind, Sample, SamplePaths, Workspace
 
@@ -32,7 +33,7 @@ def _viewer_with_cells(make_napari_viewer, tmp_path, name, dirty):
     """The open sample's cells layer, selected; unsaved if ``dirty``."""
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
-    ws.sample = Sample(SamplePaths((tmp_path / "sample").as_posix()))
+    ws.sample = run_to_end(Sample.read(SamplePaths((tmp_path / "sample").as_posix())))
     layer = ws.add_labels(
         Kind.CELLS, np.zeros((5, 5), dtype=np.uint8), name=name
     )

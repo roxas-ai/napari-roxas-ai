@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 from napari.layers import Shapes
 
+from napari_roxas_ai._jobs import run_to_end
 from napari_roxas_ai._tests._sample_state import as_saved
 from napari_roxas_ai._edition import _rings_layer_editor
 from napari_roxas_ai._edition._rings_layer_editor import (
@@ -949,7 +950,7 @@ def test_update_layer_year_sets_the_year_on_the_sample(
 
     viewer = make_napari_viewer()
     paths = SamplePaths(str(tmp_path / "sample"))
-    sample = Workspace.of(viewer).sample = Sample(paths)
+    sample = Workspace.of(viewer).sample = run_to_end(Sample.read(paths))
     _add_rings_layer(viewer)
     widget = RingsLayerEditorWidget(viewer)
 
@@ -986,7 +987,7 @@ def test_rings_drawn_from_scratch_are_made_from_the_scan(make_napari_viewer):
 
     viewer = make_napari_viewer()
     workspace = Workspace.of(viewer)
-    workspace.sample = Sample(SamplePaths("sample"))
+    workspace.sample = run_to_end(Sample.read(SamplePaths("sample")))
     workspace.add_image(Kind.SCAN, np.zeros((60, 50), dtype=np.uint8))
     widget = RingsLayerEditorWidget(viewer)
     widget.show()

@@ -157,34 +157,6 @@ class BatchSampleMeasurementsWidget(Container):
             value=True, label="Measure Rings"
         )
 
-        # Update checkboxes. Measuring keeps both outputs in line with the
-        # measurements, so they are locked on while a measurement is selected.
-        self._update_annotated_checkbox = CheckBox(
-            value=True,
-            label="Update Annotated image",
-            tooltip="Redraw and save the annotated images from the rings tables",
-        )
-        self._update_reference_checkbox = CheckBox(
-            value=True,
-            label="Update Crossdating Reference Files",
-            tooltip=(
-                "Redraw and save the crossdating reference plots, using the "
-                "reference series and outmost complete ring year of each "
-                "sample's metadata (the best-matching series if none is "
-                "stored; samples without a crossdating file are skipped)"
-            ),
-        )
-        for checkbox in (
-            self._measure_cells_checkbox,
-            self._measure_rings_checkbox,
-        ):
-            checkbox.changed.connect(self._sync_update_checkboxes)
-        for checkbox in (
-            self._update_annotated_checkbox,
-            self._update_reference_checkbox,
-        ):
-            checkbox.changed.connect(self._update_run_button_state)
-
         # File selection controls
         self._handpick_files_checkbox = CheckBox(
             value=True, label=f"{MANUAL_SELECTION_LABEL}:"
@@ -243,8 +215,6 @@ class BatchSampleMeasurementsWidget(Container):
                 self._reverse_selection_button,
                 self._measure_cells_checkbox,
                 self._measure_rings_checkbox,
-                self._update_annotated_checkbox,
-                self._update_reference_checkbox,
                 self._check_settings_button,
                 self._run_analysis_button,
             ]
@@ -255,7 +225,6 @@ class BatchSampleMeasurementsWidget(Container):
                 self._file_selection_container.native, Qt.AlignTop
             )
 
-        self._sync_update_checkboxes()
         self._refresh_file_list()
 
     def _update_project_dialog_button(self):
@@ -293,37 +262,6 @@ class BatchSampleMeasurementsWidget(Container):
     def _open_settings(self):
         """Open SettingsWidget as a floating window centered on the active screen with measurements expanded."""
         SettingsWidget.open_floating(self._viewer, section_name="measurements")
-
-    def _sync_update_checkboxes(self):
-        """
-        Lock the update checkboxes on while a measurement is selected, so the
-        annotated images and reference plots stay in line with the
-        measurements. Without a measurement they can be chosen freely.
-        """
-        measuring = (
-            self._measure_cells_checkbox.value
-            or self._measure_rings_checkbox.value
-        )
-        for checkbox in (
-            self._update_annotated_checkbox,
-            self._update_reference_checkbox,
-        ):
-            if measuring:
-                checkbox.value = True
-            checkbox.enabled = not measuring
-        self._update_run_button_state()
-
-    def _update_run_button_state(self):
-        """Enable the run button only if there is something to do."""
-        self._run_analysis_button.enabled = any(
-            checkbox.value
-            for checkbox in (
-                self._measure_cells_checkbox,
-                self._measure_rings_checkbox,
-                self._update_annotated_checkbox,
-                self._update_reference_checkbox,
-            )
-        )
 
     def _on_project_files_changed(self, directory):
         """Rescan the sample list after another widget wrote files to the project."""
@@ -482,16 +420,10 @@ class BatchSampleMeasurementsWidget(Container):
             Job(
                 "Batch measuring",
                 measure_samples,
-                args=(config, dict(samples)),
+                args=(config, list(samples)),
                 kwargs={
                     "measure_cells": self._measure_cells_checkbox.value,
                     "measure_rings": self._measure_rings_checkbox.value,
-                    "update_annotated_images": (
-                        self._update_annotated_checkbox.value
-                    ),
-                    "update_reference_plots": (
-                        self._update_reference_checkbox.value
-                    ),
                 },
                 tags={JobTag.MEASUREMENTS},
             ),

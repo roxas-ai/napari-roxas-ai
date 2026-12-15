@@ -5,13 +5,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from napari_roxas_ai._jobs import run_to_end
 from napari_roxas_ai._job_runner import _runner
 from napari_roxas_ai._tests._sample_state import as_saved, states, unsaved
 from napari_roxas_ai._workspace import (
+    Sample,
     Key,
     Kind,
     FileState,
-    Sample,
     SamplePaths,
     Workspace,
     files,
@@ -177,7 +178,7 @@ def add_sample_layer(viewer, directory, kind, **features):
     )
     workspace = Workspace.of(viewer)
     if workspace.sample is None:
-        workspace.sample = Sample(SamplePaths(str(directory / "sample_1")))
+        workspace.sample = run_to_end(Sample.read(SamplePaths(str(directory / "sample_1"))))
     layer = workspace.add_labels(
         Kind(kind),
         np.zeros((10, 10), dtype=np.uint8),
@@ -332,9 +333,9 @@ def test_scale_and_sample_type_come_from_the_sample_metadata(
     (project / "sample_1.metadata.json").write_text(
         json.dumps({"spatial_resolution": 2.5, "sample_type": "angiosperm"})
     )
-    Workspace.of(viewer).sample = Sample(  # reads the rewritten file
+    Workspace.of(viewer).sample = run_to_end(Sample.read(  # reads the rewritten file
         SamplePaths(str(project / "sample_1"))
-    )
+    ))
     widget = SingleSampleMeasurementsWidget(viewer)
     widget._measure_rings_checkbox.value = False
 
@@ -353,9 +354,9 @@ def test_no_measurement_without_a_spatial_resolution(
     (project / "sample_1.metadata.json").write_text(
         json.dumps({"sample_type": "conifer"})
     )
-    Workspace.of(viewer).sample = Sample(  # reads the rewritten file
+    Workspace.of(viewer).sample = run_to_end(Sample.read(  # reads the rewritten file
         SamplePaths(str(project / "sample_1"))
-    )
+    ))
     widget = SingleSampleMeasurementsWidget(viewer)
     widget._measure_rings_checkbox.value = False
 

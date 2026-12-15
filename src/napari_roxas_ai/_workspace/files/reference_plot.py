@@ -5,9 +5,7 @@ its ring widths against its reference series.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -16,6 +14,7 @@ from napari_roxas_ai._crossdating._analysis._series import ring_width_series
 from napari_roxas_ai._crossdating._reference._loader import (
     ReferenceFile,
     find_crossdating_files,
+    read_reference_file,
 )
 from napari_roxas_ai._crossdating._reference._plot_export import (
     save_crossdating_plot,
@@ -40,13 +39,7 @@ class ReferencePlotFile(RenderedFile):
 
     rings: RingsFile
 
-    def draw(
-        self,
-        sample: SampleSnapshot,
-        reference_file: Callable[[Path], ReferenceFile] = ReferenceFile,
-    ) -> Drawn:
-        """``reference_file`` reads a crossdating file (batch code reads
-        each once)."""
+    def draw(self, sample: SampleSnapshot) -> Drawn:
         rings = sample.content(self.rings)
         has_rings = rings is not None and len(rings.boundaries)
         reference_series, note = render_reference_plot(
@@ -60,7 +53,6 @@ class ReferencePlotFile(RenderedFile):
             ),
             rings.image_shape[1] if has_rings else 0,
             sample.metadata,
-            reference_file=reference_file,
         )
         if reference_series is None:
             return Drawn(note)
@@ -72,7 +64,6 @@ def render_reference_plot(
     rings: pd.DataFrame | None,
     image_width: int,
     metadata: SampleMetadata,
-    reference_file: Callable[[Path], ReferenceFile] = ReferenceFile,
 ) -> tuple[str | None, str]:
     """
     Draw the crossdating reference plot of a sample.
@@ -82,8 +73,6 @@ def render_reference_plot(
     against the series that matches it best, as the automatic alignment of
     the visual crossdating finds it. Samples without a crossdating file are
     skipped.
-
-    ``reference_file`` reads a crossdating file (batch code reads each once).
 
     Returns the reference series the sample should now have (None if it
     keeps its own) and what was done (for the log).
@@ -111,7 +100,7 @@ def render_reference_plot(
         image_width,
         resolution,
     )
-    files = [reference_file(path) for path in crossdating_files]
+    files = [read_reference_file(path) for path in crossdating_files]
     plot = _stored_plot_df(stored, files, width_series)
     sample_name = metadata.get(Key.SAMPLE_NAME) or paths.name
     best_match = plot is None

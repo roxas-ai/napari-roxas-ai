@@ -11,9 +11,9 @@ import pandas as pd
 from PIL import Image
 
 from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
-from napari_roxas_ai._jobs import Message, Progress
+from napari_roxas_ai._jobs import Message, Progress, run_to_end
+from napari_roxas_ai._saving._operations import save_sample
 from napari_roxas_ai._workspace import (
-    ANNOTATED_IMAGE,
     CELLS,
     METADATA,
     RINGS,
@@ -23,7 +23,6 @@ from napari_roxas_ai._workspace import (
     SamplePaths,
     SampleSnapshot,
     built_from,
-    save_records,
 )
 
 from .._utils._segmentation_postprocess import (
@@ -114,8 +113,9 @@ def segment_samples(
     decay_model_path: Optional[Path] = None,
 ):
     """
-    Segment the scans one after the other and write the cells and/or rings
-    files and the annotated image of each.
+    Segment the scans one after the other and save the cells and/or rings
+    of each as Save does: what changed is written, and the rendered files
+    drawn from it (annotated image, reference plot) are redrawn.
 
     With a decay model, the cells touching a decay area are left out.
 
@@ -139,26 +139,27 @@ def segment_samples(
             file_idx - 1, total, f"Segmenting {file_name} ({file_idx}/{total})"
         )
         try:
-            paths = SamplePaths.of_file(scan_file_path)
-            scan_data = SCAN.read(paths)
-            metadata = METADATA.read(paths)
+            # As its files hold it; saved as Save does (see ``save_sample``)
+            sample = SampleSnapshot.read(SamplePaths.of_file(scan_file_path))
+            scan_data = sample.content(SCAN)
+            if scan_data is None:
+                raise ValueError("the scan can't be read")
+            metadata = sample.metadata
             values = {
-                Key.SAMPLE_NAME: metadata.get(Key.SAMPLE_NAME) or paths.name
+                Key.SAMPLE_NAME: metadata.get(Key.SAMPLE_NAME)
+                or sample.paths.name
             }
-
-            # What the annotated image is drawn from
-            contents = {SCAN: scan_data}
-            # The fingerprint of each file written (see ``_workspace.files``)
-            written = {}
+            made = {}
+            # Segmented from the scan (see ``_workspace.files``)
+            scan = {SCAN: sample.fingerprint(SCAN)}
+            records = {}
 
             if cells_model is not None:
-                cells_binary = _run_to_end(
+                cells_binary = run_to_end(
                     detect_cells(scan_data, cells_model, decay_model)
                 )
-                cells_data = (cells_binary * 255).astype("uint8")
-                CELLS.write(paths, cells_data)
-                contents[CELLS] = cells_data
-                written[CELLS] = CELLS.fingerprint(cells_data)
+                made[CELLS] = (cells_binary * 255).astype("uint8")
+                records.update(built_from(CELLS, scan))
                 values[Key.CELLS_SEGMENTATION_MODEL] = Path(
                     cells_model_path
                 ).name
@@ -181,15 +182,14 @@ def segment_samples(
                     metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
                     or default_rings_year
                 )
+                # Normalized, as the rings file keeps them
                 rings_features, _, _ = update_rings_geometries(
                     rings_table=boundaries_df,
                     last_year=last_year,
                     image_shape=rings_labels.shape,
                 )
-                rings = Rings.of(rings_features, rings_labels.shape)
-                RINGS.write(paths, rings)
-                contents[RINGS] = rings
-                written[RINGS] = RINGS.fingerprint(rings)
+                made[RINGS] = Rings.of(rings_features, rings_labels.shape)
+                records.update(built_from(RINGS, scan))
                 values[Key.RINGS_OUTMOST_COMPLETE_YEAR] = last_year
                 values[Key.RINGS_SEGMENTATION_MODEL] = Path(
                     rings_model_path
@@ -198,25 +198,13 @@ def segment_samples(
                     datetime.now().isoformat()
                 )
 
-            # Segmented from the scan (see ``_workspace.files``)
-            scan = {SCAN: SCAN.fingerprint(scan_data)}
-            records = {}
-            if cells_model is not None:
-                records.update(built_from(CELLS, scan))
-            if rings_model is not None:
-                records.update(built_from(RINGS, scan))
             values[Key.BUILT_FROM] = {
                 **(metadata.get(Key.BUILT_FROM) or {}),
                 **records,
             }
-            values.update(save_records(metadata, written))
-            metadata = metadata.with_values(values)
-            METADATA.write(paths, metadata)
-
-            # Annotated image: cells and rings (if any) drawn onto the scan.
-            # Without new cells, the cells file on disk (if any) is used.
-            contents[METADATA] = metadata
-            ANNOTATED_IMAGE.draw(SampleSnapshot(paths, contents))
+            made[METADATA] = metadata.with_values(values)
+            # Writes what changed, redraws the rendered files drawn from it
+            run_to_end(save_sample(sample.with_contents(made)))
 
             tasks = []
             if cells_model is not None:
@@ -280,15 +268,6 @@ def _infer_steps(model, image, label: str, stage: int, stages: int):
         except StopIteration as stop:
             return stop.value
         yield (stage + done / patches) / stages, f"{label} {done}/{patches}"
-
-
-def _run_to_end(generator):
-    """The return value of a generator, its yields are ignored."""
-    while True:
-        try:
-            next(generator)
-        except StopIteration as stop:
-            return stop.value
 
 
 def _import_torch() -> None:

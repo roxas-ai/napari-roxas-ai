@@ -558,7 +558,7 @@ The **Samples Saving Widget** shows the state of each file of the open image and
 ### How It Works
 - **Everything is kept in memory until saved**: segmentation, edits, year changes, cross-dating and measurements change the open image only. An image loaded from disk starts saved.
 - **Only what changed is written**, in a non-blocking background worker thread: a file is compared with the image by its content (a fingerprint), so an edit undone, or a measurement that gives the same table, leaves nothing to save. Then the overview images whose inputs changed are redrawn (an overview image missing on disk is drawn on the first save).
-- Removing the image's layers with unsaved changes, or an editing layer with edits not applied, asks whether to save, discard or cancel.
+- Removing the image's last layer while it has unsaved changes, or an editing layer with edits not applied, asks whether to save, discard or cancel. Removing any other layer only hides it: the image keeps its content.
 
 ### File Lights
 Each file of the image (scan, cells, rings, metadata, cells table, CWT circles, rings table, annotated image, reference plot) has a light, updated as the image changes; hover it for the file name and why it has that state:

@@ -5,9 +5,11 @@ import pandas as pd
 import pytest
 from PIL import Image
 
+from napari_roxas_ai._jobs import run_to_end
 from napari_roxas_ai._measurements._sample_measurer import SampleAnalyzer
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._workspace import (
+    Sample,
     CELLS,
     CWT,
     METADATA,
@@ -15,7 +17,6 @@ from napari_roxas_ai._workspace import (
     Key,
     Kind,
     Rings,
-    Sample,
     SamplePaths,
     Workspace,
 )
@@ -299,11 +300,11 @@ def test_single_sample_measurements_cwt_layer_and_json(
     monkeypatch.setattr(single_module.SettingsManager, "get", mock_get)
 
     cells_file = tmp_path / "tree1.cells.png"
-    cells_file.touch()
+    Image.fromarray(np.zeros((50, 50), dtype=np.uint8)).save(cells_file)
     (tmp_path / "tree1.metadata.json").write_text(
         '{"spatial_resolution": 1.0, "sample_type": "conifer"}'
     )
-    Workspace.of(viewer).sample = Sample(SamplePaths("tree1"))
+    Workspace.of(viewer).sample = run_to_end(Sample.read(SamplePaths("tree1")))
 
     Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name="tree1.cells",
@@ -409,11 +410,11 @@ def test_single_sample_measurements_cwt_layer_disabled(
     monkeypatch.setattr(single_module.SettingsManager, "get", mock_get)
 
     cells_file = tmp_path / "tree2.cells.png"
-    cells_file.touch()
+    Image.fromarray(np.zeros((50, 50), dtype=np.uint8)).save(cells_file)
     (tmp_path / "tree2.metadata.json").write_text(
         '{"spatial_resolution": 1.0, "sample_type": "conifer"}'
     )
-    Workspace.of(viewer).sample = Sample(SamplePaths("tree2"))
+    Workspace.of(viewer).sample = run_to_end(Sample.read(SamplePaths("tree2")))
 
     Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name="tree2.cells",
@@ -486,16 +487,9 @@ def test_batch_sample_measurements_cwt_json_saved(tmp_path, monkeypatch):
 
     for _event in measure_samples(
         config,
-        {
-            str(tmp_path / sample_name): {
-                "cells": str(cells_file),
-                "rings": str(rings_file),
-            }
-        },
+        [str(tmp_path / sample_name)],
         measure_cells=True,
         measure_rings=True,
-        update_annotated_images=False,
-        update_reference_plots=False,
     ):
         pass
 
@@ -652,7 +646,7 @@ def test_on_cwt_mouse_move(make_napari_viewer):
     }
 
     # The circles are the sample's
-    sample = Workspace.of(viewer).sample = Sample(SamplePaths("sample_01"))
+    sample = Workspace.of(viewer).sample = run_to_end(Sample.read(SamplePaths("sample_01")))
     sample.set_content(CWT, cwt_data)
     shapes_layer = Workspace.of(viewer).add_shapes(Kind.CWT_CIRCLES, [np.array([[90, 90], [90, 110], [110, 110], [110, 90]])],
         shape_type="ellipse",
@@ -750,7 +744,7 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
     monkeypatch.setattr(loader_module.SettingsManager, "get", mock_get)
 
     # The opened sample reads its CWT file
-    sample = Sample(SamplePaths(str(tmp_path / sample_name)))
+    sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / sample_name))))
     assert sample.content(CWT) == cwt_data
     # As read: the cells are the saved ones
     Workspace.of(viewer).add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
@@ -780,7 +774,7 @@ def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     viewer = make_napari_viewer()
     sample_name = "sample_test"
     ws = Workspace.of(viewer)
-    sample = ws.sample = Sample(SamplePaths(str(tmp_path / sample_name)))
+    sample = ws.sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / sample_name))))
 
     ws.add_labels(Kind.CELLS, np.zeros((50, 50), dtype=np.uint8),
         name=f"{sample_name}.cells",
@@ -815,7 +809,7 @@ def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
 
     viewer = make_napari_viewer()
     sample_name = "sample_test"
-    Workspace.of(viewer).sample = Sample(SamplePaths(str(tmp_path / sample_name)))
+    Workspace.of(viewer).sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / sample_name))))
 
     rings_layer = Workspace.of(viewer).add_labels(Kind.RINGS, np.zeros((50, 50), dtype=np.uint8),
         name=f"{sample_name}.rings",

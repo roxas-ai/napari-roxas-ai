@@ -5,9 +5,10 @@ napari offers no cancellable hook before layers are removed, but every removal
 from the UI (delete button, Delete key, shortcut) goes through
 ``viewer.layers.remove_selected()``, so that method is guarded per viewer.
 
-Changes are lost when the cells or rings layer of an unsaved change goes, when
-the last data layer goes (the sample closes), or when the editors' working
-layer, or what its edits would be applied to, goes with edits not applied.
+The layers are views of the sample: removing one loses nothing, its content
+stays in the sample. Changes are lost when the last data layer goes (the
+sample closes with unsaved changes), or when the editors' working layer, or
+what its edits would be applied to, goes with edits not applied.
 """
 from typing import TYPE_CHECKING
 
@@ -15,13 +16,7 @@ from napari.utils.notifications import show_error
 from qtpy.QtWidgets import QMessageBox
 
 from napari_roxas_ai._jobs import Job, JobStatus, run_job_sync
-from napari_roxas_ai._workspace import (
-    DATA,
-    DataFile,
-    Workspace,
-    kind_of,
-    layer_file,
-)
+from napari_roxas_ai._workspace import DATA, Workspace, kind_of
 
 from ._operations import save_sample
 
@@ -52,22 +47,16 @@ def _lost_changes(viewer, removed_layers) -> tuple[list[str], list[str]]:
     removed_data = [
         layer for layer in removed_layers if kind_of(layer) in DATA
     ]
-    unsaved = []
-    if sample is not None and removed_data:
-        closes = all(
-            layer in removed_layers
-            for layer in viewer.layers
-            if kind_of(layer) in DATA
-        )
-        if closes:
-            if sample.is_unsaved:
-                unsaved.append(sample.name)
-        else:
-            unsaved += [
-                layer.name
-                for layer in removed_data
-                if _is_unsaved(sample, layer)
-            ]
+    closes = bool(removed_data) and all(
+        layer in removed_layers
+        for layer in viewer.layers
+        if kind_of(layer) in DATA
+    )
+    unsaved = (
+        [sample.name]
+        if sample is not None and closes and sample.is_unsaved
+        else []
+    )
     editing = workspace.editing
     not_applied = (
         [editing.name]
@@ -77,13 +66,6 @@ def _lost_changes(viewer, removed_layers) -> tuple[list[str], list[str]]:
         else []
     )
     return unsaved, not_applied
-
-
-def _is_unsaved(sample, layer) -> bool:
-    """Whether ``layer`` shows a data file of the sample with unsaved
-    changes."""
-    file = layer_file(kind_of(layer))
-    return isinstance(file, DataFile) and sample.unsaved(file)
 
 
 def _confirm_removal(viewer, removed_layers) -> bool:
