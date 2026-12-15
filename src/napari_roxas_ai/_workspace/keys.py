@@ -92,6 +92,9 @@ class Key(str, Enum):
     MEAS_CREATED_AT = "meas_created_at"
     MEAS_BY = "meas_by"
     SW_VERSION = "sw_version"
+    # What each measurement file was measured from: the fingerprints of the
+    # cells and rings (see ``fingerprints``)
+    MEASURED_FROM = "measured_from"
 
     # The measurement parameters (cell wall thickness processing); also the
     # keys of the measurement config
@@ -141,6 +144,7 @@ SPEC: dict[Key, KeySpec] = {
     Key.MEAS_CREATED_AT: KeySpec(str),
     Key.MEAS_BY: KeySpec(str),
     Key.SW_VERSION: KeySpec(str),
+    Key.MEASURED_FROM: KeySpec(dict),
     Key.CLUSTER_DBL_CWT_THRESHOLD: KeySpec(float, decimals=2),
     Key.RELWIDTH_CWT_INTEGRATION: KeySpec(float, decimals=2),
     Key.LOWER_LIMIT_CWT_IQR_MULTIPLIER: KeySpec(float, decimals=2),

@@ -7,6 +7,7 @@ import pytest
 
 from napari_roxas_ai._job_runner import _runner
 from napari_roxas_ai._workspace import (
+    CELLS_TABLE as CELLS_TABLE_FILE,
     Key,
     Kind,
     Measurements,
@@ -225,9 +226,12 @@ def test_measured_cells_show_their_cwt_circles(
     circles = Workspace.of(viewer).find(Kind.CWT_CIRCLES)
     assert circles is not None and "cwt_data" not in circles.metadata
 
-    # New cells: the circles go with their measurements
+    assert sample.out_of_date == frozenset()
+
+    # New cells: the circles stay, out of date with the cells table
     cells.data = np.ones((10, 10), dtype=np.uint8)
-    assert Workspace.of(viewer).find(Kind.CWT_CIRCLES) is None
+    assert Workspace.of(viewer).find(Kind.CWT_CIRCLES) is circles
+    assert sample.out_of_date == {CELLS_TABLE_FILE}
 
 
 def test_measuring_the_cells_keeps_the_rings_table(

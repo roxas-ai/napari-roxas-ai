@@ -12,8 +12,6 @@ from napari.utils.notifications import show_info, show_warning
 from qtpy.QtCore import QTimer
 from qtpy.QtWidgets import QMessageBox
 
-from napari_roxas_ai._job_runner import JobButton, JobHandle
-from napari_roxas_ai._saving import start_saving
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._workspace import Key, Kind, Workspace, kind_of
 from napari_roxas_ai._utils._rings_geometry import (
@@ -228,7 +226,6 @@ class RingsLayerEditorWidget(Container):
         self._is_editing = editing
         self._edit_rings_geometries_button.visible = not editing
         self._last_year_row.visible = not editing
-        self._save_all_layers_button.visible = not editing
         self._visual_crossdating_button.visible = not editing
 
         self._cancel_rings_geometries_button.visible = editing
@@ -330,11 +327,6 @@ class RingsLayerEditorWidget(Container):
             self._apply_rings_geometries
         )
 
-        # Create a button to save all layers (shows the save's progress)
-        self._save_all_layers_button = JobButton(
-            text="Save All Layers", start=self._save_all_layers
-        )
-
         # Create a button to open the visual crossdating widget
         self._visual_crossdating_button = PushButton(
             text="Perform Visual Crossdating"
@@ -390,7 +382,6 @@ class RingsLayerEditorWidget(Container):
             [
                 self._edit_rings_geometries_button,
                 self._last_year_row,
-                self._save_all_layers_button,
                 self._visual_crossdating_button,
                 # Session buttons above the tools: they stay in place when
                 # the tools panel changes size (tool options)
@@ -410,18 +401,6 @@ class RingsLayerEditorWidget(Container):
         # Use a slightly longer delay and immediate follow-up to ensure visibility.
         self._years_update_timer.start(500)
         QTimer.singleShot(1000, lambda: self._years_update_timer.start(10))
-
-    def _save_all_layers(self) -> JobHandle | None:
-        """Save the unsaved layers; editing is locked meanwhile."""
-        handle = start_saving(self._viewer)
-        if handle is None:
-            return None  # nothing to save (reported to the user)
-
-        self._edit_rings_geometries_button.enabled = False
-        handle.connect(
-            on_finished=lambda _: self._update_edit_button_state()
-        )
-        return handle
 
     def _open_visual_crossdating(self) -> None:
         """Open the visual crossdating widget, a popup window."""

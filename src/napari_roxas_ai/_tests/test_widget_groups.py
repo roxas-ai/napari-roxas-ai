@@ -10,7 +10,7 @@ from napari_roxas_ai.shortcuts import (
 )
 from napari_roxas_ai._loading._samples_loading_widget import SamplesLoadingWidget
 from napari_roxas_ai._settings._settings_widget import SettingsWidget
-from qtpy.QtWidgets import QApplication
+from qtpy.QtWidgets import QApplication, QLabel
 import yaml
 import os
 import napari_roxas_ai
@@ -55,6 +55,30 @@ def test_load_manual_editing_group(make_napari_viewer):
     assert has_shortcuts_applied(viewer)
     assert is_widget_already_present(viewer, SamplesLoadingWidget)
     assert not is_widget_already_present(viewer, SettingsWidget)
+
+
+def test_saving_stays_below_the_scrolled_editors(make_napari_viewer):
+    """The saving widget is the group's footer, outside its scroll area."""
+    from napari_roxas_ai._saving import SamplesSavingWidget
+    from qtpy.QtWidgets import QScrollArea
+
+    viewer = make_napari_viewer()
+    group = load_manual_editing_group(viewer)
+    viewer.window.add_dock_widget(group, name="Group - Manual Editing")
+
+    scroll = group.findChild(QScrollArea)
+    layout = group.layout()
+    assert layout.itemAt(0).widget() is scroll
+    assert layout.stretch(0) == 1  # the editors take the free space
+    footer = layout.itemAt(layout.count() - 1).widget()
+    assert footer is not scroll
+    assert any(
+        "8 - Save cells & rings editing" in label.text()
+        for label in footer.findChildren(QLabel)
+    )
+    # Not inside the scrolled editors
+    assert not scroll.widget().isAncestorOf(footer)
+    assert is_widget_already_present(viewer, SamplesSavingWidget)
 
 
 def test_load_batch_operations_group(make_napari_viewer):

@@ -16,6 +16,13 @@ from .keys import (
     Output,
     Part,
 )
+from .fingerprints import (
+    CELLS_TABLE,
+    RINGS_TABLE,
+    cells_fingerprint,
+    measurement_sources,
+    rings_fingerprint,
+)
 from .measurements import Measurements
 from .metadata import SampleMetadata
 from .paths import SamplePaths
@@ -23,6 +30,11 @@ from .sample import Sample, SampleSnapshot
 from .workspace import Workspace, kind_of
 
 __all__ = [
+    "CELLS_TABLE",
+    "RINGS_TABLE",
+    "cells_fingerprint",
+    "measurement_sources",
+    "rings_fingerprint",
     "DATA",
     "GENERATED",
     "NO_REFERENCE_SERIES",

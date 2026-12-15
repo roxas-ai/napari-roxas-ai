@@ -459,6 +459,9 @@ The metadata file ensures traceability and reproducibility of your analysis. It 
 - **`cells_segmentation_model`** & **`rings_segmentation_model`**: The specific AI model filenames (`.pth` / `.pt`) used for detection.
 - **`cells_decay_model`**: The decay model filename if **Use decay analysis** left out the cells touching decayed wood, `null` otherwise.
 - **`meas_created_at`**: A timestamp of when the final measurement table was generated.
+- **`measured_from`**: For each measurement file (`cells_table`, with `<sample>.cwt.json`, and `rings_table`), fingerprints of the cells and rings it was measured from (`cells`, `rings`). When the image is opened or its cells or rings change, their current fingerprints are compared with these: a difference marks the file out of date (red in [8 - Save Cells & Rings Editing](../user_guide/widgets.md#8-save-cells-rings-editing)). Out of date files are kept as they are until measured again. A file measured before this key existed is never marked out of date.
+    - The cells fingerprint covers which pixels are cells (the image size and the cell mask); the rings fingerprint covers the boundary points as `<sample>.rings.svg` stores them (3 decimals), not the ring years. Both are therefore the same after saving and reopening; a change of the outermost year alone renumbers the tables instead.
+    - When both are measured, each table depends on the cells and the rings (cells per ring, the ring of each cell); measuring only the cells or only the rings records only that input.
 
 ### 4. Analysis Parameters & Quality Control
 These parameters define how cell walls are measured and how clusters are handled:

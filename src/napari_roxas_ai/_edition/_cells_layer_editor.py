@@ -23,7 +23,6 @@ from napari_roxas_ai._napari_patches import (
     apply_shapes_patches,
     enable_view_culling,
 )
-from napari_roxas_ai._saving import start_saving
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._workspace import Kind, Workspace, kind_of
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
@@ -174,11 +173,6 @@ class CellsLayerEditorWidget(Container):
             if layout is not None:
                 layout.setContentsMargins(0, 0, 0, 0)
 
-        # Create a button to save all layers (shows the save's progress)
-        self._save_all_layers_button = JobButton(
-            text="Save All Layers", start=self._save_all_layers
-        )
-
         # Create a button to cancel the changes
         self._cancel_cells_geometries_button = PushButton(
             text="Cancel Cell Changes", visible=False
@@ -228,7 +222,6 @@ class CellsLayerEditorWidget(Container):
                 # First the mode, then edit
                 self._edition_mode_row,
                 self._edit_cells_geometries_button,
-                self._save_all_layers_button,
                 # Session buttons above the tools: they stay in place when
                 # the tools panel changes size (tool, edit mode)
                 self._session_buttons,
@@ -451,28 +444,6 @@ class CellsLayerEditorWidget(Container):
         except Exception:
             pass
 
-    def _save_all_layers(self) -> JobHandle | None:
-        """Save the unsaved layers; editing is locked meanwhile."""
-        handle = start_saving(self._viewer)
-        if handle is None:
-            return None  # nothing to save (reported to the user)
-
-        controls = (
-            self._edit_cells_geometries_button,
-            self._edition_mode_choice,
-            self._edition_mode_row,
-        )
-        for control in controls:
-            control.enabled = False
-
-        def restore(_handle) -> None:
-            for control in controls:
-                control.enabled = True
-            self._update_edit_button_state()
-
-        handle.connect(on_finished=restore)
-        return handle
-
     def _edit_cells_geometries(self) -> JobHandle | None:
         """
         Start editing, when in vector mode, returns a JobHandle
@@ -507,7 +478,6 @@ class CellsLayerEditorWidget(Container):
             self._edition_mode_choice.visible = False
             self._edition_mode_row.visible = False
             self._edit_cells_geometries_button.visible = False
-            self._save_all_layers_button.visible = False
             self._cancel_cells_geometries_button.visible = True
             self._apply_cells_geometries_button.visible = True
 
@@ -543,7 +513,6 @@ class CellsLayerEditorWidget(Container):
                 self._edit_cells_geometries_button,
                 self._edition_mode_choice,
                 self._edition_mode_row,
-                self._save_all_layers_button,
             )
             for control in controls:
                 control.enabled = False
@@ -572,7 +541,6 @@ class CellsLayerEditorWidget(Container):
                 self._edition_mode_choice.visible = False
                 self._edition_mode_row.visible = False
                 self._edit_cells_geometries_button.visible = False
-                self._save_all_layers_button.visible = False
                 self._cancel_cells_geometries_button.visible = True
                 self._apply_cells_geometries_button.visible = True
 
@@ -622,7 +590,6 @@ class CellsLayerEditorWidget(Container):
         self._edition_mode_choice.visible = True
         self._edition_mode_row.visible = True
         self._edit_cells_geometries_button.visible = True
-        self._save_all_layers_button.visible = True
         self._cancel_cells_geometries_button.visible = False
         self._apply_cells_geometries_button.visible = False
 
@@ -673,7 +640,6 @@ class CellsLayerEditorWidget(Container):
         self._edition_mode_choice.visible = True
         self._edition_mode_row.visible = True
         self._edit_cells_geometries_button.visible = True
-        self._save_all_layers_button.visible = True
         self._cancel_cells_geometries_button.visible = False
         self._apply_cells_geometries_button.visible = False
 

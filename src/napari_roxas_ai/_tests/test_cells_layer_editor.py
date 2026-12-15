@@ -15,8 +15,6 @@ from napari_roxas_ai._edition._cells_layer_editor import (
     MAX_BRUSH_SIZE,
     UNDO_HISTORY_LIMIT,
 )
-from napari_roxas_ai._job_runner import JobHandle
-from napari_roxas_ai._jobs import Job
 from napari_roxas_ai._edition._tools import (
     DELETE,
     LASSO,
@@ -132,7 +130,7 @@ def test_layer_visibility_management_on_apply_and_initially_hidden(make_napari_v
     assert not rings_years_layer.visible
 
 
-def test_save_all_layers_button_lifecycle_and_callback(make_napari_viewer, qtbot, monkeypatch):
+def test_layout_and_edit_lifecycle(make_napari_viewer, qtbot):
     viewer = make_napari_viewer()
     data = np.zeros((50, 50), dtype=np.uint8)
     data[5:15, 5:15] = 1
@@ -141,71 +139,34 @@ def test_save_all_layers_button_lifecycle_and_callback(make_napari_viewer, qtbot
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
 
-    # 1. Start view checks
-    assert hasattr(widget, "_save_all_layers_button")
-    assert widget._save_all_layers_button.text == "Save All Layers"
-    assert widget._save_all_layers_button.visible
+    # No save button: saving is the saving widget's
+    assert not hasattr(widget, "_save_all_layers_button")
     assert tuple(widget._edition_mode_choice.choices) == ("Vector", "Raster")
     assert widget._edition_mode_choice.value == "Vector"
 
-    # Layout order: the mode, then the edit button, then the save button
+    # Layout order: the mode, then the edit button
     widget_list = list(widget)
     mode_idx = widget_list.index(widget._edition_mode_row)
     edit_btn_idx = widget_list.index(widget._edit_cells_geometries_button)
-    save_btn_idx = widget_list.index(widget._save_all_layers_button)
-    assert mode_idx < edit_btn_idx < save_btn_idx
+    assert mode_idx < edit_btn_idx
 
-    # 2. Check delegate callback when clicked and disabled controls
-    assert widget._save_all_layers_button.enabled
-    assert widget._edit_cells_geometries_button.enabled
-    assert widget._edition_mode_choice.enabled
-    assert widget._edition_mode_row.enabled
-
-    # A running save, finished by hand below
-    save = JobHandle(Job("Saving", lambda: None))
-    saved = []
-
-    def fake_start_saving(viewer):
-        saved.append(viewer)
-        return save
-
-    monkeypatch.setattr(_cells_layer_editor, "start_saving", fake_start_saving)
-    widget._save_all_layers_button._button.native.click()
-    assert saved == [viewer]  # the open sample
-    assert not widget._save_all_layers_button.enabled
-    assert not widget._edit_cells_geometries_button.enabled
-    assert not widget._edition_mode_choice.enabled
-    assert not widget._edition_mode_row.enabled
-
-    # Save done: the controls are enabled again
-    save._on_succeeded(1)
-    save._on_finished()
-    assert widget._save_all_layers_button.enabled
-    assert widget._edit_cells_geometries_button.enabled
-    assert widget._edition_mode_choice.enabled
-    assert widget._edition_mode_row.enabled
-
-    # 3. Enter raster edit mode -> button should be hidden
+    # Raster editing hides the edit button, cancel shows it again
     widget._edition_mode_choice.value = "Raster"
     widget._edit_cells_geometries()
-    assert not widget._save_all_layers_button.visible
-
-    # Cancel -> button visible again
+    assert not widget._edit_cells_geometries_button.visible
     widget._cancel_cells_geometries()
-    assert widget._save_all_layers_button.visible
+    assert widget._edit_cells_geometries_button.visible
 
-    # 4. Enter vector edit mode -> button should be hidden
+    # Vector editing too, until applied
     widget._edition_mode_choice.value = "Vector"
     widget._edit_cells_geometries()
     qtbot.wait_until(
         lambda: "Cells Modification" in viewer.layers,
         timeout=5000,
     )
-    assert not widget._save_all_layers_button.visible
-
-    # Apply -> button visible again
+    assert not widget._edit_cells_geometries_button.visible
     widget._apply_cells_geometries()
-    assert widget._save_all_layers_button.visible
+    assert widget._edit_cells_geometries_button.visible
 
 
 def _start_vector_editing(viewer, qtbot, data):

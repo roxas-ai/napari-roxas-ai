@@ -6,7 +6,12 @@ import numpy as np
 import pandas as pd
 
 from napari_roxas_ai._jobs import Progress
-from napari_roxas_ai._workspace import Key
+from napari_roxas_ai._workspace import (
+    CELLS_TABLE,
+    RINGS_TABLE,
+    Key,
+    measurement_sources,
+)
 
 from .._utils._metadata_keys import MEASUREMENT_PARAMETER_KEYS
 from .._utils._version_utils import (
@@ -66,6 +71,9 @@ class MeasurementResult:
     cells_data: np.ndarray | None = None
     # The sample's metadata values of the run
     values: dict[Key, Any] = field(default_factory=dict)
+    # What each measured file was measured from (see
+    # ``fingerprints.measurement_sources``), for ``Key.MEASURED_FROM``
+    measured_from: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 def measure(
@@ -81,6 +89,7 @@ def measure(
     MeasurementResult.
     """
     yield Progress(0, 1, "Measuring…")
+    measured_rings = rings_table  # the input (the output replaces it)
     cells_table, rings_table, cleaned_cells_array, cwt_vis_data = (
         measure_sample(
             config, measurement, cells_data.astype("uint8") * 255, rings_table
@@ -113,6 +122,18 @@ def measure(
         )
     if not rings_table.empty:
         result.rings = rings_table
+    sources = measurement_sources(
+        measurement,
+        cells=result.cells_data if result.cells_data is not None else cells_data,
+        rings=measured_rings,
+    )
+    measured = {
+        CELLS_TABLE: result.cells is not None,
+        RINGS_TABLE: result.rings is not None,
+    }
+    result.measured_from = {
+        file: inputs for file, inputs in sources.items() if measured[file]
+    }
     yield Progress(1, 1)
     return result
 

@@ -60,6 +60,8 @@ Designed for interactive sample-by-sample analysis. It docks a single, scrollabl
 - **`6 - Edit rings`**
 - **`9A - Measure cells & rings (individual image)`**
 
+Below them, outside the scrolled area and always in view, sits **`8 - Save cells & rings editing`**.
+
 ### 2. Batch Operations Group (`Ctrl+Shift+B`)
 Designed for high-throughput batch processing across entire project directories without loading individual images into the viewer. It docks:
 - **`1 - Prepare project images for analysis`**
@@ -340,12 +342,12 @@ The **Cells Layer Editor Widget** provides interactive manual editing tools to c
     - **Edit As Vector**: Converts cell outlines into editable polygon shapes for precise vertex editing, shape adjustment, and deletion (individual shapes can be selected directly using napari's shape selection tool or via freehand lasso loops).
 - **Lasso Selection & Union (OR) Behavior**: In Vector editing mode, drawing lasso loops encloses cells. Multiple overlapping lasso polygons combine (union / OR logic) rather than toggling/canceling, allowing seamless regional selection.
 - **Undo Mechanism**: Supports a 50-step history stack (<kbd>Ctrl</kbd>+<kbd>Z</kbd> or **Undo Last Change** button) that snapshots polygon coordinates and shape types in Vector mode, and triggers napari's label brush history in Raster mode.
-- When applied, rasterizes vectors back to label masks and updates the `.cells` layer: the image has unsaved changes, and the cell measurements and CWT circles of the old cells are dropped (measure again).
+- When applied, rasterizes vectors back to label masks and updates the `.cells` layer: the image has unsaved changes, and if the cells changed, the cell measurements and CWT circles are marked out of date (measure again).
 - **Customizable Tolerances & Colors**: Polygon smoothing tolerances, line widths, and display colors can be customized in [ZZ - Settings](#zz-settings) (see [Technical Reference: Visualization Settings](../reference/technical_reference.md#3-visualization-vectorization-rasterization)).
 
 ### Files and Layers Saved
 - **In-Memory Modifications**: Changes made using Vector or Raster tools are committed to the in-memory `<sample>.cells` layer upon clicking **Apply Cell Changes**.
-- **Saving to Disk**: **Save All Layers** saves the image (see [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)): `<sample>.cells.png`, the annotated image, and the removal of the cells table and `<sample>.cwt.json` of the old cells.
+- **Saving to Disk**: **Save** in [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing) saves the image: `<sample>.cells.png` and the annotated image. The cells table and `<sample>.cwt.json` of the old cells are kept, marked out of date.
 
 ### Key Controls & Options
 - **Editing Mode**: Switch between `Vector` and `Raster` editing modes.
@@ -355,7 +357,6 @@ The **Cells Layer Editor Widget** provides interactive manual editing tools to c
 - **Undo Last Change**: Reverts the most recent edit (brush/eraser stroke, shape edit or lasso deletion) made during the active editing session (also available with <kbd>Ctrl</kbd>+<kbd>Z</kbd>).
 - **Apply Cell Changes**: Commits edits, updates the `.cells` layer, restores layer visibility, and exits editing mode.
 - **Cancel Cell Changes**: Discards pending modifications, removes the working layer, restores original layer visibility, and exits editing mode.
-- **Save All Layers**: Saves the image (see [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)).
 
 ### Dedicated Shortcuts
 For a complete summary of all shortcuts across the application, see the [Shortcuts Reference](../reference/shortcuts.md).
@@ -438,7 +439,7 @@ The **Rings Layer Editor Widget** enables precise curation of annual tree-ring b
     6. **Iterative Re-detection**: All ring boundaries below the manually corrected ring boundary are automatically re-detected and reconstructed based on the corrected boundary geometry.
 - **Apply Ring Changes**: Validates topology and updates the `.rings` layer (saved with the image).
 - **Cancel Ring Changes**: Reverts to original ring boundaries and restores previous layer states.
-- **Save All Layers**: Saves the image (see [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)).
+- Saving is done with **Save** in [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing).
 
 ### Dedicated Shortcuts
 For a complete summary of all shortcuts across the application, see the [Shortcuts Reference](../reference/shortcuts.md).
@@ -548,7 +549,7 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
 
 ## 8 - Save Cells & Rings Editing
 
-The **Samples Saving Widget** saves the open image: everything changed since it was opened or last saved, and the overview images drawn from it.
+The **Samples Saving Widget** shows the state of each file of the open image and saves it: everything changed since it was opened or last saved, and the overview images drawn from it. In the Manual Editing group it stays at the bottom, always in view.
 
 ![Screenshot: Samples Saving Widget](../assets/user_guide/08_samples_saving_widget.png)
 
@@ -559,15 +560,22 @@ The **Samples Saving Widget** saves the open image: everything changed since it 
 - **Only what changed is written**, in a non-blocking background worker thread, then the overview images drawn from what changed are redrawn (an overview image missing on disk is drawn on the first save).
 - Removing the image's layers with unsaved changes, or an editing layer with edits not applied, asks whether to save, discard or cancel.
 
+### File Lights
+Each file of the image (cells, rings, metadata, cells table, rings table, CWT circles, annotated image, reference plot) has a light, updated as the image changes; hover it for the file name:
+- **Green dot**: saved, the file holds what the image has.
+- **Yellow dot**: unsaved changes; **Save** writes (or redraws) it.
+- **Red dot**: out of date: measurements of cells or rings that changed since they were measured. Measure again; until then the file is kept as it is, and stays red after saving and reopening (see `measured_from` in the [Technical Reference](../reference/technical_reference.md#3-processing-traceability)). Changing the cells or rings back as they were measured makes it green again.
+- **Gray ✕**: no such file (e.g. never measured), and saving writes none.
+
 ### Files and Layers Saved
 - **Cell Masks (`<sample>.cells.png`)** and **Ring Boundaries (`<sample>.rings.svg`)**: when changed.
 - **Metadata (`<sample>.metadata.json`)**: when changed (outermost year, reference series, segmentation and measurement runs).
-- **Measurements** (`<sample>.cells_table.csv`, `<sample>.rings_table.csv`, `<sample>.cwt.json`): as the image has them: written when measured, removed when the cells or ring boundaries changed since.
+- **Measurements** (`<sample>.cells_table.csv`, `<sample>.rings_table.csv`, `<sample>.cwt.json`): written when measured. They are never removed: after the cells or ring boundaries change they are kept and marked out of date.
 - **Annotated Overview Image (`<sample>_annotated.jpg`)**: redrawn when the cells, rings or year changed.
 - **Reference Series Plot (`<sample>_ReferenceSeries.jpg`)**: redrawn when the rings, year or reference series changed, against the image's reference series (else the best matching series of the cross-dating file, which is then recorded).
 
 ### Key Controls
-- **Save**: Saves the open image and reports "Saved <sample>." ("Nothing to save." when nothing changed).
+- **Save**: Saves the open image and reports "Saved <sample>.". It is enabled when a light is yellow.
 
 ---
 
@@ -592,7 +600,7 @@ The **Single Sample Measurements Widget** computes the full suite of Quantitativ
 
 ### Files and Layers Saved
 - **Saved with the image**: the cell table (`<sample>.cells_table.csv`, when **Measure Cells** is enabled), the ring table (`<sample>.rings_table.csv`, when **Measure Rings** is enabled), the CWT visualization data (`<sample>.cwt.json`) and the measurement run in `<sample>.metadata.json`. Measuring only the cells keeps the existing ring table, and the other way round.
-- **CWT Circles Shapes Layer (`[<sample>] CWT Circles`)**: Added to the napari viewer for interactive visual quality control; removed when the cells change.
+- **CWT Circles Shapes Layer (`[<sample>] CWT Circles`)**: Added to the napari viewer for interactive visual quality control; kept when the cells change (the measurements are then out of date).
 
 ??? tip "Opening measurement CSVs in Microsoft Excel or spreadsheet software?"
     ROXAS AI exports measurement CSVs using a globally invariant scientific standard (semicolon delimiter with period decimal separator) for universal reproducibility. If you are opening files in spreadsheet software with comma-decimal settings (where numbers might otherwise display with thousands-grouping like `XXX.XXX.XXX`) or wish to permanently configure Windows/Excel for automatic double-click opening, see the step-by-step guide in [CSV Table Formatting & Regional Settings](../reference/technical_reference.md#csv-table-formatting-regional-settings).

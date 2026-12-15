@@ -6,7 +6,8 @@ layers into the viewer; it is closed once none of its data layers (``DATA``)
 is left, and its generated layers are removed with it.
 
 The cells and rings layers report their changes to the sample (its parts
-``CELLS`` and ``RINGS`` are then unsaved): layers read by ``open`` start
+``CELLS`` and ``RINGS`` are then unsaved), and their fingerprints, which tell
+whether its measurements are out of date: layers read by ``open`` start
 saved, layers added otherwise (e.g. a segmentation) unsaved. ``editing`` is
 the editors' working layer while it has edits not applied yet.
 
@@ -28,11 +29,12 @@ and every test creates its own.
 from weakref import WeakKeyDictionary
 
 import napari.layers
-import numpy as np
+from psygnal import Signal
 
 from napari_roxas_ai._job_runner import JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 
+from .fingerprints import cells_fingerprint, rings_fingerprint
 from .keys import (
     DATA,
     GENERATED,
@@ -56,6 +58,12 @@ _TBR_MIRROR_PRIORITY = 100
 _PARTS = {Kind.CELLS: Part.CELLS, Kind.RINGS: Part.RINGS}
 
 
+def _fingerprint(layer, part: Part) -> str:
+    if part is Part.CELLS:
+        return cells_fingerprint(layer.data)
+    return rings_fingerprint(layer.features)
+
+
 def kind_of(layer) -> Kind | None:
     """The kind of a plugin layer; None for other layers."""
     return kind_in(layer.metadata)
@@ -76,26 +84,17 @@ def _keep_view_only(layer) -> None:
     enforce()
 
 
-def _boundaries(layer) -> list:
-    features = layer.features
-    if "RBXY" not in features.columns:
-        return []
-    return [np.asarray(points) for points in features["RBXY"]]
-
-
-def _same_boundaries(a: list, b: list) -> bool:
-    return len(a) == len(b) and all(
-        np.array_equal(x, y) for x, y in zip(a, b, strict=True)
-    )
-
-
 class Workspace:
+    # The open sample, its layers, or what of it is unsaved changed
+    state_changed = Signal()
+
     def __init__(self, viewer):
         self._viewer = viewer
         self._sample: Sample | None = None
         self._loading: JobHandle | None = None
         # The editors' working layer, while it has edits not applied
-        self.editing = None
+        self._editing = None
+        viewer.layers.events.inserted.connect(self._on_inserted)
         viewer.layers.events.removed.connect(self._on_removed)
         # Imported here: saving uses the workspace's keys
         from napari_roxas_ai._saving import install_unsaved_changes_guard
@@ -118,11 +117,29 @@ class Workspace:
     def sample(self, sample: Sample | None) -> None:
         if self._sample is not None:
             self._sample.changed.disconnect(self.TBR_mirror)
+            self._sample.state_changed.disconnect(self._on_state_changed)
         self._sample = sample
         if sample is not None:
             sample.changed.connect(
                 self.TBR_mirror, priority=_TBR_MIRROR_PRIORITY
             )
+            sample.state_changed.connect(self._on_state_changed)
+            for kind, part in _PARTS.items():
+                layer = self.find(kind)
+                if layer is not None:
+                    sample.set_fingerprint(part, _fingerprint(layer, part))
+        self.state_changed.emit()
+
+    @property
+    def editing(self):
+        """The editors' working layer while it has edits not applied."""
+        return self._editing
+
+    @editing.setter
+    def editing(self, layer) -> None:
+        if layer is not self._editing:
+            self._editing = layer
+            self.state_changed.emit()
 
     @property
     def is_unsaved(self) -> bool:
@@ -168,23 +185,21 @@ class Workspace:
         else:
             self._viewer.layers.insert(index, layer)
         if kind in _PARTS:
-            self._join(layer, _PARTS[kind])
-            if unsaved and self._sample is not None:
-                self._sample.layer_changed(_PARTS[kind])
+            part = _PARTS[kind]
+            self._join(layer, part)
+            if self._sample is not None:
+                self._sample.set_fingerprint(part, _fingerprint(layer, part))
+                if unsaved:
+                    self._sample.layer_changed(part)
         return layer
 
     def _join(self, layer, part: Part) -> None:
         """Report the changes of ``layer`` to the open sample."""
-        boundaries = [_boundaries(layer)]
 
         def on_change(_event=None):
-            geometry_changed = True
-            if part is Part.RINGS:
-                new = _boundaries(layer)
-                geometry_changed = not _same_boundaries(new, boundaries[0])
-                boundaries[0] = new
             if self._sample is not None and layer in self._viewer.layers:
-                self._sample.layer_changed(part, geometry_changed)
+                self._sample.set_fingerprint(part, _fingerprint(layer, part))
+                self._sample.layer_changed(part)
 
         layer.events.data.connect(on_change)
         layer.events.features.connect(on_change)
@@ -240,9 +255,20 @@ class Workspace:
     def _on_loaded(self, _handle: JobHandle) -> None:
         self._close_without_layers()
 
+    def _on_state_changed(self, _event=None) -> None:
+        self.state_changed.emit()
+
+    def _on_inserted(self, _event=None) -> None:
+        self.state_changed.emit()
+
     def _on_removed(self, _event=None) -> None:
         if self.editing is not None and self.editing not in self._viewer.layers:
             self.editing = None
+        if self._sample is not None:
+            for kind, part in _PARTS.items():
+                if self.find(kind) is None:
+                    self._sample.set_fingerprint(part, None)
+        self.state_changed.emit()
         # While loading, the layers are still to come
         if self._loading is None or not self._loading.is_running:
             self._close_without_layers()

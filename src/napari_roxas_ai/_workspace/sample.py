@@ -3,11 +3,12 @@
 
 - ``metadata`` is loaded once and changed with ``set``;
 - ``measurements`` (cells table, rings table, CWT data) are loaded once and
-  replaced by ``set_measurements``; changes to the cells or the ring
-  boundaries clear the ones they no longer match (``layer_changed``), and a
-  new outmost year renumbers the ring years in the tables;
+  replaced by ``set_measurements``; a new outmost year renumbers the ring
+  years in the tables;
 - its cells and rings are layers (see ``Workspace``), which report their
-  changes through ``layer_changed``.
+  changes through ``layer_changed``, and their fingerprints through
+  ``set_fingerprint``. Measurements of cells or rings that changed since
+  are kept, and are ``out_of_date`` (see ``fingerprints``).
 
 What changed is unsaved (``dirty``, by ``Part``) and makes the outputs drawn
 from it stale (``stale``, see ``OUTPUT_INPUTS``); an output whose file is
@@ -21,7 +22,7 @@ what it wrote, unless the sample changed meanwhile.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -30,6 +31,7 @@ from psygnal import Signal
 
 from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
 
+from .fingerprints import out_of_date
 from .keys import OUTPUT_INPUTS, Key, Output, Part
 from .measurements import Measurements
 from .metadata import SampleMetadata
@@ -60,6 +62,8 @@ class Sample:
 
     # The metadata keys that changed (none for other parts), and the part
     changed = Signal(frozenset, object)
+    # Something unsaved or saved: ``dirty``, ``stale`` or the measurements
+    state_changed = Signal()
 
     def __init__(
         self,
@@ -86,6 +90,8 @@ class Sample:
             output for output, path in outputs.items() if not path.exists()
         }
         self.revision = 0
+        # The fingerprints of the cells and rings (see ``fingerprints``)
+        self._fingerprints: dict[Part, str] = {}
 
     @property
     def metadata(self) -> SampleMetadata:
@@ -94,6 +100,29 @@ class Sample:
     @property
     def measurements(self) -> Measurements:
         return self._measurements
+
+    @property
+    def saved_measurements(self) -> Measurements:
+        """The measurements the sample's files hold."""
+        return self._saved_measurements
+
+    @property
+    def out_of_date(self) -> frozenset[str]:
+        """The measurement files (``CELLS_TABLE``, ``RINGS_TABLE``) whose
+        cells or rings changed since they were measured."""
+        return out_of_date(
+            self._metadata.get(Key.MEASURED_FROM), self._fingerprints
+        )
+
+    def set_fingerprint(self, part: Part, fingerprint: str | None) -> None:
+        """The fingerprint of the cells or rings (None: no layer)."""
+        if fingerprint is None:
+            changed = self._fingerprints.pop(part, None) is not None
+        else:
+            changed = self._fingerprints.get(part) != fingerprint
+            self._fingerprints[part] = fingerprint
+        if changed:
+            self.state_changed.emit()
 
     @property
     def name(self) -> str:
@@ -132,20 +161,8 @@ class Sample:
         self._measurements = measurements
         self._touch(Part.MEASUREMENTS)
 
-    def layer_changed(self, part: Part, geometry_changed: bool = True) -> None:
-        """The cells or rings layer changed (``geometry_changed``: for the
-        rings, whether their boundaries did, not only their years)."""
-        measurements = self._measurements
-        if part is Part.CELLS and (
-            measurements.cells is not None or measurements.cwt is not None
-        ):
-            self.set_measurements(replace(measurements, cells=None, cwt=None))
-        elif (
-            part is Part.RINGS
-            and geometry_changed
-            and measurements.rings is not None
-        ):
-            self.set_measurements(replace(measurements, rings=None))
+    def layer_changed(self, part: Part) -> None:
+        """The cells or rings layer changed."""
         self._touch(part)
 
     def _touch(self, part: Part, keys: frozenset[Key] = frozenset()) -> None:
@@ -155,6 +172,7 @@ class Sample:
                 self.stale.add(output)
         self.revision += 1
         self.changed.emit(keys, part)
+        self.state_changed.emit()
 
     def snapshot(self, **layers) -> SampleSnapshot:
         """What saving needs; ``layers`` are the layer values (see
@@ -181,6 +199,7 @@ class Sample:
         unsaved."""
         self._saved_measurements = snapshot.measurements
         if self.revision != snapshot.revision:
+            self.state_changed.emit()
             return
         self.dirty -= snapshot.dirty
         self.stale -= snapshot.stale
@@ -190,6 +209,7 @@ class Sample:
         if changed:
             self._metadata = new
             self.changed.emit(changed, Part.METADATA)
+        self.state_changed.emit()
 
     def __repr__(self) -> str:
         return f"Sample({self.paths.stem!r})"

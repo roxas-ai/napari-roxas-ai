@@ -826,11 +826,13 @@ def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     editor._cancel_cells_geometries()
     assert cwt_layer.visible
 
-    # 3. Edit again and Apply: the new cells clear their CWT circles
+    # 3. Edit again and Apply: the circles are kept (out of date if the
+    # cells changed) and shown again
     editor._edit_cells_geometries()
     editor._apply_cells_geometries()
-    assert sample.measurements.cwt is None
-    assert ws.find(Kind.CWT_CIRCLES) is None
+    assert sample.measurements.cwt == {"circles": [circle]}
+    assert ws.find(Kind.CWT_CIRCLES) is cwt_layer
+    assert cwt_layer.visible
 
 
 def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):

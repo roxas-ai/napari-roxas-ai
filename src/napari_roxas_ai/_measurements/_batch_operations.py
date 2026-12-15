@@ -10,7 +10,12 @@ from napari_roxas_ai._crossdating._reference._loader import ReferenceFile
 from napari_roxas_ai._jobs import Message, Progress
 from napari_roxas_ai._reader import read_cells_file, read_rings_file
 from napari_roxas_ai._saving._outputs import render_reference_plot
-from napari_roxas_ai._workspace import Key, SampleMetadata, SamplePaths
+from napari_roxas_ai._workspace import (
+    Key,
+    SampleMetadata,
+    SamplePaths,
+    measurement_sources,
+)
 from napari_roxas_ai._writer import (
     write_cells,
     write_cells_table,
@@ -194,9 +199,19 @@ class BatchMeasurer:
             write_cells_table(paths, cells_table)
 
         if self.measure_rings:
+            measured_rings = rings_add_kwargs["features"]
             rings_add_kwargs["features"] = rings_table
             write_rings_table(paths, rings_table)
 
+        sources = measurement_sources(
+            measurement,
+            cells=cells_data,
+            rings=measured_rings if self.measure_rings else None,
+        )
+        values[Key.MEASURED_FROM] = {
+            **(metadata.get(Key.MEASURED_FROM) or {}),
+            **sources,
+        }
         metadata.with_values(values).save(paths)
 
         if not self.measure_rings:

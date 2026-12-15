@@ -4,6 +4,7 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 import pytest
+from napari.layers import Labels
 
 from napari_roxas_ai._job_runner import JobHandle, _runner
 from napari_roxas_ai._jobs import Job, JobStatus, Progress, run_job_sync
@@ -13,6 +14,7 @@ from napari_roxas_ai._saving import (
     _samples_saving_widget,
     start_saving,
 )
+from napari_roxas_ai._saving._file_states import FileState
 from napari_roxas_ai._saving._operations import save_sample
 from napari_roxas_ai._workspace import (
     Key,
@@ -23,6 +25,7 @@ from napari_roxas_ai._workspace import (
     Sample,
     SamplePaths,
     Workspace,
+    measurement_sources,
 )
 
 ACTIONS = "napari_roxas_ai._saving._actions"
@@ -109,13 +112,18 @@ def test_measurement_files_follow_the_sample(sample, tmp_path):
         "s1.rings_table.csv",
     ]
 
-    # The cells changed: their measurements are gone, the rings' stay
+    # The cells changed: the measurements are kept (out of date), not
+    # rewritten (unchanged since the last save)
     (tmp_path / "s1.rings_table.csv").write_text("kept")
     sample.layer_changed(Part.CELLS)
     sample.stale.clear()
     save(sample.snapshot(cells=np.zeros((10, 10), dtype=np.uint8)))
-    assert files_in(tmp_path) == ["s1.cells.png", "s1.rings_table.csv"]
-    # Not rewritten: unchanged since the last save
+    assert files_in(tmp_path) == [
+        "s1.cells.png",
+        "s1.cells_table.csv",
+        "s1.cwt.json",
+        "s1.rings_table.csv",
+    ]
     assert (tmp_path / "s1.rings_table.csv").read_text() == "kept"
 
 
@@ -208,7 +216,9 @@ def test_failed_save_is_reported_and_the_sample_stays_unsaved(
 # -- The widget --
 
 
-def test_the_save_button_saves_the_sample(viewer, monkeypatch):
+def test_the_save_button_saves_the_sample(viewer, sample, monkeypatch):
+    Workspace.of(viewer).sample = sample
+    sample.set({Key.SAMPLE_TYPE: "conifer"})  # something to save
     started = []
     save = JobHandle(Job("Saving", lambda: None))
     monkeypatch.setattr(
@@ -221,3 +231,137 @@ def test_the_save_button_saves_the_sample(viewer, monkeypatch):
     widget._save_button._button.native.click()
 
     assert started == [viewer]
+
+
+def shown_lights(widget) -> dict[str, str]:
+    """The color shown next to each file label, as on screen."""
+    grid = widget._grid
+    shown = {}
+    for index in range(0, grid.count(), 2):
+        light = grid.itemAt(index).widget()
+        name = grid.itemAt(index + 1).widget()
+        shown[name.text()] = light.styleSheet()
+    return shown
+
+
+def test_without_a_sample_no_file_is_shown(viewer):
+    widget = SamplesSavingWidget(viewer)
+
+    assert widget.states == {}
+    assert not widget._lights.isVisibleTo(widget.native)
+    assert widget._empty.isVisibleTo(widget.native)
+    assert not widget._save_button.enabled
+
+
+def test_a_saved_sample_shows_its_files(viewer, sample, tmp_path):
+    (tmp_path / "s1.metadata.json").write_text("{}")
+    (tmp_path / "s1.cells.png").write_bytes(b"")
+    ws = Workspace.of(viewer)
+    ws.sample = sample
+    widget = SamplesSavingWidget(viewer)
+
+    assert widget.states == {
+        "Cells": FileState.SAVED,
+        "Rings": FileState.MISSING,
+        "Metadata": FileState.SAVED,
+        "Cells table": FileState.MISSING,
+        "Rings table": FileState.MISSING,
+        "CWT circles": FileState.MISSING,
+        "Annotated image": FileState.MISSING,
+        "Reference plot": FileState.MISSING,
+    }
+    assert widget._lights.isVisibleTo(widget.native)
+    assert not widget._empty.isVisibleTo(widget.native)
+    assert not widget._save_button.enabled  # nothing to save
+
+
+def test_the_lights_follow_the_sample(viewer, sample, tmp_path):
+    ws = Workspace.of(viewer)
+    ws.sample = sample
+    widget = SamplesSavingWidget(viewer)
+    saved_color = _samples_saving_widget.LIGHTS[FileState.SAVED][1]
+    unsaved_color = _samples_saving_widget.LIGHTS[FileState.UNSAVED][1]
+
+    # A new cells layer: unsaved, Save enabled
+    ws.add_labels(Kind.CELLS, np.zeros((10, 10), dtype=np.uint8))
+    assert widget.states["Cells"] is FileState.UNSAVED
+    assert unsaved_color in shown_lights(widget)["Cells"]
+    assert widget._save_button.enabled
+
+    # Saved: green, nothing left to save
+    (tmp_path / "s1.cells.png").write_bytes(b"")
+    sample.saved(sample.snapshot(), {})
+    assert widget.states["Cells"] is FileState.SAVED
+    assert saved_color in shown_lights(widget)["Cells"]
+    assert not widget._save_button.enabled
+
+
+def test_new_measurements_are_unsaved(viewer, sample):
+    Workspace.of(viewer).sample = sample
+    widget = SamplesSavingWidget(viewer)
+
+    sample.set_measurements(
+        Measurements(cells=pd.DataFrame({"ID": [1]}), rings=None, cwt=None)
+    )
+
+    assert widget.states["Cells table"] is FileState.UNSAVED
+    assert widget.states["Rings table"] is FileState.MISSING
+    assert widget._save_button.enabled
+
+
+def test_measurements_of_changed_cells_are_out_of_date(viewer, tmp_path):
+    (tmp_path / "s1.cells_table.csv").write_text("ID;YEAR\n1;2022\n")
+    (tmp_path / "s1.cwt.json").write_text("{}")
+    cells_data = np.zeros((10, 10), dtype=np.uint8)
+    (tmp_path / "s1.metadata.json").write_text(
+        json.dumps(
+            {"measured_from": measurement_sources("cells", cells=cells_data)}
+        )
+    )
+    sample = Sample(SamplePaths((tmp_path / "s1").as_posix()))
+    sample.stale.clear()
+    ws = Workspace.of(viewer)
+    ws.sample = sample
+    cells = ws._add(Kind.CELLS, Labels(cells_data), unsaved=False)
+    widget = SamplesSavingWidget(viewer)
+    assert widget.states["Cells table"] is FileState.SAVED
+    assert widget.states["CWT circles"] is FileState.SAVED
+
+    edited = cells_data.copy()
+    edited[0, 0] = 1
+    cells.data = edited
+
+    assert widget.states["Cells table"] is FileState.OUTDATED
+    assert widget.states["CWT circles"] is FileState.OUTDATED
+    assert widget.states["Cells"] is FileState.UNSAVED
+    assert "#f85149" in shown_lights(widget)["Cells table"]
+
+    # Saved: the cells table stays red, nothing left to save
+    (tmp_path / "s1.cells.png").write_bytes(b"")
+    sample.saved(sample.snapshot(), {})
+    assert widget.states["Cells table"] is FileState.OUTDATED
+    assert not widget._save_button.enabled
+
+    # Back as measured: green again
+    cells.data = cells_data
+    assert widget.states["Cells table"] is FileState.SAVED
+
+
+def test_stale_outputs_are_unsaved_only_with_rings(viewer, sample):
+    ws = Workspace.of(viewer)
+    ws.sample = sample
+    widget = SamplesSavingWidget(viewer)
+
+    sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2020})
+    # No rings to draw them from
+    assert widget.states["Annotated image"] is FileState.MISSING
+
+    ws.add_shapes(
+        Kind.RINGS,
+        [np.array(BOUNDARY)],
+        shape_type="path",
+        features=rings_features(),
+    )
+    assert widget.states["Annotated image"] is FileState.UNSAVED
+    assert widget.states["Reference plot"] is FileState.UNSAVED
+    assert widget.states["Metadata"] is FileState.UNSAVED

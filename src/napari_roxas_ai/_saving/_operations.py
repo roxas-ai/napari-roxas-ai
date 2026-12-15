@@ -22,9 +22,10 @@ def save_sample(snapshot: SampleSnapshot):
     """
     Write the unsaved parts of ``snapshot``, then draw its stale outputs.
 
-    The measurement files hold what the sample has: each is written if it
-    changed, and removed when the sample has none. The metadata is written
-    last, with the reference series the reference plot was drawn against.
+    The measurement files are written when they changed; they are never
+    removed (out of date ones are kept, see ``Sample.out_of_date``). The
+    metadata is written last, with the reference series the reference plot
+    was drawn against.
 
     Returns the metadata values found while saving (see ``Sample.saved``).
     """
@@ -71,14 +72,12 @@ def _write_measurements(snapshot: SampleSnapshot) -> None:
     paths = snapshot.paths
     new, saved = snapshot.measurements, snapshot.saved_measurements
     writers = (
-        (new.cells, saved.cells, paths.cells_table, write_cells_table),
-        (new.rings, saved.rings, paths.rings_table, write_rings_table),
-        (new.cwt, saved.cwt, paths.cwt, _write_cwt),
+        (new.cells, saved.cells, write_cells_table),
+        (new.rings, saved.rings, write_rings_table),
+        (new.cwt, saved.cwt, _write_cwt),
     )
-    for value, saved_value, path, write in writers:
-        if value is None:
-            path.unlink(missing_ok=True)
-        elif value is not saved_value:
+    for value, saved_value, write in writers:
+        if value is not None and value is not saved_value:
             write(paths, value)
 
 

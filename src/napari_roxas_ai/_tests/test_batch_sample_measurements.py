@@ -14,7 +14,11 @@ from napari_roxas_ai._measurements import _batch_operations as operations
 from napari_roxas_ai._saving import _outputs as outputs
 from napari_roxas_ai._measurements import _batch_sample_measurements as module
 from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
-from napari_roxas_ai._workspace import NO_REFERENCE_SERIES, SamplePaths
+from napari_roxas_ai._workspace import (
+    NO_REFERENCE_SERIES,
+    SamplePaths,
+    rings_fingerprint,
+)
 
 IMAGE_WIDTH = 10
 SPATIAL_RESOLUTION = 1.0
@@ -476,6 +480,11 @@ def test_measured_rings_go_to_the_table_not_the_rings_file(
     table = pd.read_csv(paths.rings_table, sep=";", encoding="utf-8-sig")
     assert list(table["MRW"]) == [100.0] * 3
     assert not paths.rings.exists()
+    # What the rings table was measured from: the measured boundaries
+    metadata = json.loads(paths.metadata.read_text(encoding="utf-8"))
+    assert metadata["measured_from"] == {
+        "rings_table": {"rings": rings_fingerprint(add_kwargs["features"])}
+    }
 
 
 def test_measured_rings_are_drawn_on_the_annotated_image(

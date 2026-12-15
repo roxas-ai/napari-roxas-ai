@@ -7,7 +7,12 @@ import pytest
 from PIL import Image
 
 from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
+from napari_roxas_ai._jobs import Job, JobStatus, run_job_sync
+from napari_roxas_ai._saving._operations import save_sample
+from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
 from napari_roxas_ai._workspace import (
+    CELLS_TABLE,
+    RINGS_TABLE,
     Key,
     Kind,
     Measurements,
@@ -17,6 +22,9 @@ from napari_roxas_ai._workspace import (
     SampleMetadata,
     SamplePaths,
     Workspace,
+    cells_fingerprint,
+    measurement_sources,
+    rings_fingerprint,
 )
 
 
@@ -280,23 +288,66 @@ def test_a_new_outmost_year_renumbers_the_measured_years(project):
     assert sample.dirty == {Part.METADATA, Part.MEASUREMENTS}
 
 
-def test_changed_cells_or_ring_boundaries_clear_their_measurements(
-    project,
-):
+CELLS = np.zeros((4, 4), dtype=np.uint8)
+CELLS[1, 1] = 1
+BOUNDARY = [[1.23456, 0.0], [1.23456, 3.0]]
+
+
+def rings_of(boundary=BOUNDARY, year=2000):
+    return pd.DataFrame({"RBXY": [boundary], "YEAR": [year]})
+
+
+def measured_from(sample, measurement, cells=CELLS, rings=None):
+    """Measure (as far as fingerprints go) ``cells`` and ``rings``, the
+    sample's current ones."""
+    rings = rings_of() if rings is None else rings
+    sample.set({Key.MEASURED_FROM: measurement_sources(measurement, cells, rings)})
+    sample.set_fingerprint(Part.CELLS, cells_fingerprint(cells))
+    sample.set_fingerprint(Part.RINGS, rings_fingerprint(rings))
+
+
+def test_changed_cells_or_rings_make_their_measurements_out_of_date(project):
     sample = measured_sample(project)
-    rings = sample.measurements.rings
+    measured = sample.measurements
+    assert sample.out_of_date == frozenset()  # never measured with them
+    measured_from(sample, "both")
+    assert sample.out_of_date == frozenset()
 
+    # Measured both: each table depends on the cells and the rings
+    other = CELLS.copy()
+    other[2, 2] = 1
+    sample.set_fingerprint(Part.CELLS, cells_fingerprint(other))
     sample.layer_changed(Part.CELLS)
-    assert sample.measurements == Measurements(rings=rings)
-    assert sample.dirty == {Part.CELLS, Part.MEASUREMENTS}
+    assert sample.out_of_date == {CELLS_TABLE, RINGS_TABLE}
+    # Kept: only measuring again replaces them
+    assert sample.measurements is measured
+    assert sample.dirty == {Part.METADATA, Part.CELLS}
 
-    # The same boundaries, other years: the rings table stays
-    sample.layer_changed(Part.RINGS, geometry_changed=False)
-    assert sample.measurements.rings is rings
+    # Changed back: up to date again
+    sample.set_fingerprint(Part.CELLS, cells_fingerprint(CELLS * 255))
+    assert sample.out_of_date == frozenset()
 
-    sample.layer_changed(Part.RINGS)
-    assert sample.measurements == Measurements()
-    assert sample.dirty == {Part.CELLS, Part.RINGS, Part.MEASUREMENTS}
+
+def test_measurements_depend_on_what_was_measured(project):
+    sample = measured_sample(project)
+    measured_from(sample, "rings")
+    other = CELLS.copy()
+    other[2, 2] = 1
+
+    sample.set_fingerprint(Part.CELLS, cells_fingerprint(other))
+    assert sample.out_of_date == frozenset()
+
+    # Other years, the same boundaries
+    sample.set_fingerprint(Part.RINGS, rings_fingerprint(rings_of(year=2010)))
+    assert sample.out_of_date == frozenset()
+
+    moved = [[2.0, 0.0], [2.0, 3.0]]
+    sample.set_fingerprint(Part.RINGS, rings_fingerprint(rings_of(moved)))
+    assert sample.out_of_date == {RINGS_TABLE}
+
+    # Without a layer, unknown: not out of date
+    sample.set_fingerprint(Part.RINGS, None)
+    assert sample.out_of_date == frozenset()
 
 
 def test_a_sample_is_saved_unless_it_changed_meanwhile(project):
@@ -423,38 +474,88 @@ def test_read_layers_start_saved_and_their_changes_are_the_samples(
     cells = ws.find(Kind.CELLS)
     cells.data = np.ones((4, 4), dtype=int)
 
-    assert sample.dirty == {Part.CELLS, Part.MEASUREMENTS}
+    assert sample.dirty == {Part.CELLS}
     assert sample.stale == {Output.ANNOTATED_IMAGE}
-    assert sample.measurements.cells is None
-    assert sample.measurements.cwt is None
+    # The measurements are kept
+    assert sample.measurements.cells is not None
+    assert sample.measurements.cwt is not None
     assert sample.measurements.rings is not None
 
 
-def test_ring_years_keep_the_rings_table_their_boundaries_not(
+def test_ring_years_keep_the_rings_measured_their_boundaries_not(
     project, make_napari_viewer
 ):
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
     sample = ws.sample = measured_sample(project)
-    boundary = [[0.0, 0.0], [0.0, 3.0]]
     rings = ws.add_labels(
-        Kind.RINGS,
-        np.zeros((4, 4), dtype=np.uint8),
-        features=pd.DataFrame({"RBXY": [boundary], "YEAR": [2000]}),
+        Kind.RINGS, np.zeros((4, 4), dtype=np.uint8), features=rings_of()
     )
-    # New rings (e.g. segmented): unsaved, the old rings table is gone
-    assert Part.RINGS in sample.dirty
-    assert sample.measurements.rings is None
+    table = sample.measurements.rings
+    sample.set(
+        {Key.MEASURED_FROM: measurement_sources("rings", rings=rings.features)}
+    )
 
-    table = pd.DataFrame({"YEAR": [2000]})
-    sample.set_measurements(Measurements(rings=table))
-    rings.features = pd.DataFrame({"RBXY": [boundary], "YEAR": [2010]})
+    rings.features = rings_of(year=2010)
+    assert sample.out_of_date == frozenset()
+
+    rings.features = rings_of([[2.0, 0.0], [2.0, 3.0]], year=2010)
+    assert sample.out_of_date == {RINGS_TABLE}
     assert sample.measurements.rings is table
 
-    rings.features = pd.DataFrame(
-        {"RBXY": [[[1.0, 0.0], [1.0, 3.0]]], "YEAR": [2010]}
+
+def test_out_of_date_measurements_stay_so_after_saving_and_reloading(
+    project, make_napari_viewer, sync_runner
+):
+    viewer = make_napari_viewer()
+    ws = Workspace.of(viewer)
+
+    def reopen():
+        viewer.layers.clear()
+        assert ws.sample is None
+        ws.open(SamplePaths("tree"))
+        return ws.sample
+
+    def save():
+        sample = ws.sample
+        snapshot = ws.snapshot()
+        outcome = run_job_sync(Job("save", save_sample, args=(snapshot,)))
+        assert outcome.status is JobStatus.SUCCEEDED, outcome.error
+        sample.saved(snapshot, outcome.result)
+
+    sample = ws.sample = measured_sample(project)
+    cells = ws.add_labels(Kind.CELLS, CELLS)
+    # Rings as the plugin makes them (completed to the image's edges)
+    features, _, _ = update_rings_geometries(rings_of(), 2000, (4, 4))
+    rings = ws.add_labels(
+        Kind.RINGS, np.zeros((4, 4), dtype=np.uint8), features=features
     )
-    assert sample.measurements.rings is None
+    sample.set(
+        {
+            Key.MEASURED_FROM: measurement_sources(
+                "both", cells.data, rings.features
+            )
+        }
+    )
+    save()
+
+    # Read back: the same fingerprints
+    sample = reopen()
+    assert ws.find(Kind.CELLS) is not None and ws.find(Kind.RINGS) is not None
+    assert sample.out_of_date == frozenset()
+
+    edited = CELLS.copy()
+    edited[3, 3] = 1
+    ws.find(Kind.CELLS).data = edited
+    assert sample.out_of_date == {CELLS_TABLE, RINGS_TABLE}
+    save()
+    # The out of date files are kept
+    assert (project / "tree.cells_table.csv").exists()
+    assert (project / "tree.rings_table.csv").exists()
+    assert (project / "tree.cwt.json").exists()
+
+    sample = reopen()
+    assert sample.out_of_date == {CELLS_TABLE, RINGS_TABLE}
 
 
 def test_unapplied_edits_are_unsaved_until_their_layer_goes(

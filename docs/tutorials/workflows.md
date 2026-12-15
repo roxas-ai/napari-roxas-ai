@@ -96,7 +96,7 @@ flowchart TD
     P2 --> P3["Step 3: High-Accuracy Lumen & Cell Wall Editing (Widget 5)"]
     P3 --> P4["Step 4: Tree-Ring Editing & Boundary Curation (Widget 6)"]
     P4 --> P5["Step 5: Visual Cross-Dating (Widget 7)"]
-    P5 --> P6["Step 6: Save Annotations & Metadata (Widget 8 / Save All Layers)"]
+    P5 --> P6["Step 6: Save Annotations & Metadata (Widget 8)"]
     P6 --> P7["Step 7: Trait Extraction & Chronology Export (Widget 9A)"]
 ```
 
@@ -206,11 +206,11 @@ Open **Plugins > ROXAS AI > 7 - Visual crossdating** to verify ring counts and c
 
 ### Step 6: Saving Verified Annotations
 
-Click **Save All Layers** inside the active editor, or **Save** in **8 - Save cells & rings editing**.
+Click **Save** in **8 - Save cells & rings editing**, at the bottom of the Manual Editing group. Its lights show which files are saved (green), unsaved (yellow), out of date (red) or absent (gray ✕).
 
 - **Everything is kept in memory until saved**: segmentation, edits, year changes, cross-dating and measurements. Saving writes only what changed:
     - `.cells.png`, `.rings.svg` and `.metadata.json`;
-    - the measurement tables and `.cwt.json` (removed when the cells or ring boundaries changed after measuring);
+    - the measurement tables and `.cwt.json` (kept, and shown out of date, when the cells or ring boundaries changed after measuring);
     - `<sample>_annotated.jpg` and `<sample>_ReferenceSeries.jpg`, redrawn from what changed.
 - Removing the image's layers with unsaved changes asks whether to save them first.
 
@@ -285,7 +285,7 @@ flowchart TD
     - **5 - Edit cells**: Use Vector Lasso Select (<kbd>Delete</kbd>) to batch-remove resin canal cells or preparation defects.
     - **6 - Edit rings**: Nudge boundaries (<kbd>Ctrl</kbd>+Arrows), add missing rings, or curate wedging rings.
     - **7 - Visual cross-dating**: Verify ring counts and synchronize calendar dating against master chronologies.
-4. Click **Save All Layers** (or use **8 - Save cells & rings editing**) to persist curated layers.
+4. Click **Save** in **8 - Save cells & rings editing** to persist curated layers.
 
 ---
 

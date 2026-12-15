@@ -49,8 +49,20 @@ def close_all_dock_widgets(viewer=None) -> None:
             p = p.parent() if hasattr(p, "parent") else None
 
 
-def _build_group_scroll_container(viewer, widget_items) -> QScrollArea:
-    """Create a unified, scrollable container hosting multiple widgets with titles aligned at top."""
+def _group_header(title: str) -> QLabel:
+    header = QLabel(f"<b>{title}</b>")
+    header.setStyleSheet(
+        "QLabel { font-size: 11pt; padding: 4px 2px; border-bottom: 1px solid rgba(128, 128, 128, 0.4); }"
+    )
+    return header
+
+
+def _build_group_scroll_container(viewer, widget_items, footer=None) -> QWidget:
+    """
+    Create a unified, scrollable container hosting multiple widgets with
+    titles aligned at top. A ``footer`` (title, widget class) stays visible
+    below them, outside the scrolled area.
+    """
     scroll = QScrollArea()
     scroll.setWidgetResizable(True)
     scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -67,11 +79,7 @@ def _build_group_scroll_container(viewer, widget_items) -> QScrollArea:
         if idx > 0:
             layout.addSpacing(10)
 
-        header = QLabel(f"<b>{title}</b>")
-        header.setStyleSheet(
-            "QLabel { font-size: 11pt; padding: 4px 2px; border-bottom: 1px solid rgba(128, 128, 128, 0.4); }"
-        )
-        layout.addWidget(header)
+        layout.addWidget(_group_header(title))
 
         w = cls(viewer)
         native = getattr(w, "native", w)
@@ -80,7 +88,26 @@ def _build_group_scroll_container(viewer, widget_items) -> QScrollArea:
 
     container._hosted_widget_classes = hosted_classes
     scroll.setWidget(container)
-    return scroll
+    if footer is None:
+        return scroll
+
+    title, cls = footer
+    group = QWidget()
+    group_layout = QVBoxLayout(group)
+    group_layout.setContentsMargins(0, 0, 0, 0)
+    group_layout.setSpacing(0)
+    group_layout.addWidget(scroll, 1)
+    bottom = QWidget()
+    bottom_layout = QVBoxLayout(bottom)
+    bottom_layout.setContentsMargins(4, 4, 4, 4)
+    bottom_layout.setSpacing(6)
+    bottom_layout.addWidget(_group_header(title))
+    w = cls(viewer)
+    bottom_layout.addWidget(getattr(w, "native", w))
+    group_layout.addWidget(bottom)
+    hosted_classes.append(cls)
+    group._hosted_widget_classes = hosted_classes
+    return group
 
 
 def is_widget_already_present(viewer, widget_cls) -> bool:
@@ -150,6 +177,10 @@ def create_manual_editing_group_widget(viewer=None):
     from napari_roxas_ai._measurements._single_sample_measurements import (
         SingleSampleMeasurementsWidget,
     )
+    from napari_roxas_ai._saving._samples_saving_widget import (
+        TITLE as SAVING_TITLE,
+        SamplesSavingWidget,
+    )
     from napari_roxas_ai._segmentation._single_sample_segmentation import (
         SingleSampleSegmentationWidget,
     )
@@ -167,7 +198,9 @@ def create_manual_editing_group_widget(viewer=None):
             SingleSampleMeasurementsWidget,
         ),
     ]
-    return _build_group_scroll_container(viewer, items)
+    # Always in view, below the scrolled widgets
+    footer = (SAVING_TITLE, SamplesSavingWidget)
+    return _build_group_scroll_container(viewer, items, footer=footer)
 
 
 def create_batch_operations_group_widget(viewer=None):

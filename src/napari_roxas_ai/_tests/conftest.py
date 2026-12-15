@@ -2,6 +2,29 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def settings_without_patched_methods():
+    """
+    Undo what patching the settings singleton's methods leaves behind.
+
+    ``monkeypatch.setattr(settings, "get", ...)`` on the instance restores,
+    on undo, the bound method as an instance attribute: it then hides any
+    later patch of ``SettingsManager.get`` on the class (other tests' order
+    decided whether those patches worked).
+    """
+    yield
+    from napari_roxas_ai._settings._settings_manager import SettingsManager
+
+    instance = SettingsManager._instance
+    if instance is None:
+        return
+    for name, value in list(vars(instance).items()):
+        if getattr(value, "__self__", None) is instance and hasattr(
+            SettingsManager, name
+        ):
+            delattr(instance, name)
+
+
+@pytest.fixture(autouse=True)
 def no_unanswered_dialogs(monkeypatch):
     """
     A message box no test answers would wait for a click and hang the run:

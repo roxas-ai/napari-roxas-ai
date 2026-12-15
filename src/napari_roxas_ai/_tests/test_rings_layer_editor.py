@@ -124,7 +124,6 @@ def test_ui_visibility_idle_and_editing(make_napari_viewer):
     # Idle mode
     assert widget._edit_rings_geometries_button.visible
     assert widget._last_year_row.visible
-    assert widget._save_all_layers_button.visible
     assert widget._visual_crossdating_button.visible
     assert not widget._apply_rings_geometries_button.visible
     assert not widget._edit_tools.visible
@@ -132,7 +131,6 @@ def test_ui_visibility_idle_and_editing(make_napari_viewer):
     # Editing mode
     widget._edit_rings_geometries()
     assert not widget._edit_rings_geometries_button.visible
-    assert not widget._save_all_layers_button.visible
     assert not widget._visual_crossdating_button.visible
     assert widget._cancel_rings_geometries_button.visible
     assert widget._apply_rings_geometries_button.visible
@@ -143,7 +141,6 @@ def test_ui_visibility_idle_and_editing(make_napari_viewer):
 
     # Back to idle mode
     widget._cancel_rings_geometries()
-    assert widget._save_all_layers_button.visible
     assert widget._visual_crossdating_button.visible
     assert not widget._edit_tools.visible
 
@@ -478,58 +475,6 @@ def test_open_visual_crossdating_again_shows_the_same_popup(
     widget._visual_crossdating_button.clicked.emit()
     assert dock.isVisible()
     assert [n for n in viewer.window.dock_widgets if n.startswith("7 - Visual crossdating")] == names
-
-
-def test_save_all_layers_without_layers_reenables_buttons(
-    make_napari_viewer, monkeypatch
-):
-    viewer = make_napari_viewer()
-    widget = RingsLayerEditorWidget(viewer)
-
-    messages = []
-    monkeypatch.setattr(
-        "napari_roxas_ai._saving._actions.show_info", messages.append
-    )
-
-    widget._save_all_layers()
-
-    assert widget._save_all_layers_button.enabled
-    assert widget._edit_rings_geometries_button.enabled
-    assert messages == ["No image is open."]
-
-
-def test_save_all_layers_shows_hint_when_completed(
-    make_napari_viewer, qtbot, monkeypatch, tmp_path
-):
-    viewer = make_napari_viewer()
-    _add_rings_layer(viewer)
-    widget = RingsLayerEditorWidget(viewer)
-
-    saved = []
-
-    def fake_save_sample(snapshot):
-        saved.append(snapshot.dirty)
-        return {}
-        yield
-
-    from napari_roxas_ai._saving import _actions
-
-    monkeypatch.setattr(_actions, "save_sample", fake_save_sample)
-    messages = []
-    monkeypatch.setattr(_actions, "show_info", messages.append)
-
-    widget._save_all_layers_button._button.native.click()
-    qtbot.wait_until(
-        lambda: not widget._save_all_layers_button.is_busy, timeout=20000
-    )
-
-    assert len(saved) == 1
-    assert messages == ["Saved sample."]
-
-    # Saved: nothing left to save
-    widget._save_all_layers()
-    assert len(saved) == 1
-    assert messages == ["Saved sample.", "Nothing to save."]
 
 
 def test_update_layer_year_leaves_the_sample_unsaved(make_napari_viewer):

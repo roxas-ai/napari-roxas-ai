@@ -6,7 +6,7 @@ from napari.utils.notifications import show_info
 
 from napari_roxas_ai._job_runner import JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
-from napari_roxas_ai._workspace import Sample
+from napari_roxas_ai._workspace import Key, Sample
 
 from ._operations import MeasurementResult, measure
 
@@ -48,7 +48,7 @@ def start_measuring(
 def _apply(result: MeasurementResult, sample: Sample, cells_layer) -> None:
     """Give the sample what was measured."""
     if result.cells_data is not None:
-        # First: changing the cells clears their measurements
+        # The cleaned cells, which were measured
         cells_layer.data = result.cells_data
     measurements = sample.measurements
     if result.cells is not None:
@@ -58,5 +58,9 @@ def _apply(result: MeasurementResult, sample: Sample, cells_layer) -> None:
     if result.rings is not None:
         measurements = replace(measurements, rings=result.rings)
     sample.set_measurements(measurements)
-    sample.set(result.values)
+    measured_from = {
+        **(sample.metadata.get(Key.MEASURED_FROM) or {}),
+        **result.measured_from,
+    }
+    sample.set({**result.values, Key.MEASURED_FROM: measured_from})
     show_info("Measurements completed. Save the image to keep them.")
