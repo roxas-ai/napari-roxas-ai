@@ -1,9 +1,11 @@
 """
 ``Workspace.of(viewer)``: what the plugin works on in a viewer.
 
-There is one sample at a time (``sample``). ``open`` reads it and shows its
-scan, cells and rings as layers; it is closed once none of its data layers
-(``DATA``) is left, and its generated layers are removed with it.
+There is one sample at a time (``sample``). ``open`` reads it and ``show``s
+it: its scan, cells and rings as layers. ``close`` lets go of what it
+holds, so its layers go as any layer whose content goes (and what is drawn
+from that content, e.g. the CWT circles, with them); removing its last data
+layer (``DATA``) closes it.
 
 The sample is the source of truth; its scan, cells and rings layers are
 views of it, drawn by the workspace only: a change of their content (``set_
@@ -38,17 +40,21 @@ from psygnal import Signal
 from napari_roxas_ai._job_runner import JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 
-from .files import LAYER_FILES, METADATA, HeldFile, LayerFile, layer_file
+from .files import (
+    LAYER_FILES,
+    METADATA,
+    HeldFile,
+    LayerFile,
+    layer_file,
+)
 from .keys import (
     DATA,
-    GENERATED,
     VIEW_ONLY,
     Key,
     Kind,
     LayerKey,
     kind_in,
 )
-from .operations import read_sample
 from .paths import SamplePaths
 from .sample import Sample, SampleSnapshot
 
@@ -93,6 +99,8 @@ class Workspace:
         self._editing = None
         # Drawing the sample on its layers
         self._drawing = False
+        # Closing the sample: its last layer going closes nothing more
+        self._closing = False
         viewer.layers.events.inserted.connect(self._on_inserted)
         viewer.layers.events.removed.connect(self._on_removed)
         # Imported here: saving uses the workspace's keys
@@ -111,17 +119,6 @@ class Workspace:
     @property
     def sample(self) -> Sample | None:
         return self._sample
-
-    @sample.setter
-    def sample(self, sample: Sample | None) -> None:
-        if self._sample is not None:
-            self._sample.state_changed.disconnect(self._on_state_changed)
-            self._sample.changed.disconnect(self._on_sample_changed)
-        self._sample = sample
-        if sample is not None:
-            sample.state_changed.connect(self._on_state_changed)
-            sample.changed.connect(self._on_sample_changed)
-        self.state_changed.emit()
 
     @property
     def editing(self):
@@ -191,9 +188,42 @@ class Workspace:
             layer for layer in self._viewer.layers if kind_of(layer) is kind
         ]
 
+    def show(self, sample: Sample) -> None:
+        """Open ``sample`` (read already): follow its changes, and draw the
+        layers of what it holds already (its changes only report what comes
+        after). RuntimeError while a sample is open."""
+        if self._sample is not None:
+            raise RuntimeError(
+                f"The sample {self._sample.paths.stem!r} is still open"
+            )
+        self._sample = sample
+        sample.state_changed.connect(self._on_state_changed)
+        sample.changed.connect(self._on_sample_changed)
+        for file in LAYER_FILES:
+            self._draw(file)
+        self.state_changed.emit()
+
+    def close(self) -> None:
+        """Close the open sample, asking nothing. It lets go of what it
+        holds, so its layers go as any layer whose content goes (and an
+        editor ends its session)."""
+        sample = self._sample
+        if sample is None or self._closing:
+            return
+        self._closing = True  # its last layer going closes nothing more
+        try:
+            sample.close()
+        finally:
+            self._closing = False
+        sample.state_changed.disconnect(self._on_state_changed)
+        sample.changed.disconnect(self._on_sample_changed)
+        self._sample = None
+        self.editing = None
+        self.state_changed.emit()
+
     def open(self, paths: SamplePaths) -> JobHandle:
-        """Open the sample of ``paths``: read it and show its layers (in the
-        background). RuntimeError while a sample is open or opening."""
+        """Open the sample of ``paths``: read it (in the background), then
+        ``show`` it. RuntimeError while a sample is open or opening."""
         if self.sample is not None:
             raise RuntimeError(
                 f"The sample {self.sample.paths.stem!r} is still open"
@@ -201,20 +231,16 @@ class Workspace:
         if self._loading is not None and self._loading.is_running:
             raise RuntimeError("A sample is being opened")
         self._loading = get_runner().submit(
-            Job("Loading", read_sample, args=(paths,), tags={JobTag.LOADING}),
-            on_result=self._show,
+            Job("Loading", Sample.read, args=(paths,), tags={JobTag.LOADING}),
+            on_result=self._opened,
         )
         return self._loading
 
-    def _show(self, read: tuple) -> None:
-        """Open the sample read and show its layers (``LayerData`` by file,
-        made in the background). Without any, it is not opened."""
-        sample, layers = read
-        if not layers:
-            return
-        self.sample = sample
-        for file, layer_data in layers:
-            self._add_view(file, layer_data)
+    def _opened(self, sample: Sample) -> None:
+        """Show the sample read; without a scan, cells or rings there is
+        nothing to show: it is not opened."""
+        if any(sample.content(file) is not None for file in LAYER_FILES):
+            self.show(sample)
 
     # -- the sample's views --
 
@@ -324,8 +350,4 @@ class Workspace:
             kind_of(layer) in DATA for layer in self._viewer.layers
         ):
             return
-        self.sample = None
-        self.editing = None
-        for layer in list(self._viewer.layers):
-            if kind_of(layer) in GENERATED:
-                self._viewer.layers.remove(layer)
+        self.close()

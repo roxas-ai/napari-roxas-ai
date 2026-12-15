@@ -36,9 +36,11 @@ def _add_rings_layer(viewer):
 
     workspace = Workspace.of(viewer)
     if workspace.sample is None:
-        workspace.sample = Sample(
-            SamplePaths("sample"),
-            SampleMetadata({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2002}),
+        workspace.show(
+            Sample(
+                SamplePaths("sample"),
+                SampleMetadata({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2002}),
+            )
         )
     shape = (60, 50)
     features = pd.DataFrame(
@@ -972,7 +974,8 @@ def test_update_layer_year_sets_the_year_on_the_sample(
 
     viewer = make_napari_viewer()
     paths = SamplePaths(str(tmp_path / "sample"))
-    sample = Workspace.of(viewer).sample = run_to_end(Sample.read(paths))
+    sample = run_to_end(Sample.read(paths))
+    Workspace.of(viewer).show(sample)
     _add_rings_layer(viewer)
     widget = RingsLayerEditorWidget(viewer)
 
@@ -1009,7 +1012,7 @@ def test_rings_drawn_from_scratch_are_made_from_the_scan(make_napari_viewer):
 
     viewer = make_napari_viewer()
     workspace = Workspace.of(viewer)
-    workspace.sample = run_to_end(Sample.read(SamplePaths("sample")))
+    workspace.show(run_to_end(Sample.read(SamplePaths("sample"))))
     show(viewer, SCAN, np.zeros((60, 50), dtype=np.uint8))
     widget = RingsLayerEditorWidget(viewer)
     widget.show()

@@ -203,14 +203,14 @@ def test_without_a_sample_nothing_is_saved(viewer, messages):
 
 
 def test_nothing_to_save_is_reported(viewer, sample, messages):
-    Workspace.of(viewer).sample = sample
+    Workspace.of(viewer).show(sample)
     assert start_saving(viewer) is None
     assert messages == ["Nothing to save."]
 
 
 def test_the_sample_is_saved(viewer, sample, sync_runner, messages, tmp_path):
     ws = Workspace.of(viewer)
-    ws.sample = sample
+    ws.show(sample)
     show(viewer, CELLS, np.zeros((10, 10), dtype=np.uint8))
 
     handle = start_saving(viewer)
@@ -227,7 +227,7 @@ def test_the_sample_is_saved(viewer, sample, sync_runner, messages, tmp_path):
 def test_failed_save_is_reported_and_the_sample_stays_unsaved(
     viewer, sample, sync_runner, messages, monkeypatch
 ):
-    Workspace.of(viewer).sample = sample
+    Workspace.of(viewer).show(sample)
     sample.set({Key.SAMPLE_TYPE: "conifer"})
 
     def failing_save(snapshot):
@@ -249,7 +249,7 @@ def test_failed_save_is_reported_and_the_sample_stays_unsaved(
 
 
 def test_the_save_button_saves_the_sample(viewer, sample, monkeypatch):
-    Workspace.of(viewer).sample = sample
+    Workspace.of(viewer).show(sample)
     sample.set({Key.SAMPLE_TYPE: "conifer"})  # something to save
     started = []
     save = JobHandle(Job("Saving", lambda: None))
@@ -301,7 +301,7 @@ def test_a_saved_sample_shows_its_files(viewer, tmp_path):
             }
         )
     )
-    Workspace.of(viewer).sample = run_to_end(Sample.read(paths))
+    Workspace.of(viewer).show(run_to_end(Sample.read(paths)))
     widget = SamplesSavingWidget(viewer)
 
     assert widget.states == {
@@ -322,7 +322,7 @@ def test_a_saved_sample_shows_its_files(viewer, tmp_path):
 
 def test_the_lights_follow_the_sample(viewer, sample, sync_runner):
     ws = Workspace.of(viewer)
-    ws.sample = sample
+    ws.show(sample)
     widget = SamplesSavingWidget(viewer)
 
     # A new cells layer: unsaved, Save enabled
@@ -340,7 +340,7 @@ def test_the_lights_follow_the_sample(viewer, sample, sync_runner):
 
 
 def test_new_measurements_are_unsaved(viewer, sample):
-    Workspace.of(viewer).sample = sample
+    Workspace.of(viewer).show(sample)
     widget = SamplesSavingWidget(viewer)
 
     sample.set_content(CELLS_TABLE, pd.DataFrame({"ID": [1]}))
@@ -380,7 +380,7 @@ def test_measurements_of_changed_cells_are_out_of_date(
         )
     )
     ws = Workspace.of(viewer)
-    ws.sample = run_to_end(Sample.read(SamplePaths((tmp_path / "s1").as_posix())))
+    ws.show(run_to_end(Sample.read(SamplePaths((tmp_path / "s1").as_posix()))))
     show(viewer, CELLS, cells_data)
     as_saved(ws.sample)
     widget = SamplesSavingWidget(viewer)
@@ -409,7 +409,7 @@ def test_measurements_of_changed_cells_are_out_of_date(
 
 def test_rendered_files_are_orange_when_save_redraws_them(viewer, sample):
     ws = Workspace.of(viewer)
-    ws.sample = sample
+    ws.show(sample)
     widget = SamplesSavingWidget(viewer)
 
     sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2020})

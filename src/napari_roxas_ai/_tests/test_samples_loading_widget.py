@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 from PIL import Image
-from qtpy.QtWidgets import QAbstractItemView
+from qtpy.QtWidgets import QAbstractItemView, QMessageBox
 
 from napari_roxas_ai._job_runner import JobHandle, _runner
 from napari_roxas_ai._jobs import Job, Progress
@@ -18,7 +18,7 @@ from napari_roxas_ai._loading._samples_loading_widget import (
     _elide_path,
 )
 from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
-from napari_roxas_ai._workspace import Workspace, workspace
+from napari_roxas_ai._workspace import Key, Sample, Workspace
 
 
 @pytest.fixture
@@ -193,19 +193,74 @@ def test_only_one_image_can_be_selected(widget):
     )
 
 
-def test_loading_is_refused_while_an_image_is_open(widget, sync_runner):
-    widget._sample_select_widget.value = "sample_1"
+@pytest.fixture
+def answer(monkeypatch):
+    """Answer the dialog with the button whose text is set in the returned
+    dict."""
+    state = {"button": None, "shown": 0}
+
+    def fake_exec(box):
+        state["shown"] += 1
+        state["clicked"] = next(
+            (b for b in box.buttons() if state["button"] in b.text()), None
+        )
+
+    monkeypatch.setattr(QMessageBox, "exec", fake_exec)
+    monkeypatch.setattr(
+        QMessageBox, "clickedButton", lambda box: state["clicked"]
+    )
+    return state
+
+
+def _load(widget, name):
+    widget._sample_select_widget.value = name
     widget._load_samples_button.press()
-    widget._sample_select_widget.value = "sample_2"
 
-    with patch.object(
-        _samples_loading_widget.QMessageBox, "information"
-    ) as mock_info, patch.object(Workspace, "open") as mock_open:
-        widget._load_samples_button.press()
 
-    mock_info.assert_called_once()
-    assert "sample_1" in mock_info.call_args.args[2]
-    mock_open.assert_not_called()
+def _open_stem(widget):
+    sample = Workspace.of(widget._viewer).sample
+    return None if sample is None else Path(sample.paths.stem).name
+
+
+def test_a_saved_image_is_replaced_without_asking(widget, sync_runner):
+    _load(widget, "sample_1")
+
+    _load(widget, "sample_2")  # a dialog would fail the test
+
+    assert _open_stem(widget) == "sample_2"
+    assert [layer.name for layer in widget._viewer.layers] == [
+        "sample_2.scan"
+    ]
+
+
+@pytest.mark.parametrize(
+    "button, opened", [("Cancel", "sample_1"), ("Discard", "sample_2")]
+)
+def test_an_unsaved_image_is_replaced_only_if_its_changes_may_go(
+    widget, sync_runner, answer, project, button, opened
+):
+    _load(widget, "sample_1")
+    Workspace.of(widget._viewer).sample.set({Key.SAMPLE_TYPE: "angiosperm"})
+    answer["button"] = button
+
+    _load(widget, "sample_2")
+
+    assert answer["shown"] == 1
+    assert _open_stem(widget) == opened
+    assert "angiosperm" not in (project / "sample_1.metadata.json").read_text()
+
+
+def test_an_unsaved_image_can_be_saved_before_it_is_replaced(
+    widget, sync_runner, answer, project
+):
+    _load(widget, "sample_1")
+    Workspace.of(widget._viewer).sample.set({Key.SAMPLE_TYPE: "angiosperm"})
+    answer["button"] = "Save"
+
+    _load(widget, "sample_2")
+
+    assert _open_stem(widget) == "sample_2"
+    assert "angiosperm" in (project / "sample_1.metadata.json").read_text()
 
 
 def test_loading_is_allowed_once_the_open_image_is_closed(
@@ -276,11 +331,11 @@ def test_loading_adds_the_sample_layers(
 def test_failed_loading_reports_and_leaves_the_widget_usable(
     widget, sync_runner, monkeypatch
 ):
-    def failing_read_sample(paths):
+    def failing_read(paths):
         yield Progress(0, 2)
         raise OSError("damaged file")
 
-    monkeypatch.setattr(workspace, "read_sample", failing_read_sample)
+    monkeypatch.setattr(Sample, "read", staticmethod(failing_read))
     errors = []
     monkeypatch.setattr(_runner, "show_error", errors.append)
     widget._sample_select_widget.value = "sample_1"

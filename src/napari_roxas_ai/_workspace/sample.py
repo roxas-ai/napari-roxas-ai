@@ -248,6 +248,13 @@ class Sample:
             self._on_disk[file] = fingerprint
         self._changed(file)
 
+    def close(self) -> None:
+        """Let go of what the sample holds (its metadata stays): each file
+        is set to none, so what shows it goes."""
+        for file in list(self._contents):
+            if file is not METADATA:
+                self.set_content(file, None)
+
     def _hold(self, file: HeldFile, content, fingerprint: str | None) -> None:
         if content is None:
             self._contents.pop(file, None)

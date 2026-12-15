@@ -24,16 +24,16 @@ def test_load_sample_data_opens_the_sample(
         assert isinstance(layer.data, np.ndarray) and layer.data.size > 0
 
 
-def test_load_sample_data_while_an_image_is_open_does_nothing(
+def test_load_sample_data_replaces_the_open_image(
     sample_data_dir, make_napari_viewer, sync_runner
 ):
     viewer = make_napari_viewer()
     load_sample_data()
     sample = Workspace.of(viewer).sample
 
-    assert load_sample_data() == []
+    assert load_sample_data() == []  # saved: a dialog would fail the test
 
-    assert Workspace.of(viewer).sample is sample
+    assert Workspace.of(viewer).sample is not sample
     assert len(viewer.layers) == 3
 
 

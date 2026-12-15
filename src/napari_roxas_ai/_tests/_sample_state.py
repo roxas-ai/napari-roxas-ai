@@ -53,7 +53,7 @@ def show(viewer, file, content, **attributes):
     (e.g. ``visible``)."""
     workspace = Workspace.of(viewer)
     if workspace.sample is None:
-        workspace.sample = Sample(SamplePaths("sample"), SampleMetadata())
+        workspace.show(Sample(SamplePaths("sample"), SampleMetadata()))
     workspace.sample.set_content(file, content)
     layer = workspace.find(file.kind)
     for name, value in attributes.items():

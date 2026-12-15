@@ -37,7 +37,7 @@ When opening a sample or running segmentation in the napari viewer, ROXAS AI cre
 
 How these layers behave:
 
-- **One image at a time**: the layers belong to the open image (opened through [2/4 - Load Image(s)](../user_guide/widgets.md#24-load-images) or **File > Open Sample**). napari's **File > Open** and drag-and-drop don't open ROXAS AI images.
+- **One image at a time**: the layers belong to the open image (opened through [2/4 - Load Image(s)](../user_guide/widgets.md#24-load-images) or **File > Open Sample**); loading another image replaces it, asking to save it if it has unsaved changes. napari's **File > Open** and drag-and-drop don't open ROXAS AI images.
 - **Names are for display only**: ROXAS AI recognizes its layers by their kind, not their name, so renaming a layer changes nothing.
 - **The sample's values live with the image, not in its layers**: the outermost year, the reference series, the spatial resolution and the other metadata are kept with the open image and saved to `<sample>.metadata.json`; the layers hold their data only.
 - **View-only layers**: the scan, cells, rings, `Rings Years` and CWT circles can be selected (e.g. to change their opacity) but not painted or drawn on; cells and rings are edited in the editors (5 and 6).

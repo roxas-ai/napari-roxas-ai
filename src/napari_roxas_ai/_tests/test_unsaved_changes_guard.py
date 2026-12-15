@@ -40,7 +40,7 @@ def _viewer_with_cells(make_napari_viewer, tmp_path, name, dirty):
     """The open sample's cells layer, selected; unsaved if ``dirty``."""
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
-    ws.sample = run_to_end(Sample.read(SamplePaths((tmp_path / "sample").as_posix())))
+    ws.show(run_to_end(Sample.read(SamplePaths((tmp_path / "sample").as_posix()))))
     layer = show(viewer, CELLS, np.zeros((5, 5), dtype=np.uint8))
     if not dirty:
         as_saved(ws.sample)

@@ -9,13 +9,10 @@ from typing import TYPE_CHECKING
 from magicgui.widgets import Container, Label, PushButton, Select
 from napari.utils.notifications import show_info
 from qtpy.QtCore import Qt
-from qtpy.QtWidgets import (
-    QAbstractItemView,
-    QFileDialog,
-    QMessageBox,
-)
+from qtpy.QtWidgets import QAbstractItemView, QFileDialog
 
 from napari_roxas_ai._job_runner import JobButton, JobHandle
+from napari_roxas_ai._saving import confirm_closing
 from napari_roxas_ai._settings._settings_manager import SettingsManager
 from napari_roxas_ai._workspace import CWT, SamplePaths, Workspace
 from napari_roxas_ai._workspace.file_names import Suffix
@@ -331,19 +328,13 @@ class SamplesLoadingWidget(Container):
         ):
             return None
 
-        # Only one sample may be open at a time
+        # One sample is open at a time: the open one is closed first,
+        # asking to save what would be lost
         workspace = Workspace.of(self._viewer)
-        open_sample = workspace.sample
-        if open_sample is not None:
-            QMessageBox.information(
-                None,
-                "Image already loaded",
-                f"The image \u00ab{open_sample.paths.stem}\u00bb is still "
-                "open.\n\n"
-                "Please close it first (remove its layers) before loading "
-                "another image.",
-            )
-            return None
+        if workspace.sample is not None:
+            if not confirm_closing(self._viewer):
+                return None
+            workspace.close()
 
         (sample,) = self._sample_select_widget.value
         handle = workspace.open(SamplePaths(sample))

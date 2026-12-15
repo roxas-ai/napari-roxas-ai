@@ -305,7 +305,7 @@ def test_single_sample_measurements_cwt_layer_and_json(
     (tmp_path / "tree1.metadata.json").write_text(
         '{"spatial_resolution": 1.0, "sample_type": "conifer"}'
     )
-    Workspace.of(viewer).sample = run_to_end(Sample.read(SamplePaths("tree1")))
+    Workspace.of(viewer).show(run_to_end(Sample.read(SamplePaths("tree1"))))
 
     show(viewer, CELLS, np.zeros((50, 50), dtype=np.uint8))
 
@@ -413,7 +413,7 @@ def test_single_sample_measurements_cwt_layer_disabled(
     (tmp_path / "tree2.metadata.json").write_text(
         '{"spatial_resolution": 1.0, "sample_type": "conifer"}'
     )
-    Workspace.of(viewer).sample = run_to_end(Sample.read(SamplePaths("tree2")))
+    Workspace.of(viewer).show(run_to_end(Sample.read(SamplePaths("tree2"))))
 
     show(viewer, CELLS, np.zeros((50, 50), dtype=np.uint8))
 
@@ -643,7 +643,8 @@ def test_on_cwt_mouse_move(make_napari_viewer):
     }
 
     # The circles are the sample's
-    sample = Workspace.of(viewer).sample = run_to_end(Sample.read(SamplePaths("sample_01")))
+    sample = run_to_end(Sample.read(SamplePaths("sample_01")))
+    Workspace.of(viewer).show(sample)
     sample.set_content(CWT, cwt_data)
     shapes_layer = Workspace.of(viewer).add_shapes(Kind.CWT_CIRCLES, [np.array([[90, 90], [90, 110], [110, 110], [110, 90]])],
         shape_type="ellipse",
@@ -743,9 +744,8 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
     # The opened sample reads its CWT file
     sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / sample_name))))
     assert sample.content(CWT) == cwt_data
-    # As read: the cells are the saved ones
+    Workspace.of(viewer).show(sample)
     show(viewer, CELLS, np.zeros((50, 50), dtype=np.uint8))
-    Workspace.of(viewer).sample = sample
 
     # Trigger loading finished
     loader._on_sample_loading_finished()
@@ -769,7 +769,8 @@ def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     viewer = make_napari_viewer()
     sample_name = "sample_test"
     ws = Workspace.of(viewer)
-    sample = ws.sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / sample_name))))
+    sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / sample_name))))
+    ws.show(sample)
 
     show(viewer, CELLS, np.zeros((50, 50), dtype=np.uint8))
     circle = {"center_yx": [10.0, 10.0], "radius_px": 5.0}
@@ -802,7 +803,7 @@ def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
 
     viewer = make_napari_viewer()
     sample_name = "sample_test"
-    Workspace.of(viewer).sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / sample_name))))
+    Workspace.of(viewer).show(run_to_end(Sample.read(SamplePaths(str(tmp_path / sample_name)))))
 
     rings_layer = show(viewer, RINGS, Rings.of(pd.DataFrame({'RBXY': [[[0.0, 0.0], [0.0, 49.0]], [[25.0, 0.0], [25.0, 49.0]]], 'YEAR': [2019, 2020], 'enabled': [True, True]}), (50, 50)))
     cwt_layer = Workspace.of(viewer).add_shapes(Kind.CWT_CIRCLES, [np.array([[5, 5], [5, 15], [15, 15], [15, 5]])],

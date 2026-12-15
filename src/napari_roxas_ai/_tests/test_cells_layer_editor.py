@@ -410,7 +410,7 @@ def test_dims_scroll_disabled_during_raster_editing(make_napari_viewer):
 def test_mutual_editing_exclusion_cells_and_rings(make_napari_viewer, tmp_path):
     viewer = make_napari_viewer()
     # Editing the rings needs an open sample
-    Workspace.of(viewer).sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / "sample"))))
+    Workspace.of(viewer).show(run_to_end(Sample.read(SamplePaths(str(tmp_path / "sample")))))
 
     # Add sample.cells layer
     cells_data = np.zeros((50, 50), dtype=np.uint8)
@@ -605,6 +605,24 @@ def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot):
     qtbot.wait(50)
 
     assert len(viewer.layers) == 0
+    assert widget._edit_cells_geometries_button.visible
+    assert not widget._apply_cells_geometries_button.visible
+
+
+def test_closing_the_sample_ends_the_edit_session(make_napari_viewer, qtbot):
+    """Loading another image closes the open one, edits and all."""
+    viewer = make_napari_viewer()
+    show(viewer, CELLS, np.zeros((20, 20), dtype=np.uint8))
+    widget = CellsLayerEditorWidget(viewer)
+    widget.show()
+    widget._edition_mode_choice.value = "Raster"
+    widget._edit_cells_geometries()
+
+    Workspace.of(viewer).close()
+    qtbot.wait(50)
+
+    assert len(viewer.layers) == 0
+    assert Workspace.of(viewer).sample is None
     assert widget._edit_cells_geometries_button.visible
     assert not widget._apply_cells_geometries_button.visible
 

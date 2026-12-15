@@ -158,9 +158,10 @@ class TestSingleSampleSegmentation:
         )
 
         viewer = make_napari_viewer()
-        sample = Workspace.of(viewer).sample = Sample(
+        sample = Sample(
             SamplePaths((tmp_path / "sample_01").as_posix()), SampleMetadata()
         )
+        Workspace.of(viewer).show(sample)
         show(viewer, SCAN, create_test_image())
         segmentation = Segmentation(
             image_shape=(100, 100),
@@ -432,9 +433,11 @@ def single_widget(make_napari_viewer, sync_runner):
     )
 
     viewer = make_napari_viewer()
-    Workspace.of(viewer).sample = Sample(
-        SamplePaths("sample_01"),
-        SampleMetadata({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2015}),
+    Workspace.of(viewer).show(
+        Sample(
+            SamplePaths("sample_01"),
+            SampleMetadata({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2015}),
+        )
     )
     show(viewer, SCAN, create_test_image())
     with (

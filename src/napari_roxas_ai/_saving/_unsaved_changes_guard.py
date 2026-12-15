@@ -39,6 +39,18 @@ def install_unsaved_changes_guard(viewer: "napari.viewer.Viewer") -> None:
     layers.remove_selected = guarded_remove_selected
 
 
+def confirm_closing(viewer: "napari.viewer.Viewer") -> bool:
+    """Return True if the open sample may be closed (its layers removed),
+    asking about what would be lost and saving it if requested."""
+    closed = [
+        layer
+        for layer in viewer.layers
+        if kind_of(layer) in DATA
+        or layer is Workspace.of(viewer).editing
+    ]
+    return _confirm_removal(viewer, closed)
+
+
 def _lost_changes(viewer, removed_layers) -> tuple[list[str], list[str]]:
     """What removing the layers loses: unsaved changes, edits not
     applied."""

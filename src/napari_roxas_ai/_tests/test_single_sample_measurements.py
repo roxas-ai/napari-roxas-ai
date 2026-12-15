@@ -163,7 +163,7 @@ def add_sample_layer(viewer, directory, kind, **features):
     )
     workspace = Workspace.of(viewer)
     if workspace.sample is None:
-        workspace.sample = run_to_end(Sample.read(SamplePaths(str(directory / "sample_1"))))
+        workspace.show(run_to_end(Sample.read(SamplePaths(str(directory / "sample_1")))))
     if kind == "cells":
         return show(viewer, CELLS, np.zeros((10, 10), dtype=np.uint8))
     return show(viewer, RINGS, Rings.of(pd.DataFrame(features), (10, 10)))
@@ -348,8 +348,8 @@ def test_no_measurement_without_a_spatial_resolution(
     (project / "sample_1.metadata.json").write_text(
         json.dumps({"sample_type": "conifer"})
     )
-    Workspace.of(viewer).sample = run_to_end(
-        Sample.read(SamplePaths(str(project / "sample_1")))
+    Workspace.of(viewer).show(
+        run_to_end(Sample.read(SamplePaths(str(project / "sample_1"))))
     )
     show(viewer, CELLS, np.zeros((10, 10), dtype=np.uint8))
     widget = SingleSampleMeasurementsWidget(viewer)

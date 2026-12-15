@@ -97,7 +97,7 @@ def test_without_a_crossdating_file_only_a_message_is_shown(
 ):
     """Applying without a reference would redate the sample for nothing."""
     viewer = make_napari_viewer()
-    Workspace.of(viewer).sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / "S1"))))
+    Workspace.of(viewer).show(run_to_end(Sample.read(SamplePaths(str(tmp_path / "S1")))))
     show(viewer, RINGS, Rings([], (10, 10)))
     widget = CrossDatingPlotterWidget(viewer)
     viewer.window.add_dock_widget(
@@ -148,7 +148,8 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
     )
 
     viewer = make_napari_viewer()
-    sample = Workspace.of(viewer).sample = run_to_end(Sample.read(paths))
+    sample = run_to_end(Sample.read(paths))
+    Workspace.of(viewer).show(sample)
     layer = show(viewer, RINGS, rings)
     as_saved(sample)
     widget = CrossDatingPlotterWidget(viewer)

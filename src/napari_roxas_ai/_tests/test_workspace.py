@@ -658,22 +658,44 @@ def test_open_reads_the_layers_of_one_sample(
     assert ws.sample.paths.stem == "site/other"
 
 
-def test_closing_the_sample_removes_its_generated_layers(
-    project, make_napari_viewer
+def test_closing_the_sample_removes_what_shows_it(
+    project, make_napari_viewer, qtbot
 ):
+    """Closing lets go of what the sample holds: its layers go, and what
+    is drawn from them (the CWT circles, the ring years) with them."""
+    from napari_roxas_ai._edition import RingsLayerEditorWidget
+    from napari_roxas_ai._measurements import show_cwt_circles
+
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
-    ws.sample = run_to_end(Sample.read(SamplePaths("tree")))
-    rings = show(viewer, files.RINGS, files.Rings([], (4, 4)))
-    ws.add_points(Kind.RINGS_YEARS, name="years")
-    ws.add_shapes(Kind.CWT_CIRCLES, name="circles")
-    # The editors' working layers are not generated: theirs to remove
-    edit = ws.add_labels(Kind.CELLS_EDIT, np.zeros((4, 4), dtype=np.uint8))
+    ws.show(run_to_end(Sample.read(SamplePaths("tree"))))
+    show(viewer, files.SCAN, np.zeros((40, 40), dtype=np.uint8))
+    show(
+        viewer,
+        files.RINGS,
+        files.Rings([[[10.0, 0.0], [10.0, 39.0]]], (40, 40)),
+    )
+    circle = {
+        "cell_id": 1,
+        "wall": "pith",
+        "center_yx": [10.0, 20.0],
+        "radius_px": 5.0,
+        "radius_um": 2.5,
+        "status": "included",
+        "reason": "",
+    }
+    ws.sample.set_content(files.CWT, {"circles": [circle]})
+    show_cwt_circles(viewer, ws.sample)
+    RingsLayerEditorWidget(viewer)  # draws the ring years
+    qtbot.wait_until(lambda: ws.find(Kind.RINGS_YEARS) is not None)
+    assert ws.find(Kind.CWT_CIRCLES) is not None
+    sample = ws.sample
 
-    viewer.layers.remove(rings)
+    ws.close()
+    qtbot.wait_until(lambda: len(viewer.layers) == 0, timeout=2000)
 
     assert ws.sample is None
-    assert list(viewer.layers) == [edit]
+    assert sample.content(files.SCAN) is None
 
 
 def test_read_layers_are_saved_and_show_the_samples_changes(
@@ -709,7 +731,8 @@ def test_read_layers_are_saved_and_show_the_samples_changes(
 def test_ring_years_are_no_change_of_the_rings(project, make_napari_viewer):
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
-    sample = ws.sample = measured_sample(project)
+    sample = measured_sample(project)
+    ws.show(sample)
     rings = show(viewer, files.RINGS, files.Rings.of(rings_of(), (4, 4)))
     as_saved(sample)
 
@@ -739,7 +762,8 @@ def test_out_of_date_measurements_stay_so_after_saving_and_reloading(
     def save_open_sample():
         ws.sample.saved(save(ws.snapshot()))
 
-    sample = ws.sample = measured_sample(project)
+    sample = measured_sample(project)
+    ws.show(sample)
     show(viewer, files.CELLS, CELLS)
     # Rings as the plugin makes them (completed to the image's edges)
     features, _, _ = update_rings_geometries(rings_of(), 2000, (4, 4))
