@@ -78,7 +78,7 @@ flowchart TD
     - **[`<sample>.cells_table.csv`](../reference/technical_reference.md#cell-level-output-cells_tablecsv)**: Lumen Area (`LA`), Cell Wall Thickness (`CWTALL`, `CWTRAD`, `CWTTAN`), Mork's Index (`RTSR`), Theoretical Hydraulic Conductance (`KH`), and Hydraulic Diameter (`DH`).
     - **[`<sample>.rings_table.csv`](../reference/technical_reference.md#ring-level-output-rings_tablecsv)**: Mean Ring Width (`MRW`), Cell Count (`CNO`), Mean Lumen Area (`MLA`), Cell Density (`CD`), and Relative Anatomical Density (`RWD`).
     - **[`<sample>.cwt.json`](../reference/technical_reference.md#data-metadata-files)**: Circle geometries, wall thickness values, inclusion/exclusion status, and filter reasons for sampled cells.
-    - **`[<sample>] CWT Circles` Shapes Layer**: Non-destructive viewer layer displaying green (included) and red (excluded) measurement circles. Hover over any circle to view an interactive tooltip with Cell ID, wall sector, thickness ($\mu\text{m}$), status, and exclusion reason.
+    - **`<sample>.cwt_circles` Shapes Layer**: Non-destructive viewer layer displaying green (included) and red (excluded) measurement circles. Hover over any circle to view an interactive tooltip with Cell ID, wall sector, thickness ($\mu\text{m}$), status, and exclusion reason.
 
 ![Screenshot: Extracted anatomical measurement tables](../assets/user_guide/09a_single_measurements_widget.png)
 
@@ -230,7 +230,7 @@ Click **Save** in **8 - Save cells & rings editing**, at the bottom of the Manua
     - **[`<sample>.cells_table.csv`](../reference/technical_reference.md#cell-level-output-cells_tablecsv)**: Individual cell metrics (`CID`, `YEAR`, `LA`, `CWTRAD`, `CWTTAN`, `CWTALL`, `RTSR`, `KH`, `DH`).
     - **[`<sample>.rings_table.csv`](../reference/technical_reference.md#ring-level-output-rings_tablecsv)**: Ring summary metrics (`YEAR`, `MRW`, `CNO`, `MLA`, `CD`, `CWTALL`, `RWD`, `RCTA`).
     - **[`<sample>.cwt.json`](../reference/technical_reference.md#data-metadata-files)**: Exported CWT quality assurance dataset containing circle coordinates, wall thickness values, inclusion/exclusion flags, and exclusion reasons.
-    - **`[<sample>] CWT Circles` Shapes Layer**: Interactive viewer layer with hover tooltips displaying Cell ID, sector, thickness ($\mu\text{m}$), status, and exclusion reason for visual QA inspection.
+    - **`<sample>.cwt_circles` Shapes Layer**: Interactive viewer layer with hover tooltips displaying Cell ID, sector, thickness ($\mu\text{m}$), status, and exclusion reason for visual QA inspection.
 
 === "A: Measurement Controls"
     ![Screenshot: Final measurement tables and visual summary](../assets/user_guide/09a_single_measurements_widget.png)
@@ -273,7 +273,7 @@ flowchart TD
 2. **Real-Time Dynamic Sync**: The widget automatically listens to the project directory so all newly prepared samples appear immediately in the file list.
 3. Select your deep-learning models (`linear_cells_conifers_v1.0.pt` and `linear_rings_conifers_v1.0.pt`).
 4. Click **Run Batch Segmentation**.
-5. The multi-threaded background queue processes each sample sequentially, creating `<sample>.cells.png` and `<sample>.rings.tif` masks without loading full-resolution images into memory.
+5. The multi-threaded background queue processes each sample sequentially, creating `<sample>.cells.png` and `<sample>.rings.svg` without loading full-resolution images into memory.
 
 ---
 
@@ -301,4 +301,4 @@ flowchart TD
 
 ![Screenshot: Batch Processing Output Organization](../assets/tutorials/batch_processing_workflow_overview.png)
 
-*Figure 11: Standardized sample folder file hierarchy generated after batch processing (`.cells.png`, `.rings.tif`, `.cells_table.csv`, `.rings_table.csv`, `.cwt.json`, `_annotated.jpg`, and `_ReferenceSeries.jpg`).*
+*Figure 11: Standardized sample folder file hierarchy generated after batch processing (`.cells.png`, `.rings.svg`, `.cells_table.csv`, `.rings_table.csv`, `.cwt.json`, `_annotated.jpg`, and `_ReferenceSeries.jpg`).*

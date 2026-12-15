@@ -92,7 +92,7 @@ For a complete reference of all available keyboard and mouse shortcuts, see the 
 | **1 - Prepare project images for analysis** | Standardize filenames, assign physical resolution, parse cross-dating files | Part of Batch Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) | Raw image files & reference series | `<sample>.scan.<ext>`, `.metadata.json`, `rings_series.crossdating.txt` |
 | **2/4 - Load image(s)** | Load sample scans and associated cells/rings label layers | Part of Manual Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>) | Prepared sample files | Image & Labels layers in viewer |
 | **3A - Detect cells & rings (individual image)** | Run deep-learning segmentation on the currently active scan | Part of Manual Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>) | Active scan image | `.cells` and `.rings` Labels layers |
-| **3B - Batch detect cells & rings** | Run deep-learning segmentation across multiple samples in batch mode | Part of Batch Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) | Project directory / selected files | `.cells.png`, `.rings.tif`, `.metadata.json` |
+| **3B - Batch detect cells & rings** | Run deep-learning segmentation across multiple samples in batch mode | Part of Batch Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) | Project directory / selected files | `.cells.png`, `.rings.svg`, `.metadata.json`, `_annotated.jpg` |
 | **5 - Edit cells** | Interactive curation of cell lumens (raster brush/eraser, vector polygons, lasso) | <kbd>Ctrl</kbd>+Wheel (Brush size), <kbd>Ctrl</kbd>+DblClick (Switch tool), <kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo) *(Scope: `5 - Edit cells`)* | `.cells` layer | Refined `.cells` layer |
 | **6 - Edit rings** | Interactive curation of tree-ring boundaries, nudging, wedging rings, re-runs | <kbd>Ctrl</kbd>+Arrows (1 px Nudge), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+Arrows (10 px Nudge), <kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo) *(Scope: `6 - Edit rings`)* | `.rings` layer | Refined `.rings` layer & ring years |
 | **7 - Visual crossdating** | Synchronize sample ring-width series against master reference chronologies | — | `.rings` layer & crossdating file | Synchronized ring years & reference plots |
@@ -144,7 +144,7 @@ The **Prepare Project Images** widget standardizes anatomical images and externa
 1. Scans the selected project directory (and subdirectories) for supported image formats (`.jpg`, `.jpeg`, `.png`, `.tif`, `.tiff`, `.bmp`, `.jp2`).
 2. Opens an interactive **Metadata Dialog** for each sample to capture physical dimensions, spatial resolution ($\mu\text{m}/\text{px}$), sample type (e.g., `conifer`), measurement geometry (`linear`), and the outermost complete calendar year.
     - **Apply to All Remaining Samples**: The metadata prompt provides an **Apply to all remaining samples** checkbox. Enabling this applies the current metadata choices across all remaining samples in the batch without prompting again.
-    - **ROXAS Classic Migration / Output Loading**: If a sample folder contains legacy ROXAS Classic output files, the dialog displays **Load Cells from ROXAS output** (which imports vessel segmentation masks from `_Vessels.scl` / `.scl`) and **Load Rings from ROXAS output** (which reconstructs ring boundaries, years, and label maps from `_ringtraces.txt` / `_ringtraces.csv`). This allows instant migration of existing ROXAS projects into ROXAS AI layers (`.cells.png` and `.rings.tif`) without re-running AI segmentation.
+    - **ROXAS Classic Migration / Output Loading**: If a sample folder contains legacy ROXAS Classic output files, the dialog displays **Load Cells from ROXAS output** (which imports vessel segmentation masks from `_Vessels.scl` / `.scl`) and **Load Rings from ROXAS output** (which reconstructs ring boundaries, years, and label maps from `_ringtraces.txt` / `_ringtraces.csv`). This allows instant migration of existing ROXAS projects into ROXAS AI files (`.cells.png` and `.rings.svg`) without re-running AI segmentation.
 3. Automatically standardizes filenames to `<sample>.scan.<ext>` (safely handling cross-device moves and case-insensitive filesystem renames) and creates a synchronized `<sample>.metadata.json`.
 4. Discovers and merges external cross-dating series (e.g., Tucson `.rwl`, `.tuc`, or tabular `.txt`/`.csv` files) into a unified reference file (`rings_series.crossdating.txt`, configured as `[".crossdating", ".txt"]` in `settings.json`) scaled to micrometers ($\mu\text{m}$).
 
@@ -196,7 +196,7 @@ Because tree-ring measurement devices export widths in varying units, the select
 | **`divide values by 10`** | $\times 0.1$ | $\mu\text{m}$ |
 
 #### Output File Structure & Merging Logic
-The compiled series is saved in the project directory as `<prefix><crossdating_file_extension>` (by default `rings_series.crossdating.txt`, where `file_extensions.crossdating_file_extension` in `settings.json` is configured as `[".crossdating", ".txt"]`, which concatenates to `.crossdating.txt`):
+The compiled series is saved in the project directory as `<prefix>.crossdating.txt` (by default `rings_series.crossdating.txt`):
 
 - **Customizable Output Prefix**: Users can customize the filename prefix in the dialog (defaulting to `rings_series`). This allows naming the cross-dating file after a site, project, or chronology acronym (e.g., `TORN.PISY.crossdating.txt` for a *Pinus sylvestris* chronology from the Torneträsk site).
 - **Updating and Merging Existing Files with Unit Scaling Logic**: You can select multiple raw files alongside existing `.crossdating.txt` files to merge them into a single reference file or update an existing project cross-dating file.
@@ -238,13 +238,13 @@ The **Samples Loading Widget** loads prepared sample images (`.scan`), cell labe
 *Figure 4: Samples loading widget interface.*
 
 ### How It Works
-- Queries the project directory for prepared sample stems.
-- **Automatic Project Stem Path Repair**: When opening a project directory that has been moved, renamed, or transferred from another computer/OS, ROXAS AI automatically repairs all `sample_stem_path` references in metadata to match the current filesystem location.
+- Queries the project directory for prepared samples (their `<sample>.metadata.json` files).
+- **Portable Projects**: A sample is identified by where its files are, relative to the project directory, so a project directory can be moved, renamed or copied to another computer/OS as it is.
 - **Real-Time Directory Synchronization**: Changes to the project directory are automatically synchronized and updated across all widgets in real-time.
 - **Single-Image Workflow Enforcement**: Only one sample image can be loaded in the napari viewer at a time. Attempting to load another image prompts the user to first close the currently active image.
-- Reads image layers along with their associated metadata (scale in $\mu\text{m}/\text{px}$, sample stem paths, and ring year metadata) and automatically loads any available associated `.rings` and `.cells` layers.
+- Reads the scan and the sample's metadata (scale in $\mu\text{m}/\text{px}$, outermost ring year, ...) and automatically loads any available associated `.rings` and `.cells` layers. The metadata stays with the open image; the layers hold their data only.
 - **Automatic Ring Year Overlay Initialization**: Background tracking monitors loaded layers so that calendar year labels (`Rings Years` text overlay) appear automatically in the viewer even if the ring editor widget is not docked.
-- **Automatic CWT Quality Assurance Circles**: If a `<sample>.cwt.json` file is present in the sample folder and CWT visualization is enabled in settings (`cwt_visualization.enabled = true`), ROXAS AI automatically generates and displays the `[<sample>] CWT Circles` Shapes layer with interactive tooltips.
+- **Automatic CWT Quality Assurance Circles**: If a `<sample>.cwt.json` file is present in the sample folder and CWT visualization is enabled in settings (`cwt_visualization.enabled = true`), ROXAS AI automatically generates and displays the `<sample>.cwt_circles` Shapes layer with interactive tooltips.
 - Applies high-contrast colormaps (binary colormap for cells and distinct color cycling for rings).
 
 ### Key Controls
@@ -274,7 +274,7 @@ The **Single Sample Segmentation Widget** performs automated deep-learning infer
 
 ### Files and Layers Saved
 - **In-Memory Layers Created / Updated**: Adds or updates the `<sample>.cells` layer (Labels), `<sample>.rings` layer (Labels), and `Rings Years` text overlay layer in the active napari viewer.
-- **Nothing is written**: the new layers, the segmentation metadata and the annotated image are saved with the image ([8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)). Measurements of the replaced cells or rings no longer match them: saving removes their tables.
+- **Nothing is written**: the new layers, the segmentation metadata and the annotated image are saved with the image ([8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)). Measurements of the replaced cells or rings no longer match them: they are kept and marked out of date until measured again.
 
 ### Key Controls & Options
 - **Cell Segmentation Checkbox & Model Dropdown**: Checkbox to enable cell lumen detection, alongside a dropdown list to choose the trained cell model (`.pt`). Unchecking disables cell detection, the model dropdown and the decay analysis.
@@ -298,13 +298,13 @@ The **Batch Sample Segmentation Widget** executes AI detection across multiple s
 ### How It Works
 - Iterates over all discovered sample scans in the project directory.
 - Applies the selected neural network models sequentially (see [Deep-Learning Segmentation Models](../reference/segmentation_models.md)).
-- Automatically saves segmentation masks (`.cells.png` and `.rings.tif`) directly to disk alongside updated `.metadata.json` files.
+- Writes the segmentation results (`.cells.png` and `.rings.svg`) directly to disk, with the updated `.metadata.json` and annotated image.
 
 ### Files and Layers Saved
 - **Cell Masks (`<sample>.cells.png`)**: Saved directly to disk when cell segmentation is enabled.
-- **Ring Masks (`<sample>.rings.tif`)**: Saved directly to disk when ring segmentation is enabled.
-- **Annotated Overview Images (`<sample>_annotated.jpg`)**: Automatically created or updated on disk with ring boundaries and year labels when ring segmentation is run.
-- **Metadata (`<sample>.metadata.json`)**: Updated on disk with ring count (`rings_count`) and outermost complete year (`rings_outmost_complete_year`).
+- **Ring Boundaries (`<sample>.rings.svg`)**: Saved directly to disk when ring segmentation is enabled.
+- **Annotated Overview Images (`<sample>_annotated.jpg`)**: Created or updated on disk with the cells and rings of the sample (new or already on disk).
+- **Metadata (`<sample>.metadata.json`)**: Updated on disk with the models and dates of the run, the outermost complete year (`rings_outmost_complete_year`) and the records of what was made (`built_from`, `written`).
 
 ### Key Controls
 - **Project Directory Selection**: Choose the target folder containing prepared samples (triggering the same global project directory selection dialog).
@@ -335,7 +335,7 @@ The **Cells Layer Editor Widget** provides interactive manual editing tools to c
 *Figure 7: Cells layer editor widget in its four operational states: (A) Startup, (B) Vector editing active, (C) Vector editing with lasso selection enabled, and (D) Raster editing mode.*
 
 ### How It Works
-- **Mutual Editing Exclusion & Layer Guards**: Temporarily transfers the active `.cells` layer into an editable working state (`Cells Modification`), while automatically hiding tree-ring layers (`.rings` and `Rings Years`) as well as CWT visualization circles (`[<sample>] CWT Circles`) to prevent visual clutter and accidental cross-layer modifications. Exiting editing mode automatically restores the previous visibility states.
+- **Mutual Editing Exclusion & Layer Guards**: Temporarily transfers the active `.cells` layer into an editable working state (`Cells Modification`), while automatically hiding tree-ring layers (`.rings` and `Rings Years`) as well as CWT visualization circles (`<sample>.cwt_circles`) to prevent visual clutter and accidental cross-layer modifications. Exiting editing mode automatically restores the previous visibility states.
 - Supports two distinct editing paradigms:
     - **Edit As Raster**: Uses napari's native brush, paint bucket, and eraser tools directly on the label mask without geometric approximation.
         - **Brush Size Adjustment**: Adjust brush diameter smoothly between 1 and 100 px using <kbd>Ctrl</kbd> + Mouse Wheel (or trackpad scroll). Dimension slider scrolling is suspended during resizing.
@@ -343,7 +343,7 @@ The **Cells Layer Editor Widget** provides interactive manual editing tools to c
 - **Lasso Selection & Union (OR) Behavior**: In Vector editing mode, drawing lasso loops encloses cells. Multiple overlapping lasso polygons combine (union / OR logic) rather than toggling/canceling, allowing seamless regional selection.
 - **Undo Mechanism**: Supports a 50-step history stack (<kbd>Ctrl</kbd>+<kbd>Z</kbd> or **Undo Last Change** button) that snapshots polygon coordinates and shape types in Vector mode, and triggers napari's label brush history in Raster mode.
 - When applied, rasterizes vectors back to label masks and updates the `.cells` layer: the image has unsaved changes, and if the cells changed, the cell measurements and CWT circles are marked out of date (measure again).
-- **Customizable Tolerances & Colors**: Polygon smoothing tolerances, line widths, and display colors can be customized in [ZZ - Settings](#zz-settings) (see [Technical Reference: Visualization Settings](../reference/technical_reference.md#3-visualization-vectorization-rasterization)).
+- **Customizable Tolerances & Colors**: Polygon smoothing tolerances, line widths, and display colors can be customized in [ZZ - Settings](#zz-settings) (see [Technical Reference: Visualization Settings](../reference/technical_reference.md#2-visualization-vectorization-rasterization)).
 
 ### Files and Layers Saved
 - **In-Memory Modifications**: Changes made using Vector or Raster tools are committed to the in-memory `<sample>.cells` layer upon clicking **Apply Cell Changes**.
@@ -391,7 +391,7 @@ The **Rings Layer Editor Widget** enables precise curation of annual tree-ring b
 *Figure 8: Rings layer editor widget in its four operational states: (A) Startup, (B) Vector polyline boundary editing, (C) Lasso vertex selection and deletion, and (D) Targeted model re-segmentation workflow.*
 
 ### How It Works
-1. **Mutual Editing Exclusion & Layer Guards**: Enters vector polyline editing mode (`Rings Modification`) while automatically hiding cell layers (`.cells`) and CWT visualization circles (`[<sample>] CWT Circles`) to prevent layer conflicts. Exiting ring editing mode automatically restores cell and CWT layer visibilities.
+1. **Mutual Editing Exclusion & Layer Guards**: Enters vector polyline editing mode (`Rings Modification`) while automatically hiding cell layers (`.cells`) and CWT visualization circles (`<sample>.cwt_circles`) to prevent layer conflicts. Exiting ring editing mode automatically restores cell and CWT layer visibilities.
 2. Converts the raster ring mask into continuous polyline shapes representing each ring boundary, enforcing strict left-to-right vertex ordering (`rearrange_coordinates`) and proximity-based vertex insertion to avoid self-intersecting loops.
 3. Displays real-time calendar year labels (`Rings Years` overlay) along the sample.
 4. Allows interactive vertex adjustments, insertion of missing boundaries, or deletion of false boundaries using napari shape tools.
@@ -415,7 +415,7 @@ The **Rings Layer Editor Widget** enables precise curation of annual tree-ring b
 10. **Rerun Ring Segmentation**:
     - Re-runs the ring boundary detection AI specifically below a corrected reference ring boundary.
 11. **Customizable Tolerances & Colors**:
-    - Polyline smoothing tolerances, line thickness, and boundary colors can be customized in [ZZ - Settings](#zz-settings) (see [Technical Reference: Visualization Settings](../reference/technical_reference.md#3-visualization-vectorization-rasterization)).
+    - Polyline smoothing tolerances, line thickness, and boundary colors can be customized in [ZZ - Settings](#zz-settings) (see [Technical Reference: Visualization Settings](../reference/technical_reference.md#2-visualization-vectorization-rasterization)).
 
 ### Files and Layers Saved
 - **In-Memory Modifications**: Adding, deleting, or nudging ring boundaries updates the `<sample>.rings` labels layer and `Rings Years` text overlay upon clicking **Apply Ring Changes**, marking the `.rings` layer as modified.
@@ -509,9 +509,9 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
     - The search is strictly **upward** (from the sample's directory towards the root of the file system).
     - The widget does **not** search downwards into subdirectories.
 3. **Search Pattern & Prefix Requirements**:
-    - The search matches files using the pattern `*<crossdating_file_extension>`, where `<crossdating_file_extension>` is the configured extension in `settings.json` under `file_extensions.crossdating_file_extension` (by default `[".crossdating", ".txt"]`, which concatenates to `.crossdating.txt`).
+    - The search matches files using the pattern `*.crossdating.txt`.
     - **Prefixes are supported**: Because of the leading wildcard `*`, any custom prefix before the extension is detected (e.g., `rings_series.crossdating.txt`, `siteA_chronology.crossdating.txt`, or `conifer_ref.crossdating.txt`).
-    - **Suffixes are NOT supported after the extension**: The file must strictly end with the configured cross-dating extension (e.g., `.crossdating.txt`). If a file has an additional suffix after the extension (e.g., `.crossdating.txt.bak`) or a different extension (such as `.csv` when `.crossdating.txt` is configured), it will not be matched unless the extension setting in `settings.json` is updated.
+    - **Suffixes are NOT supported after the extension**: The file must strictly end with the configured cross-dating extension (e.g., `.crossdating.txt`). If a file has an additional suffix after the extension (e.g., `.crossdating.txt.bak`) or a different extension (such as `.csv`), it will not be matched.
 4. **Upward Directory Tree Traversal Process**:
     - The widget first inspects the sample's immediate folder (`current_path.glob(pattern)`).
     - If one or more matching cross-dating files are found in that folder, search stops and those files are loaded.
@@ -600,12 +600,12 @@ The **Single Sample Measurements Widget** computes the full suite of Quantitativ
 - Combines the `.cells` lumen mask, `.rings` boundary geometry, and spatial resolution metadata ($\mu\text{m}/\text{px}$) to compute anatomical and ring-width traits:
     - **Cell-Level Metrics**: Lumen dimensions, conduit hydraulic diameter, theoretical conductance, and cell wall thickness. See [Cell-Level Output (`.cells_table.csv`)](../reference/technical_reference.md#cell-level-output-cells_tablecsv) for complete variable definitions.
     - **Ring-Level Aggregates**: Mean ring width, cell count, cell density, conductive area percentage, Mork's index, and anatomical density. See [Ring-Level Output (`.rings_table.csv`)](../reference/technical_reference.md#ring-level-output-rings_tablecsv) for complete variable definitions.
-    - **CWT Quality Control & QA Layer**: Applies multi-stage outlier and ray-artifact filtering (see [CWT Quality Control & Filtering](../reference/technical_reference.md#cell-wall-thickness-cwt-quality-control-filtering)) and generates a non-destructive `[<sample>] CWT Circles` Shapes layer with color-coded circles and interactive hover tooltips (displaying Cell ID, sector, thickness, status, and filter reasons) for visual quality control.
+    - **CWT Quality Control & QA Layer**: Applies multi-stage outlier and ray-artifact filtering (see [CWT Quality Control & Filtering](../reference/technical_reference.md#cell-wall-thickness-cwt-quality-control-filtering)) and generates a non-destructive `<sample>.cwt_circles` Shapes layer with color-coded circles and interactive hover tooltips (displaying Cell ID, sector, thickness, status, and filter reasons) for visual quality control.
 - **Nothing is written**: the measurements are kept with the open image until it is saved ([8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)).
 
 ### Files and Layers Saved
 - **Saved with the image**: the cell table (`<sample>.cells_table.csv`, when **Measure Cells** is enabled), the ring table (`<sample>.rings_table.csv`, when **Measure Rings** is enabled), the CWT visualization data (`<sample>.cwt.json`) and the measurement run in `<sample>.metadata.json`. Measuring only the cells keeps the existing ring table, and the other way round.
-- **CWT Circles Shapes Layer (`[<sample>] CWT Circles`)**: Added to the napari viewer for interactive visual quality control; kept when the cells change (the measurements are then out of date).
+- **CWT Circles Shapes Layer (`<sample>.cwt_circles`)**: Added to the napari viewer for interactive visual quality control; kept when the cells change (the measurements are then out of date).
 
 ??? tip "Opening measurement CSVs in Microsoft Excel or spreadsheet software?"
     ROXAS AI exports measurement CSVs using a globally invariant scientific standard (semicolon delimiter with period decimal separator) for universal reproducibility. If you are opening files in spreadsheet software with comma-decimal settings (where numbers might otherwise display with thousands-grouping like `XXX.XXX.XXX`) or wish to permanently configure Windows/Excel for automatic double-click opening, see the step-by-step guide in [CSV Table Formatting & Regional Settings](../reference/technical_reference.md#csv-table-formatting-regional-settings).
@@ -632,7 +632,7 @@ The **Batch Sample Measurements Widget** runs high-throughput anatomical trait e
 - Computes cell-level and ring-level measurement tables in batch mode.
 - Writes `<sample>.cells_table.csv`, `<sample>.rings_table.csv`, and `<sample>.cwt.json` directly to each sample folder.
 - Generates or updates annotated overview scans (`<sample>_annotated.jpg`) and cross-dating reference plots (`<sample>_ReferenceSeries.jpg`).
-- **How Reference Plot Updates Work**: When generating `<sample>_ReferenceSeries.jpg`, ROXAS AI extracts the sample's measured mean ring width (`MRW`) series from `<sample>.rings_table.csv` (or calculates it from the `.rings` mask). It discovers available cross-dating files in the directory hierarchy by searching strictly upwards from the sample folder for files matching the configured cross-dating file extension (e.g., `*.crossdating.txt`). To determine which reference series to plot against:
+- **How Reference Plot Updates Work**: When generating `<sample>_ReferenceSeries.jpg`, ROXAS AI extracts the sample's measured mean ring width (`MRW`) series from `<sample>.rings_table.csv` (or calculates it from the `.rings` mask). It discovers available cross-dating files in the directory hierarchy by searching strictly upwards from the sample folder for files matching `*.crossdating.txt`. To determine which reference series to plot against:
     - If a specific reference series was previously saved in `<sample>.metadata.json` (`reference_series`), and that column exists in one of the discovered cross-dating files, it uses that stored reference series.
     - If no reference series is stored (or `reference_series` is `"NA"` or no longer present in the files), ROXAS AI automatically searches the series columns of the discovered cross-dating files for the best name match with the sample name.
     - If a matching reference series is identified, the plot is rendered and `<sample>.metadata.json` is updated with the selected `reference_series`. If no cross-dating files or matching series are found, reference plot creation is safely skipped.
@@ -671,7 +671,7 @@ To prevent dataset inconsistencies, ROXAS AI enforces linked operation synchroni
 
 ## ZZ - Settings
 
-The **Settings Widget** is a visual preferences manager that allows adjusting global defaults, file extensions, visualization parameters, and hardware settings without manual editing of JSON files.
+The **Settings Widget** is a visual preferences manager that allows adjusting global defaults, visualization parameters, and hardware settings without manual editing of JSON files. File names are fixed (see [File Formats](../reference/technical_reference.md#file-formats)) and are not settings.
 
 ![Screenshot: Settings Manager Widget](../assets/user_guide/zz_settings_widget.png)
 
@@ -686,24 +686,22 @@ The **Settings Widget** is a visual preferences manager that allows adjusting gl
 - **Immediate Application Without Restart**: Applying changes writes `settings.json` to disk and immediately notifies all active widgets and listeners in the running session.
 
 ### Key Settings Categories
-1. **File Extensions**:
-    - Standardized file suffixes for scans, cell masks, ring masks, metadata files, CWT files (`.cwt.json`), cross-dating chronologies, and tables.
-2. **Hardware & Processing**:
+1. **Hardware & Processing**:
     - `try_to_use_gpu`: Toggle CUDA / MPS / XPU acceleration for deep-learning segmentation.
     - Worker thread and batch settings.
-3. **Visualization & Vectorization**:
+2. **Visualization & Vectorization**:
     - Default colormaps for cell lumen layers.
     - Ring color sequence (alternating colormap for adjacent annual rings).
     - Display line widths and point sizes.
     - Annotated image parameters (`cell_opacity`, `cell_fill_color`, `year_label_size`).
-4. **CWT Quality Assurance & Visualization**:
+3. **CWT Quality Assurance & Visualization**:
     - `enabled`: Toggle creation and display of the CWT circles layer.
     - `sample_interval`: Stride interval for cell sampling (default: `25`).
     - `included_color` / `excluded_color`: Custom display colors for included and excluded measurement circles.
     - `edge_width`: Line width of visualization circles.
-5. **Measurement Defaults**:
+4. **Measurement Defaults**:
     - Default CWT integration widths, smoothing kernel sizes, IQR outlier rejection multipliers, opposite-wall percentile exception (`opposite_cwt_percentile_exception`, default `0.60`), and cluster thresholds.
-6. **Metadata Schema**:
+5. **Metadata Schema**:
     - Default metadata prompts and fields presented during sample preparation.
 
 ### Key Controls

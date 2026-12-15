@@ -8,20 +8,20 @@ Linear input images have to be oriented with +/- horizontal rings and the bark s
 
 ## File Formats
 
-ROXAS AI uses a standardized naming convention to organize analysis data. For a sample named `sample_01`, the following files are typically generated:
+ROXAS AI uses a fixed naming convention to organize analysis data: each file of a sample is its stem (its path within the project, e.g. `SiteA/sample_01`) followed by a fixed suffix. The names are not configurable. For a sample named `sample_01`, the following files are typically generated:
 
 ### Spatial & Image Files
-- **`.scan.jpg` / `.scan.tif`** etc.: The original high-resolution scan of the wood sample; supported image formats: **JPG**, **JPEG**, **TIFF**, **TIF**, **PNG**, **BMP**, **JP2**.
+- **`.scan.jpg` / `.scan.tif`** etc.: The original high-resolution scan of the wood sample; supported image formats: **JPG** (`.jpg`, `.jpeg`, `.jpe`, `.jfif`), **PNG**, **TIFF** (`.tif`, `.tiff`), **BMP** (`.bmp`, `.dib`), **JP2**.
 - **`.cells.png`**: A label image produced by the deep-learning cell segmentation model ([Segmentation Models](segmentation_models.md)) where each pixel value corresponds to a unique cell ID (CID).
-- **`.rings.tif`**: A label image (or vector-like representation) produced by the deep-learning ring boundary segmentation model ([Segmentation Models](segmentation_models.md)) containing the identified tree-ring boundaries.
+- **`.rings.svg`**: The tree-ring boundaries found by the deep-learning ring boundary segmentation model ([Segmentation Models](segmentation_models.md)) or drawn in the rings editor: one polyline per boundary (x = column, y = row, 3 decimals) in an SVG the size of the scan. The ring years are not stored here: they are counted back from `rings_outmost_complete_year` in the metadata.
 - **`_annotated.jpg`**: A visualization of the scan with ring boundaries and year labels overlaid for quick review. It is redrawn when an image whose cells, rings or outermost year changed is saved (8), and by batch segmentation and measurement (3B/9B).
 - **`_ReferenceSeries.jpg`**: (Optional) A visual representation of the reference chronologies used during cross-dating.
 
 ### Data & Metadata Files
 - **`.metadata.json`**: A comprehensive JSON file containing sample information, imaging parameters, and all processing thresholds required to reproduce the analysis.
-- **`.cwt.json`**: A JSON file storing cell wall thickness (CWT) quality assurance circles, centroid coordinates, thickness values, inclusion/exclusion status, and filter reasons for sampled cells. It is created during trait measurement (9A/9B) and automatically loaded into napari as the `[<sample>] CWT Circles` Shapes layer when reopening samples.
-- **`.cells_table.csv`**: A CSV file (semicolon-delimited by default, configurable in settings) containing measurements for every individual cell.
-- **`.rings_table.csv`**: A CSV file (semicolon-delimited by default, configurable in settings) containing aggregated measurements for each tree ring.
+- **`.cwt.json`**: A JSON file storing cell wall thickness (CWT) quality assurance circles, centroid coordinates, thickness values, inclusion/exclusion status, and filter reasons for sampled cells. It is made by trait measurement (written by Save (8) after 9A, directly by 9B) and shown in napari as the `<sample>.cwt_circles` Shapes layer when the sample is opened.
+- **`.cells_table.csv`**: A CSV file (semicolon-delimited, see [CSV Table Formatting](#csv-table-formatting-regional-settings)) containing measurements for every individual cell.
+- **`.rings_table.csv`**: A CSV file (semicolon-delimited) containing aggregated measurements for each tree ring.
 
 ### Napari Layers & In-Memory Representation
 
@@ -31,9 +31,17 @@ When opening a sample or running segmentation in the napari viewer, ROXAS AI cre
 | :--- | :--- | :--- | :--- |
 | **`<sample>.scan`** (or `<sample>`) | `Image` | Raw high-resolution microsection scan displayed with spatial scale ($\mu\text{m}/\text{px}$). | `<sample>.scan.<ext>` |
 | **`<sample>.cells`** | `Labels` | Segmented cell lumen instances with unique integer labels, colormapped for individual lumen distinction. | `<sample>.cells.png` |
-| **`<sample>.rings`** | `Labels` / `Shapes` | Tree-ring boundary contours and annual ring zones. Represented as `Labels` during normal viewing and as vector polylines in `Shapes` during interactive ring editing. | `<sample>.rings.tif` |
-| **`Rings Years`** | `Points` | Persistent text overlay displaying calendar year numbers positioned at the lateral edges of each tree-ring boundary. Automatically updated upon nudging or year changes. | `<sample>.metadata.json` / `.rings_table.csv` |
-| **`[<sample>] CWT Circles`** | `Shapes` | Quality assurance overlay showing measured cell wall thickness circles (green = included, red = filtered/excluded) with interactive hover tooltips. | `<sample>.cwt.json` |
+| **`<sample>.rings`** | `Labels` / `Shapes` | Tree-ring boundary contours and annual ring zones. Represented as `Labels` during normal viewing and as vector polylines in `Shapes` during interactive ring editing. | `<sample>.rings.svg` |
+| **`Rings Years`** | `Points` | Persistent text overlay displaying calendar year numbers positioned at the lateral edges of each tree-ring boundary. Automatically updated upon nudging or year changes. | `<sample>.metadata.json` (the outermost year) |
+| **`<sample>.cwt_circles`** | `Shapes` | Quality assurance overlay showing measured cell wall thickness circles (green = included, red = filtered/excluded) with interactive hover tooltips. | `<sample>.cwt.json` |
+
+How these layers behave:
+
+- **One image at a time**: the layers belong to the open image (opened through [2/4 - Load Image(s)](../user_guide/widgets.md#24-load-images) or **File > Open Sample**). napari's **File > Open** and drag-and-drop don't open ROXAS AI images.
+- **Names are for display only**: ROXAS AI recognizes its layers by their kind, not their name, so renaming a layer changes nothing.
+- **The sample's values live with the image, not in its layers**: the outermost year, the reference series, the spatial resolution and the other metadata are kept with the open image and saved to `<sample>.metadata.json`; the layers hold their data only.
+- **View-only layers**: the scan, cells, rings, `Rings Years` and CWT circles can be selected (e.g. to change their opacity) but not painted or drawn on; cells and rings are edited in the editors (5 and 6).
+- **Saving**: [8 - Save Cells & Rings Editing](../user_guide/widgets.md#8-save-cells-rings-editing) saves the image. napari's **File > Save** on a cells or rings layer writes that layer's file only (named after the path you choose), without metadata: ROXAS AI then shows the file as changed outside the plugin.
 
 ---
 
@@ -354,12 +362,12 @@ Protects against severe local segmentation anomalies (e.g., pit aperture artifac
 
 To support visual validation and interactive quality control of cell wall thickness measurements, ROXAS AI includes a dedicated CWT QA layer and data export workflow:
 
-- **Data File (`<sample>.cwt.json`)**: During measurement (Widget 9A or 9B), measurement circle coordinates, wall thickness values, sector orientations, inclusion/exclusion status, and specific filter exclusion reasons are serialized directly to disk in `<sample>.cwt.json`.
-- **Napari QA Layer (`[<sample>] CWT Circles`)**: Rendered directly in the viewer on sampled cells (default: every 25th cell, configured via `cwt_visualization.sample_interval`). Circles are color-coded (green/lime for `included`, red for `excluded`).
+- **Data File (`<sample>.cwt.json`)**: Measurement (Widget 9A or 9B) records the circle coordinates, wall thickness values, sector orientations, inclusion/exclusion status, and specific filter exclusion reasons. 9A keeps them with the open image until it is saved (8); 9B writes `<sample>.cwt.json` directly.
+- **Napari QA Layer (`<sample>.cwt_circles`)**: Rendered directly in the viewer on sampled cells (default: every 25th cell, configured via `cwt_visualization.sample_interval`). Circles are color-coded (green/lime for `included`, red for `excluded`).
 - **Interactive Tooltips**: Hovering the cursor over any measurement circle displays a tooltip with `Cell ID`, `Sector` (Pith/Bark/Left/Right), `Thickness` ($\mu\text{m}$), `Status` (`included`/`excluded`), and descriptive `Exclusion Reason`.
-- **Automatic Loading**: When loading a sample in Widget 2/4, if `<sample>.cwt.json` exists and `cwt_visualization.enabled` is `true`, the `[<sample>] CWT Circles` layer is automatically loaded and displayed.
-- **Mutual Editor Exclusion**: During manual cell editing (Widget 5) and ring editing (Widget 6), `[<sample>] CWT Circles` is automatically hidden to eliminate visual clutter and prevent accidental cross-layer edits, and restored when exiting edit mode.
-- **Synchronization**: Re-running measurements in Widget 9A or 9B automatically recalculates and overwrites `<sample>.cwt.json` and refreshes the QA layer in napari.
+- **Automatic Loading**: When loading a sample in Widget 2/4, if `<sample>.cwt.json` exists and `cwt_visualization.enabled` is `true`, the `<sample>.cwt_circles` layer is automatically loaded and displayed.
+- **Mutual Editor Exclusion**: During manual cell editing (Widget 5) and ring editing (Widget 6), `<sample>.cwt_circles` is automatically hidden to eliminate visual clutter and prevent accidental cross-layer edits, and restored when exiting edit mode.
+- **Synchronization**: Re-running measurements in Widget 9A recalculates the data and refreshes the QA layer; saving writes `<sample>.cwt.json`. After the cells change, the circles are kept and the file is marked out of date until measured again.
 
 ---
 
@@ -441,7 +449,6 @@ The metadata file ensures traceability and reproducibility of your analysis. It 
 
 ### 1. Sample & Project Information
 - **`sample_name`**: The unique identifier for the wood sample.
-- **`sample_stem_path`**: The relative path of the sample within the project directory.
 - **`sample_type`**: The type of wood (i.e., `conifer` or `angiosperm`; note that the `angiosperm` analysis is not implemented yet).
 - **`meas_geometry`**: The measurement layout (i.e., `linear` or `circular`; note that the `circular` analysis is not implemented yet).
 - **`rings_outmost_complete_year`**: The calendar year assigned to the most recent complete tree ring.
@@ -467,6 +474,7 @@ The metadata file ensures traceability and reproducibility of your analysis. It 
     When the image is opened or changes, the current fingerprints are compared with these: a difference marks the file out of date ([8 - Save Cells & Rings Editing](../user_guide/widgets.md#8-save-cells-rings-editing): red for data files, which are kept as they are until made again; yellow for overview images, which Save redraws). A file without a record (made before this key existed) is out of date: an overview image is redrawn on the next save, a data file is red until made again (older projects are converted first, which records them). Rings drawn from scratch in the rings editor are recorded as made from the scan. An overview image drawn without the cells or the rings is redrawn once the image has them.
     - The scan fingerprint covers its decoded pixels; the cells fingerprint which pixels are cells (the image size and the cell mask); the rings fingerprint the boundary points as `<sample>.rings.svg` stores them (3 decimals), not the ring years. The tables' and CWT's fingerprints cover their file bytes. All are therefore the same after saving and reopening; a change of the outermost year alone renumbers the tables instead.
     - The same fingerprints decide what Save writes: a file is written only when the image's content differs from what the file holds.
+- **`written`**: For each file made from other data (`cells`, `rings`, the tables, `cwt`), its fingerprint as ROXAS AI last wrote it (recorded by Save and by the batch widgets). A file whose fingerprint differs from it was changed outside the plugin (e.g. replaced by hand, or saved with napari's **File > Save**) and is shown out of date (red); so is a file without a record, since it can't be known whether it was changed.
     - When both are measured, each table depends on the cells and the rings (cells per ring, the ring of each cell); measuring only the cells or only the rings records only that input.
 
 ### 4. Analysis Parameters & Quality Control
@@ -490,30 +498,14 @@ While the `.metadata.json` is unique to each sample, the `settings.json` file st
 
 The settings are organized into several logical blocks:
 
-### 1. File Extensions (`file_extensions`)
-
-Defines how ROXAS AI recognizes and names files:
-
-- **`scan_file_extension`**: File prefix tag and default fallback extension for scan images. (*Default:* `[".scan", ".jpg"]`). During sample preparation, raw images retain their original container format and extension without re-encoding (e.g., `sample.tif` becomes `sample.scan.tif`).
-- **`cells_file_extension`**: File suffix for cell segmentation label masks. (*Default:* `[".cells", ".png"]`)
-- **`cells_table_file_extension`**: File suffix for cell-level measurement tables. (*Default:* `[".cells_table", ".csv"]`)
-- **`rings_file_extension`**: File suffix for ring boundary label masks. (*Default:* `[".rings", ".tif"]`)
-- **`rings_table_file_extension`**: File suffix for ring-level measurement tables. (*Default:* `[".rings_table", ".csv"]`)
-- **`metadata_file_extension`**: File suffix for sample metadata JSON files. (*Default:* `[".metadata", ".json"]`)
-- **`crossdating_file_extension`**: File suffix for Tucson cross-dating files. (*Default:* `[".crossdating", ".txt"]`)
-- **`cwt_file_extension`**: File suffix for CWT QA datasets. (*Default:* `[".cwt", ".json"]`)
-- **`roxas_file_extensions`**: List of managed ROXAS file suffixes. (*Default:* `[".scan", ".cells", ".rings", ".metadata", ".cwt"]`)
-- **`image_file_extensions`**: Supported image formats. (*Default:* `[".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".jp2"]`)
-- **`text_file_extensions`**: Supported text and table formats. (*Default:* `[".rwl", ".tuc", ".txt", ".csv", ".tsv"]`)
-
-### 2. Processing & GPU (`processing`)
+### 1. Processing & GPU (`processing`)
 
 Allows configuring hardware acceleration and memory optimization:
 
 - **`try_to_use_gpu`**: Set to `true` to enable GPU acceleration if a compatible CUDA-enabled graphics card, Apple Silicon (MPS), or Intel GPU (XPU) is available. (*Default:* `false`)
 - **`try_to_use_autocast`**: Set to `true` for mixed precision acceleration during deep learning inference. (*Default:* `false`)
 
-### 3. Visualization (Vectorization & Rasterization) {: #3-visualization-vectorization-rasterization }
+### 2. Visualization (Vectorization & Rasterization) {: #2-visualization-vectorization-rasterization }
 
 Controls geometric conversion algorithms, contour simplification tolerances, layer styling, and colormaps in the napari viewer:
 
@@ -537,17 +529,17 @@ Controls how edited vector shapes are rasterized back onto integer label masks:
 - **`uncomplete_ring_color`**: Display color assigned to the uncompleted ring zone. (*Default:* `"red"`)
 - **`rings_color_sequence`**: List of alternating colors assigned cyclically to successive annual rings. (*Default:* `["blue", "green", "yellow", "purple", "orange", "cyan", "brown", "pink", "gray", "lime"]`)
 
-### 4. CWT Quality Assurance & Visualization (`cwt_visualization`)
+### 3. CWT Quality Assurance & Visualization (`cwt_visualization`)
 
 Configures the interactive cell wall thickness visualization layer rendered in napari (see [CWT Quality Assurance Layer & File Lifecycle](#5-cwt-quality-assurance-layer-file-lifecycle) for full details):
 
-- **`enabled`**: Toggle creation and display of the `[<sample>] CWT Circles` Shapes layer. (*Default:* `true`)
+- **`enabled`**: Toggle creation and display of the `<sample>.cwt_circles` Shapes layer. (*Default:* `true`)
 - **`sample_interval`**: Step stride for cell sampling along the cross-section (e.g., displaying circles on every 25th tracheid). (*Default:* `25`)
 - **`included_color`**: Outline color for valid, measurement-included wall sectors. (*Default:* `"lime"`)
 - **`excluded_color`**: Outline color for filtered/excluded wall sectors. (*Default:* `"red"`)
 - **`edge_width`**: Line thickness (in pixels) for measurement circles. (*Default:* `3.0`)
 
-### 5. Measurement Defaults (`measurements`)
+### 4. Measurement Defaults (`measurements`)
 
 Contains default parameters for anatomical analysis, used to populate metadata for new samples:
 
@@ -561,7 +553,7 @@ Contains default parameters for anatomical analysis, used to populate metadata f
 - **`opposite_cwt_percentile_exception`**: Directional quantile cutoff exempting thin earlywood walls from opposite-wall ratio filtering (see [Opposite Wall Ratio Filter & Percentile Exception](#3-opposite-wall-ratio-filter)). (*Default:* `0.60`)
 - **`adjacent_cwt_ratio_limit`**: Maximum allowed ratio between adjacent wall thicknesses (see [Adjacent Wall Ratio Filter](#4-adjacent-wall-ratio-filter)). (*Default:* `3.0`)
 
-### 6. Annotated Image & Project Directory
+### 5. Annotated Image & Project Directory
 
 - **`project_directory`**: Path to the currently active project working directory. (*Default:* `null`)
 - **`annotated_image`**: Configuration for saved annotated verification images (`_annotated.jpg`):
@@ -571,7 +563,7 @@ Contains default parameters for anatomical analysis, used to populate metadata f
     - **`scale_factor`**: Scale factor for image downscaling (1.0 = original dimensions). (*Default:* `1.0`)
     - **`quality`**: JPEG quality rating (1–100). (*Default:* `75`)
 
-### 7. Metadata Field Definitions (`samples_metadata`)
+### 6. Metadata Field Definitions (`samples_metadata`)
 
 Defines the structure, validation rules, and widget types for the input forms in the plugin:
 
