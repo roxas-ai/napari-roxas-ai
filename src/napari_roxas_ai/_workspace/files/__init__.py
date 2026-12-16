@@ -50,6 +50,7 @@ from .base import (
     _labels,
     input_name,
 )
+from .cwt import CwtFile
 from .images import CellsFile, ScanFile
 from .metadata import MetadataFile
 from .reference_plot import ReferencePlotFile
@@ -82,6 +83,7 @@ __all__ = [
     "BytesFile",
     "CellsFile",
     "CellsTableFile",
+    "CwtFile",
     "DataFile",
     "Drawn",
     "FileState",
@@ -136,7 +138,7 @@ METADATA = MetadataFile("metadata", "Metadata")
 CELLS_TABLE = CellsTableFile(
     "cells_table", "Cells table", made_from=MEASURED_FROM, fix="measure again"
 )
-CWT = JsonFile(
+CWT = CwtFile(
     "cwt", "CWT circles", made_from=MEASURED_FROM, fix="measure again"
 )
 RINGS_TABLE = RingsTableFile(
@@ -182,8 +184,8 @@ FILES_BY_NAME = {file.name: file for file in SAMPLE_FILES}
 assert not set(FILES_BY_NAME) & {key.value for key in Key}, (
     "inputs are named by their name in Key.BUILT_FROM"
 )
-# The files shown as layers
-LAYER_FILES: tuple[LayerFile, ...] = (SCAN, CELLS, RINGS)
+# The files shown as layers, from the bottom
+LAYER_FILES: tuple[LayerFile, ...] = (SCAN, CELLS, RINGS, CWT)
 
 
 def layer_file(kind) -> LayerFile | None:

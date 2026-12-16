@@ -14,7 +14,7 @@ from qtpy.QtWidgets import QAbstractItemView, QFileDialog
 from napari_roxas_ai._job_runner import JobButton, JobHandle
 from napari_roxas_ai._saving import confirm_closing
 from napari_roxas_ai._settings._settings_manager import SettingsManager
-from napari_roxas_ai._workspace import CWT, SamplePaths, Workspace
+from napari_roxas_ai._workspace import SamplePaths, Workspace
 from napari_roxas_ai._workspace.file_names import Suffix
 from napari_roxas_ai.shortcuts import (
     install_wasd_shortcuts,
@@ -23,9 +23,6 @@ from napari_roxas_ai.shortcuts import (
     prevent_duplicate_dock_if_already_present,
 )
 from napari_roxas_ai._edition._rings_layer_editor import RingsLayerEditorWidget
-from napari_roxas_ai._measurements import (
-    show_cwt_circles,
-)
 
 
 
@@ -337,23 +334,4 @@ class SamplesLoadingWidget(Container):
             workspace.close()
 
         (sample,) = self._sample_select_widget.value
-        handle = workspace.open(SamplePaths(sample))
-        # Then the CWT visualization of the samples, if any
-        handle.connect(
-            on_finished=lambda _handle: self._on_sample_loading_finished()
-        )
-        return handle
-
-    def _on_sample_loading_finished(self):
-        """Show the CWT circles of the opened sample, if it has any."""
-        cwt_enabled = settings.get("cwt_visualization.enabled")
-        if cwt_enabled is None:
-            cwt_enabled = True
-        sample = Workspace.of(self._viewer).sample
-        if not cwt_enabled or sample is None:
-            return
-        show_cwt_circles(self._viewer, sample)
-        if sample.content(CWT) is not None:
-            show_info(
-                f"Loaded CWT visualization from {sample.paths.cwt.name}"
-            )
+        return workspace.open(SamplePaths(sample))

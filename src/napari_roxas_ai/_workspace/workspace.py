@@ -2,15 +2,14 @@
 ``Workspace.of(viewer)``: what the plugin works on in a viewer.
 
 There is one sample at a time (``sample``). ``open`` reads it and ``show``s
-it: its scan, cells and rings as layers. ``close`` lets go of what it
-holds, so its layers go as any layer whose content goes (and what is drawn
-from that content, e.g. the CWT circles, with them); removing its last data
-layer (``DATA``) closes it.
+it: its scan, cells, rings and CWT circles as layers (``LAYER_FILES``).
+``close`` lets go of what it holds, so its layers go as any layer whose
+content goes; removing its last data layer (``DATA``) closes it.
 
-The sample is the source of truth; its scan, cells and rings layers are
-views of it, drawn by the workspace only: a change of their content (``set_
-content``) redraws the layer (adding it when it isn't shown, removing it when
-there is none), a change of the outmost year redraws the rings. Nothing reads
+The sample is the source of truth; its layers are views of it, drawn by the
+workspace only: a change of their content (``set_content``) redraws the
+layer (adding it when it isn't shown, removing it when there is none), a
+change of the outmost year redraws the rings. Nothing reads
 the layers back: plugin code changes the sample, never these layers.
 Removing a layer leaves the sample as it is: only closing it loses unsaved
 changes. ``editing`` is the editors' working layer while it has edits not
@@ -25,7 +24,7 @@ added through ``add`` / ``add_labels`` / ..., which give them their ``Kind``;
 ``VIEW_ONLY`` kind can be selected (opacity, visibility, ...) but not edited:
 they stay non-editable and in pan & zoom. Every plugin layer is added here,
 so the workspace exists before any of them, and it installs the guard against
-removing layers with unsaved changes.
+removing layers with unsaved changes and the CWT circles' tooltips.
 
 State is kept per viewer: the plugin uses one, but napari allows several
 and every test creates its own.
@@ -59,6 +58,10 @@ from .paths import SamplePaths
 from .sample import Sample, SampleSnapshot
 
 _WORKSPACES: WeakKeyDictionary = WeakKeyDictionary()
+
+# The attributes of a layer set again when its content is redrawn (after its
+# data: they hold a value per label or shape)
+_REDRAWN = ("features", "colormap", "edge_color", "edge_width", "face_color")
 
 
 def kind_of(layer) -> Kind | None:
@@ -107,6 +110,9 @@ class Workspace:
         from napari_roxas_ai._saving import install_unsaved_changes_guard
 
         install_unsaved_changes_guard(viewer)
+        from .cwt_tooltips import install_cwt_tooltips
+
+        install_cwt_tooltips(viewer)
 
     # Singleton!
     @classmethod
@@ -239,7 +245,11 @@ class Workspace:
     def _opened(self, sample: Sample) -> None:
         """Show the sample read; without a scan, cells or rings there is
         nothing to show: it is not opened."""
-        if any(sample.content(file) is not None for file in LAYER_FILES):
+        if any(
+            sample.content(file) is not None
+            for file in LAYER_FILES
+            if file.kind in DATA
+        ):
             self.show(sample)
 
     # -- the sample's views --
@@ -263,29 +273,36 @@ class Workspace:
         when it isn't shown, remove it when there is none."""
         content = self._sample.content(file)
         layer = self.find(file.kind)
-        if content is None:
+        layer_data = (
+            None
+            if content is None
+            else file.layer_from(content, self._sample.metadata)
+        )
+        if layer_data is None:
             if layer is not None:
                 self._viewer.layers.remove(layer)
             return
-        data, attributes, _ = file.layer_from(content, self._sample.metadata)
         if layer is None:
-            self._add_view(file, (data, attributes, _))
+            self._add_view(file, layer_data)
             return
+        data, attributes, _ = layer_data
         # Batched: napari syncs the GPU once the old colormap textures are
         # released
         with self._viewer.layers.batched_update(), self._drawn():
             layer.data = data
-            for name in ("features", "colormap"):
+            # What the content says of the layer (its look and name stay
+            # as the user set them)
+            for name in _REDRAWN:
                 if name in attributes:
                     setattr(layer, name, attributes[name])
 
     def _add_view(self, file: LayerFile, layer_data) -> None:
-        """Add the layer of ``file``: named after the sample's files, at its
-        scale."""
+        """Add the layer of ``file``: named after the sample and the layer's
+        kind, at its scale."""
         data, attributes, layer_type = layer_data
         attributes = {
             **attributes,
-            "name": f"{self._sample.paths.name}.{file.name}",
+            "name": f"{self._sample.paths.name}.{file.kind.value}",
         }
         scale = self.scale()
         if scale is not None:

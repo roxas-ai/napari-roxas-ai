@@ -289,7 +289,8 @@ def test_each_layer_kind_has_its_file():
     assert layer_file(Kind.SCAN) is SCAN
     assert layer_file(Kind.CELLS) is CELLS
     assert layer_file(Kind.RINGS) is RINGS
-    assert layer_file(Kind.CWT_CIRCLES) is None
+    assert layer_file(Kind.CWT_CIRCLES) is CWT
+    assert layer_file(Kind.RINGS_YEARS) is None
     assert layer_file(None) is None
 
 

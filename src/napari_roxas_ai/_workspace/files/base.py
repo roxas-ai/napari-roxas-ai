@@ -338,8 +338,11 @@ class LayerFile(ABC):
     kind: ClassVar[Kind]
 
     @abstractmethod
-    def layer_from(self, content, metadata: SampleMetadata) -> LayerData:
-        """A layer of ``content``, for a sample of ``metadata``."""
+    def layer_from(
+        self, content, metadata: SampleMetadata
+    ) -> LayerData | None:
+        """A layer of ``content``, for a sample of ``metadata`` (None: none
+        is shown)."""
 
 
 # -- Fingerprints --

@@ -664,10 +664,9 @@ def test_open_reads_the_layers_of_one_sample(
 def test_closing_the_sample_removes_what_shows_it(
     project, make_napari_viewer, qtbot
 ):
-    """Closing lets go of what the sample holds: its layers go, and what
-    is drawn from them (the CWT circles, the ring years) with them."""
+    """Closing lets go of what the sample holds: its layers (the CWT
+    circles too) go, and the ring years drawn from them with them."""
     from napari_roxas_ai._edition import RingsLayerEditorWidget
-    from napari_roxas_ai._measurements import show_cwt_circles
 
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
@@ -688,7 +687,6 @@ def test_closing_the_sample_removes_what_shows_it(
         "reason": "",
     }
     ws.sample.set_content(files.CWT, {"circles": [circle]})
-    show_cwt_circles(viewer, ws.sample)
     RingsLayerEditorWidget(viewer)  # draws the ring years
     qtbot.wait_until(lambda: ws.find(Kind.RINGS_YEARS) is not None)
     assert ws.find(Kind.CWT_CIRCLES) is not None

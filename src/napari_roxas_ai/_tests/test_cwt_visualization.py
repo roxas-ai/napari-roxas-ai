@@ -273,9 +273,7 @@ def test_single_sample_measurements_cwt_layer_and_json(
 ):
     from copy import deepcopy
     from napari_roxas_ai._measurements import _single_sample_measurements as single_module
-    from napari_roxas_ai._measurements._single_sample_measurements import (
-        on_cwt_mouse_move,
-    )
+    from napari_roxas_ai._workspace.cwt_tooltips import on_cwt_mouse_move
     from napari_roxas_ai._settings import DEFAULT_SETTINGS
     import napari.layers
 
@@ -516,9 +514,7 @@ def test_single_sample_measurement_returns_cwt_data(default_config):
 
 
 def test_format_cwt_tooltip():
-    from napari_roxas_ai._measurements._single_sample_measurements import (
-        format_cwt_tooltip,
-    )
+    from napari_roxas_ai._workspace.cwt_tooltips import format_cwt_tooltip
 
     # 1. Included circle
     inc_circle = {
@@ -558,7 +554,7 @@ def test_format_cwt_tooltip():
 
 def test_calculate_cwt_tooltip_pos():
     from qtpy.QtCore import QPoint
-    from napari_roxas_ai._measurements._single_sample_measurements import (
+    from napari_roxas_ai._workspace.cwt_tooltips import (
         calculate_cwt_tooltip_pos,
         format_cwt_tooltip,
     )
@@ -623,9 +619,7 @@ def test_on_cwt_mouse_move(make_napari_viewer):
     from unittest.mock import patch
     from qtpy.QtCore import QPoint
     from qtpy.QtWidgets import QToolTip
-    from napari_roxas_ai._measurements._single_sample_measurements import (
-        on_cwt_mouse_move,
-    )
+    from napari_roxas_ai._workspace.cwt_tooltips import on_cwt_mouse_move
 
     viewer = make_napari_viewer()
     cwt_data = {
@@ -643,14 +637,12 @@ def test_on_cwt_mouse_move(make_napari_viewer):
         ],
     }
 
-    # The circles are the sample's
+    # The circles are the sample's, drawn by the workspace
     sample = run_to_end(Sample.read(SamplePaths("sample_01")))
     Workspace.of(viewer).show(sample)
     sample.set_content(CWT, cwt_data)
-    shapes_layer = Workspace.of(viewer).add_shapes(Kind.CWT_CIRCLES, [np.array([[90, 90], [90, 110], [110, 110], [110, 90]])],
-        shape_type="ellipse",
-        name="sample_01.cwt_circles",
-    )
+    shapes_layer = Workspace.of(viewer).find(Kind.CWT_CIRCLES)
+    assert shapes_layer is not None
 
     class FakeEvent:
         def __init__(self, position):
@@ -696,23 +688,16 @@ def test_on_cwt_mouse_move(make_napari_viewer):
         assert not mock_show.called
 
 
-def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, monkeypatch):
+def test_a_shown_sample_shows_its_cwt_circles(
+    make_napari_viewer, tmp_path, monkeypatch
+):
     from copy import deepcopy
-    from napari_roxas_ai._loading import _samples_loading_widget as loader_module
-    from napari_roxas_ai._loading._samples_loading_widget import SamplesLoadingWidget
     from napari_roxas_ai._settings import DEFAULT_SETTINGS
 
-    viewer = make_napari_viewer()
-    loader = SamplesLoadingWidget(viewer)
-    loader.project_directory = str(tmp_path)
-
     sample_name = "sample_test"
-    cwt_file = tmp_path / f"{sample_name}{Suffix.CWT.value}"
+    paths = SamplePaths((tmp_path / sample_name).as_posix())
     cwt_data = {
         "sample_name": sample_name,
-        "sample_interval": 50,
-        "total_cells": 10,
-        "sampled_cells_count": 1,
         "circles": [
             {
                 "cell_id": 1,
@@ -725,47 +710,44 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
             }
         ],
     }
-    CWT.write(SamplePaths((tmp_path / sample_name).as_posix()), cwt_data)
+    CELLS.write(paths, np.zeros((50, 50), dtype=np.uint8))
+    CWT.write(paths, cwt_data)
 
     settings_dict = deepcopy(DEFAULT_SETTINGS)
-    settings_dict["cwt_visualization"]["enabled"] = True
 
     def mock_get(self, key, default=None):
-        parts = key.split(".")
         val = settings_dict
-        for p in parts:
+        for p in key.split("."):
             if isinstance(val, dict) and p in val:
                 val = val[p]
             else:
                 return default
         return val
 
-    monkeypatch.setattr(loader_module.SettingsManager, "get", mock_get)
+    monkeypatch.setattr(SettingsManager, "get", mock_get)
 
-    # The opened sample reads its CWT file
-    sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / sample_name))))
-    assert sample.content(CWT) == cwt_data
-    Workspace.of(viewer).show(sample)
-    show(viewer, CELLS, np.zeros((50, 50), dtype=np.uint8))
+    # Shown with the sample, above its other layers
+    viewer = make_napari_viewer()
+    workspace = Workspace.of(viewer)
+    workspace.show(run_to_end(Sample.read(paths)))
+    assert [layer.name for layer in viewer.layers] == [
+        f"{sample_name}.cells",
+        f"{sample_name}.cwt_circles",
+    ]
+    assert len(viewer.layers[f"{sample_name}.cwt_circles"].data) == 1
 
-    # Trigger loading finished
-    loader._on_sample_loading_finished()
+    # Gone with them
+    workspace.close()
+    assert len(viewer.layers) == 0
 
-    cwt_layer_name = f"{sample_name}.cwt_circles"
-    assert cwt_layer_name in viewer.layers
-    cwt_layer = viewer.layers[cwt_layer_name]
-    assert len(cwt_layer.data) == 1
-
-    # Test when disabled in settings: layer should not be loaded
-    viewer.layers.remove(cwt_layer)
+    # Not shown when disabled in the settings
     settings_dict["cwt_visualization"]["enabled"] = False
-    loader._on_sample_loading_finished()
-    assert cwt_layer_name not in viewer.layers
+    workspace.show(run_to_end(Sample.read(paths)))
+    assert workspace.find(Kind.CWT_CIRCLES) is None
 
 
 def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     from napari_roxas_ai._edition._cells_layer_editor import CellsLayerEditorWidget
-    from napari_roxas_ai._measurements import show_cwt_circles
 
     viewer = make_napari_viewer()
     sample_name = "sample_test"
@@ -776,7 +758,6 @@ def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     show(viewer, CELLS, np.zeros((50, 50), dtype=np.uint8))
     circle = {"center_yx": [10.0, 10.0], "radius_px": 5.0}
     sample.set_content(CWT, {"circles": [circle]})
-    show_cwt_circles(viewer, sample)
     cwt_layer = ws.find(Kind.CWT_CIRCLES)
 
     editor = CellsLayerEditorWidget(viewer)
@@ -804,13 +785,14 @@ def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
 
     viewer = make_napari_viewer()
     sample_name = "sample_test"
-    Workspace.of(viewer).show(run_to_end(Sample.read(SamplePaths(str(tmp_path / sample_name)))))
+    sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / sample_name))))
+    Workspace.of(viewer).show(sample)
 
     rings_layer = show(viewer, RINGS, Rings.of(pd.DataFrame({'RBXY': [[[0.0, 0.0], [0.0, 49.0]], [[25.0, 0.0], [25.0, 49.0]]], 'YEAR': [2019, 2020], 'enabled': [True, True]}), (50, 50)))
-    cwt_layer = Workspace.of(viewer).add_shapes(Kind.CWT_CIRCLES, [np.array([[5, 5], [5, 15], [15, 15], [15, 5]])],
-        shape_type="ellipse",
-        name=f"{sample_name}.cwt_circles",
+    sample.set_content(
+        CWT, {"circles": [{"center_yx": [10.0, 10.0], "radius_px": 5.0}]}
     )
+    cwt_layer = Workspace.of(viewer).find(Kind.CWT_CIRCLES)
 
     editor = RingsLayerEditorWidget(viewer)
 

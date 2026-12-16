@@ -14,14 +14,16 @@ def test_load_sample_data_opens_the_sample(
 
     sample = Workspace.of(viewer).sample
     assert sample is not None and sample.name == "conifer_sample"
-    # From bottom to top: scan -> cells -> rings
+    # From bottom to top: scan -> cells -> rings, then the CWT circles
     assert [layer.name for layer in viewer.layers] == [
         "conifer_sample.scan",
         "conifer_sample.cells",
         "conifer_sample.rings",
+        "conifer_sample.cwt_circles",
     ]
-    for layer in viewer.layers:
+    for layer in viewer.layers[:3]:
         assert isinstance(layer.data, np.ndarray) and layer.data.size > 0
+    assert len(viewer.layers["conifer_sample.cwt_circles"].data) > 0
 
 
 def test_load_sample_data_replaces_the_open_image(
@@ -34,7 +36,7 @@ def test_load_sample_data_replaces_the_open_image(
     assert load_sample_data() == []  # saved: a dialog would fail the test
 
     assert Workspace.of(viewer).sample is not sample
-    assert len(viewer.layers) == 3
+    assert len(viewer.layers) == 4
 
 
 def test_load_sample_data_without_download_loads_nothing(monkeypatch):
