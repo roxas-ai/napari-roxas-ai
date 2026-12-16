@@ -689,13 +689,16 @@ def test_closing_the_sample_removes_what_shows_it(
         "reason": "",
     }
     ws.sample.set_content(files.CWT, {"circles": [circle]})
-    RingsLayerEditorWidget(viewer)  # draws the ring years
+    # Kept: its layer listeners are weak, a collected editor would leave
+    # the ring years behind
+    editor = RingsLayerEditorWidget(viewer)  # draws the ring years
     qtbot.wait_until(lambda: ws.find(Kind.RINGS_YEARS) is not None)
     assert ws.find(Kind.CWT_CIRCLES) is not None
     sample = ws.sample
 
     ws.close()
     qtbot.wait_until(lambda: len(viewer.layers) == 0, timeout=2000)
+    del editor  # alive until the years went
 
     assert ws.sample is None
     assert sample.content(files.SCAN) is None
