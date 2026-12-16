@@ -121,3 +121,34 @@ def test_active_edit_session_offers_no_save(
     viewer.layers.remove_selected()
     assert not any("Save" in t for t in answer["texts"])
     assert cells_name in viewer.layers
+
+
+def test_removing_the_sample_with_its_other_layers_selected(
+    make_napari_viewer, tmp_path, cells_name, answer, monkeypatch
+):
+    """The last data layer closes the sample, which removes its other
+    layers: those selected with it are not removed twice."""
+    from napari_roxas_ai._workspace import files
+
+    viewer = _viewer_with_cells(make_napari_viewer, tmp_path, cells_name, False)
+    ws = Workspace.of(viewer)
+    ws.sample.set_content(files.CWT, {"circles": [{
+        "cell_id": 1, "wall": "pith", "center_yx": [2.0, 2.0],
+        "radius_px": 1.0, "radius_um": 0.5, "status": "included",
+        "reason": "",
+    }]})
+    as_saved(ws.sample)
+    circles = ws.find(Kind.CWT_CIRCLES)
+    viewer.layers.selection = {circles, *viewer.layers}
+    # The selection is a set, in no order: napari meets the cells first
+    selection = type(viewer.layers.selection)
+    monkeypatch.setattr(
+        selection,
+        "__iter__",
+        lambda self: iter(sorted(self._set, key=lambda l: l is circles)),
+    )
+
+    viewer.layers.remove_selected()
+
+    assert len(viewer.layers) == 0
+    assert ws.sample is None

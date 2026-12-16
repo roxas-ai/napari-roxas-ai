@@ -104,6 +104,8 @@ class Workspace:
         self._drawing = False
         # Closing the sample: its last layer going closes nothing more
         self._closing = False
+        # Layers being removed: the sample closes once they all went
+        self._removing = False
         viewer.layers.events.inserted.connect(self._on_inserted)
         viewer.layers.events.removed.connect(self._on_removed)
         # Imported here: saving uses the workspace's keys
@@ -343,6 +345,22 @@ class Workspace:
         return [1 / resolution, 1 / resolution] if resolution else None
 
     @contextmanager
+    def removing_layers(self):
+        """Hold the closing of the sample while layers are removed (e.g.
+        napari's removal of the selected layers): closing removes its other
+        layers, which napari would fail on. It closes afterwards if no data
+        layer is left."""
+        if self._removing:
+            yield
+            return
+        self._removing = True
+        try:
+            yield
+        finally:
+            self._removing = False
+        self._close_without_layers()
+
+    @contextmanager
     def _drawn(self):
         self._drawing = True
         try:
@@ -363,7 +381,7 @@ class Workspace:
         self._close_without_layers()
 
     def _close_without_layers(self) -> None:
-        if self.sample is None or any(
+        if self._removing or self.sample is None or any(
             kind_of(layer) in DATA for layer in self._viewer.layers
         ):
             return

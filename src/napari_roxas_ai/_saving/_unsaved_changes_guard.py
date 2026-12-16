@@ -33,7 +33,8 @@ def install_unsaved_changes_guard(viewer: "napari.viewer.Viewer") -> None:
 
     def guarded_remove_selected():
         if _confirm_removal(viewer, list(layers.selection)):
-            remove_selected()
+            with Workspace.of(viewer).removing_layers():
+                remove_selected()
 
     guarded_remove_selected._unsaved_changes_guard = True
     layers.remove_selected = guarded_remove_selected
