@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from napari_roxas_ai._workspace.file_names import Suffix
 from napari_roxas_ai._jobs import run_to_end
 from napari_roxas_ai._job_runner import _runner
 from napari_roxas_ai._tests._sample_state import (
@@ -158,7 +159,7 @@ def add_sample_layer(viewer, directory, kind, **features):
         "spatial_resolution": 1.0,
         "sample_type": "conifer",
     }
-    (directory / "sample_1.metadata.json").write_text(
+    (directory / f"sample_1{Suffix.METADATA.value}").write_text(
         json.dumps({**metadata, "built_from": SEGMENTED})
     )
     workspace = Workspace.of(viewer)
@@ -184,7 +185,7 @@ def test_measuring_writes_nothing_the_results_are_unsaved(
     widget._run_analysis_button.press()
 
     assert sorted(p.name for p in project.iterdir()) == [
-        "sample_1.metadata.json"
+        f"sample_1{Suffix.METADATA.value}"
     ]
     assert sample.content(files.CELLS_TABLE).equals(kept(files.CELLS_TABLE, CELLS_TABLE))
     assert sample.content(files.RINGS_TABLE).equals(kept(files.RINGS_TABLE, RINGS_TABLE))
@@ -345,7 +346,7 @@ def test_no_measurement_without_a_spatial_resolution(
     make_napari_viewer, project
 ):
     viewer = make_napari_viewer()
-    (project / "sample_1.metadata.json").write_text(
+    (project / f"sample_1{Suffix.METADATA.value}").write_text(
         json.dumps({"sample_type": "conifer"})
     )
     Workspace.of(viewer).show(

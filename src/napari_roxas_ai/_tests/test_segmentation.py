@@ -14,6 +14,7 @@ import pytest
 import torch
 from PIL import Image
 
+from napari_roxas_ai._workspace.file_names import SCAN_SUFFIX, Suffix
 from napari_roxas_ai._jobs import Job, JobStatus, Message, run_job_sync
 from napari_roxas_ai._tests._sample_state import show, unsaved
 from napari_roxas_ai._workspace import (
@@ -131,7 +132,7 @@ def sample_image_dir(temp_dir):
     for i in range(3):
         image = create_test_image()
         img = Image.fromarray(image.astype(np.uint8))
-        img.save(temp_dir / f"sample_{i}.scan.tif")
+        img.save(temp_dir / f"sample_{i}{SCAN_SUFFIX}.tif")
 
     return temp_dir
 
@@ -646,7 +647,7 @@ class TestBatchSampleSegmentation:
             assert widget.source_files == []
 
             # The project is prepared while the widget is open
-            scan = tmp_path / "sample1.scan.jpg"
+            scan = tmp_path / f"sample1{SCAN_SUFFIX}.jpg"
             scan.touch()
 
             segmented = []
@@ -671,12 +672,12 @@ class TestBatchSampleSegmentation:
             assert segmented == [str(scan)]
 
             # Ticking the manual selection lists it as well
-            scan2 = tmp_path / "sample2.scan.jpg"
+            scan2 = tmp_path / f"sample2{SCAN_SUFFIX}.jpg"
             scan2.touch()
             widget._handpick_files_checkbox.value = True
             assert set(widget._file_select_widget.choices) == {
-                "sample1.scan.jpg",
-                "sample2.scan.jpg",
+                f"sample1{SCAN_SUFFIX}.jpg",
+                f"sample2{SCAN_SUFFIX}.jpg",
             }
 
     def test_files_prepared_by_other_widgets_are_listed(self, tmp_path):
@@ -688,7 +689,7 @@ class TestBatchSampleSegmentation:
             notify_project_files_changed,
         )
 
-        (tmp_path / "sample1.scan.jpg").touch()
+        (tmp_path / f"sample1{SCAN_SUFFIX}.jpg").touch()
         with patch(
             "napari_roxas_ai._assets_files.AssetComboBox._files",
             return_value=("model1.pth", "model2.pth"),
@@ -696,22 +697,22 @@ class TestBatchSampleSegmentation:
             widget = BatchSampleSegmentationWidget(MagicMock())
             widget.input_directory_path = str(tmp_path)
             widget._refresh_file_list()
-            widget._file_select_widget.value = ["sample1.scan.jpg"]
+            widget._file_select_widget.value = [f"sample1{SCAN_SUFFIX}.jpg"]
 
-            (tmp_path / "sample2.scan.jpg").touch()
+            (tmp_path / f"sample2{SCAN_SUFFIX}.jpg").touch()
             notify_project_files_changed(tmp_path)
 
             assert set(widget._file_select_widget.choices) == {
-                "sample1.scan.jpg",
-                "sample2.scan.jpg",
+                f"sample1{SCAN_SUFFIX}.jpg",
+                f"sample2{SCAN_SUFFIX}.jpg",
             }
             # The manual selection is kept
-            assert widget._file_select_widget.value == ["sample1.scan.jpg"]
+            assert widget._file_select_widget.value == [f"sample1{SCAN_SUFFIX}.jpg"]
 
             # Files of another project are ignored
-            (tmp_path / "sample3.scan.jpg").touch()
+            (tmp_path / f"sample3{SCAN_SUFFIX}.jpg").touch()
             notify_project_files_changed(tmp_path / "other")
-            assert "sample3.scan.jpg" not in widget._file_select_widget.choices
+            assert f"sample3{SCAN_SUFFIX}.jpg" not in widget._file_select_widget.choices
 
     def test_failed_batch_tells_the_listeners_and_leaves_the_widget_usable(
         self, tmp_path, sync_runner, monkeypatch
@@ -722,7 +723,7 @@ class TestBatchSampleSegmentation:
             BatchSampleSegmentationWidget,
         )
 
-        (tmp_path / "sample1.scan.jpg").touch()
+        (tmp_path / f"sample1{SCAN_SUFFIX}.jpg").touch()
         with patch(
             "napari_roxas_ai._assets_files.AssetComboBox._files",
             return_value=("model1.pth", "model2.pth"),
@@ -764,12 +765,12 @@ class TestBatchSampleSegmentation:
         from napari_roxas_ai._settings import SettingsManager
 
         # Create dummy scan files and output files
-        scan1 = tmp_path / "sample1.scan.jpg"
+        scan1 = tmp_path / f"sample1{SCAN_SUFFIX}.jpg"
         scan1.touch()
-        scan2 = tmp_path / "sample2.scan.jpg"
+        scan2 = tmp_path / f"sample2{SCAN_SUFFIX}.jpg"
         scan2.touch()
         # sample2 has an existing rings file
-        rings2 = tmp_path / "sample2.rings.svg"
+        rings2 = tmp_path / f"sample2{Suffix.RINGS.value}"
         rings2.touch()
 
         with patch(
@@ -866,7 +867,7 @@ class TestBatchSegmentationOperation:
 
         return segment_samples(
             [
-                str(sample_image_dir / f"sample_0{i}.scan.tif")
+                str(sample_image_dir / f"sample_0{i}{SCAN_SUFFIX}.tif")
                 for i in (1, 2, 3)
             ],
             Path("/m/TEST_FAKE_CELLS.pth") if cells else None,
@@ -891,18 +892,18 @@ class TestBatchSegmentationOperation:
         assert annotate.call_count == 2
         # The run is recorded in the sample's metadata file
         metadata = json.loads(
-            (sample_image_dir / "sample_01.metadata.json").read_text()
+            (sample_image_dir / f"sample_01{Suffix.METADATA.value}").read_text()
         )
         assert metadata["cells_segmentation_model"] == "TEST_FAKE_CELLS.pth"
         assert metadata["rings_segmentation_model"] == "TEST_FAKE_RINGS.pt"
         assert metadata["rings_outmost_complete_year"] == 2020
         out = capsys.readouterr().out
         assert (
-            "[Batch Segmentation] [1/3] sample_01.scan.tif: "
+            f"[Batch Segmentation] [1/3] sample_01{SCAN_SUFFIX}.tif: "
             "Cells (TEST_FAKE_CELLS.pth), Rings (TEST_FAKE_RINGS.pt)"
         ) in out
         assert (
-            "[Batch Segmentation] [2/3] Error processing sample_02.scan.tif: "
+            f"[Batch Segmentation] [2/3] Error processing sample_02{SCAN_SUFFIX}.tif: "
             "broken"
         ) in out
         # Only the summary is shown

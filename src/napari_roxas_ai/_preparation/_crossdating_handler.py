@@ -79,8 +79,7 @@ def is_crossdating_output_file(file_path: str) -> bool:
     bool
         True if the file is a crossdating output file.
     """
-    file_name = Path(file_path).name.lower()
-    return "crossdating" in file_name
+    return Path(file_path).name.lower().endswith(CROSSDATING.lower())
 
 
 DEFAULT_CROSSDATING_TEXT_EXTENSIONS = [".rwl", ".tuc", ".txt"]
@@ -388,7 +387,7 @@ def merge_crossdating_files(
     """
     Read and merge multiple crossdating files to replace or update the existing target.
 
-    Existing crossdating output files (e.g., *.crossdating.txt) are assumed to be
+    Existing crossdating output files (``*<CROSSDATING>``) are assumed to be
     already scaled in micrometers (scaling factor 1.0). Raw input files (.rwl, .tuc,
     standard .txt) are scaled using the provided `scaling_factor`.
 

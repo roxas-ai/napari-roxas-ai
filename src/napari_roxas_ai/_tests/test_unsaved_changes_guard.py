@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 from qtpy.QtWidgets import QMessageBox
 
+from napari_roxas_ai._workspace.file_names import Suffix
 from napari_roxas_ai._jobs import run_to_end
 from napari_roxas_ai._tests._sample_state import as_saved, show
 from napari_roxas_ai._workspace import (
@@ -87,7 +88,7 @@ def test_unsaved_layer_save_then_remove(
     sample = Workspace.of(viewer).sample
     answer["button"] = "Save"
     viewer.layers.remove_selected()
-    assert (tmp_path / "sample.cells.png").exists()
+    assert (tmp_path / f"sample{Suffix.CELLS.value}").exists()
     assert not sample.is_unsaved
     assert cells_name not in viewer.layers
 

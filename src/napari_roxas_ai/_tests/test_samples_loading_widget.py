@@ -7,6 +7,7 @@ import pytest
 from PIL import Image
 from qtpy.QtWidgets import QAbstractItemView, QMessageBox
 
+from napari_roxas_ai._workspace.file_names import SCAN_SUFFIX, Suffix
 from napari_roxas_ai._job_runner import JobHandle, _runner
 from napari_roxas_ai._jobs import Job, Progress
 from napari_roxas_ai._loading import _samples_loading_widget
@@ -39,9 +40,9 @@ def project(tmp_path):
     directory = tmp_path / "project"
     directory.mkdir()
     for name in ("sample_1", "sample_2"):
-        (directory / f"{name}.metadata.json").write_text("{}")
+        (directory / f"{name}{Suffix.METADATA.value}").write_text("{}")
         Image.fromarray(np.zeros((5, 5), dtype=np.uint8)).save(
-            directory / f"{name}.scan.png"
+            directory / f"{name}{SCAN_SUFFIX}.png"
         )
     return directory
 
@@ -161,7 +162,7 @@ def test_long_project_directory_is_elided_with_full_tooltip(
 def test_project_directory_changed_elsewhere_is_shown(widget, settings, tmp_path):
     other = tmp_path / "other"
     other.mkdir()
-    (other / "sample_3.metadata.json").write_text("{}")
+    (other / f"sample_3{Suffix.METADATA.value}").write_text("{}")
 
     settings.set("project_directory", str(other))
 
@@ -247,7 +248,7 @@ def test_an_unsaved_image_is_replaced_only_if_its_changes_may_go(
 
     assert answer["shown"] == 1
     assert _open_stem(widget) == opened
-    assert "angiosperm" not in (project / "sample_1.metadata.json").read_text()
+    assert "angiosperm" not in (project / f"sample_1{Suffix.METADATA.value}").read_text()
 
 
 def test_an_unsaved_image_can_be_saved_before_it_is_replaced(
@@ -260,7 +261,7 @@ def test_an_unsaved_image_can_be_saved_before_it_is_replaced(
     _load(widget, "sample_2")
 
     assert _open_stem(widget) == "sample_2"
-    assert "angiosperm" in (project / "sample_1.metadata.json").read_text()
+    assert "angiosperm" in (project / f"sample_1{Suffix.METADATA.value}").read_text()
 
 
 def test_loading_is_allowed_once_the_open_image_is_closed(
@@ -362,7 +363,7 @@ def test_image_list_is_at_least_five_rows_high(widget):
 
 def test_image_list_grows_with_more_than_five_images(widget, settings, project):
     for i in range(3, 8):
-        (project / f"sample_{i}.metadata.json").write_text("{}")
+        (project / f"sample_{i}{Suffix.METADATA.value}").write_text("{}")
     widget._refresh_samples_list()
     list_widget = widget._sample_select_widget.native
 
@@ -375,7 +376,7 @@ def test_image_list_grows_with_more_than_five_images(widget, settings, project):
 
 def test_image_list_caps_at_max_visible_rows(widget, settings, project):
     for i in range(3, 16):
-        (project / f"sample_{i}.metadata.json").write_text("{}")
+        (project / f"sample_{i}{Suffix.METADATA.value}").write_text("{}")
     widget._refresh_samples_list()
     list_widget = widget._sample_select_widget.native
 

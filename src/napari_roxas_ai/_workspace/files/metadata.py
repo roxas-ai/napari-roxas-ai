@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
+from ..keys import Key
 from ..metadata import SampleMetadata
 from .base import DataFile
 
@@ -31,7 +32,12 @@ class MetadataFile(DataFile):
         return SampleMetadata.from_json(json.loads(data.decode("utf-8")))
 
     def encode(self, content: SampleMetadata, paths) -> bytes:
-        return json.dumps(content.to_json(), indent=4).encode("utf-8")
+        """As JSON, stamped with the plugin version."""
+        from napari_roxas_ai import __version__
+
+        data = content.to_json()
+        data[Key.FILES_VERSION.value] = __version__
+        return json.dumps(data, indent=4).encode("utf-8")
 
     def fingerprint(self, content: SampleMetadata) -> str:
         return content.fingerprint()

@@ -14,6 +14,7 @@ import pytest
 from PIL import Image
 from qtpy.QtCore import Qt
 
+from napari_roxas_ai._workspace.file_names import CROSSDATING, SCAN_SUFFIX, Suffix
 from napari_roxas_ai._preparation._crossdating_handler import (
     CrossdatingSelectionDialog,
     merge_crossdating_files,
@@ -80,7 +81,7 @@ def project_with_images(temp_dirs):
     img_paths.append(create_test_image(subdir / "test4.jpg"))
 
     # Create a "processed" file with a ROXAS extension
-    create_test_image(Path(project_dir) / "processed.scan.jpg")
+    create_test_image(Path(project_dir) / f"processed{SCAN_SUFFIX}.jpg")
 
     # Create crossdating subdirectory
     crossdating_dir = Path(project_dir) / "crossdating"
@@ -248,9 +249,9 @@ class TestPreparationWidget:
         """ROXAS output files must be excluded unconditionally by default."""
         project_dir = Path(temp_dirs)
         (project_dir / "sample1.jpg").touch()
-        (project_dir / "sample1_annotated.jpg").touch()
+        (project_dir / f"sample1{Suffix.ANNOTATED_IMAGE.value}").touch()
         (project_dir / "sample1_Preview.jpg").touch()
-        (project_dir / "sample1.cells.png").touch()
+        (project_dir / f"sample1{Suffix.CELLS.value}").touch()
         (project_dir / "sample2.png").touch()
 
         prep_widget.project_directory = str(project_dir)
@@ -343,7 +344,7 @@ def _prepare(project_dir, files, answers):
         [str(f) for f in files],
         answers,
         str(project_dir),
-        ".scan",
+        SCAN_SUFFIX,
     )
     while True:
         try:
@@ -364,8 +365,8 @@ class TestPrepareFiles:
 
         # Renamed to the scan file, with its metadata file
         assert not test_file.exists()
-        assert (project_dir / "sample_standard.scan.jpg").exists()
-        assert (project_dir / "sample_standard.metadata.json").exists()
+        assert (project_dir / f"sample_standard{SCAN_SUFFIX}.jpg").exists()
+        assert (project_dir / f"sample_standard{Suffix.METADATA.value}").exists()
 
     def test_roxas_classic_import_copies_image_file(self, temp_dirs):
         """When importing from ROXAS Classic, original image file must not be overwritten or deleted."""
@@ -381,7 +382,7 @@ class TestPrepareFiles:
 
         # Original file must still exist, next to the copied scan file
         assert test_file.exists()
-        assert (project_dir / "sample_classic.scan.jpg").exists()
+        assert (project_dir / f"sample_classic{SCAN_SUFFIX}.jpg").exists()
 
     def test_answer_for_all_prepares_the_remaining_files(self, temp_dirs):
         project_dir = Path(temp_dirs)
@@ -392,9 +393,9 @@ class TestPrepareFiles:
         assert _prepare(project_dir, files, [_answer("s0", apply_to_all=True)])
 
         for i in range(3):
-            assert (project_dir / f"s{i}.scan.jpg").exists()
+            assert (project_dir / f"s{i}{SCAN_SUFFIX}.jpg").exists()
             metadata = json.loads(
-                (project_dir / f"s{i}.metadata.json").read_text()
+                (project_dir / f"s{i}{Suffix.METADATA.value}").read_text()
             )
             # The metadata answered for all, with this sample's name
             assert metadata["sample_name"] == f"s{i}"
@@ -413,17 +414,17 @@ class TestPrepareFiles:
                     [str(f) for f in files],
                     [_answer("s0", apply_to_all=True)],
                     str(project_dir),
-                    ".scan",
+                    SCAN_SUFFIX,
                 ),
             ),
-            should_cancel=lambda: (project_dir / "s0.scan.jpg").exists(),
+            should_cancel=lambda: (project_dir / f"s0{SCAN_SUFFIX}.jpg").exists(),
         )
 
         assert outcome.status is JobStatus.CANCELLED
         # The first file is complete, the next ones are not started
-        assert (project_dir / "s0.metadata.json").exists()
+        assert (project_dir / f"s0{Suffix.METADATA.value}").exists()
         assert (project_dir / "s1.jpg").exists()
-        assert not (project_dir / "s1.metadata.json").exists()
+        assert not (project_dir / f"s1{Suffix.METADATA.value}").exists()
 
 
 class FakeMetadataDialog:
@@ -488,7 +489,7 @@ class TestPreparationWidgetJobs:
 
         preparing.widget._image_action_button.press()
 
-        assert (preparing.project / "s1.scan.jpg").exists()
+        assert (preparing.project / f"s1{SCAN_SUFFIX}.jpg").exists()
         assert (preparing.project / "s2.jpg").exists()
         # Not completed, but the prepared files are announced
         preparing.completed_box.assert_not_called()
@@ -501,7 +502,7 @@ class TestPreparationWidgetJobs:
 
         preparing.widget._image_action_button.press()
 
-        assert not (preparing.project / "s0.metadata.json").exists()
+        assert not (preparing.project / f"s0{Suffix.METADATA.value}").exists()
         preparing.completed_box.assert_not_called()
         assert preparing.widget._crossdating_action_button.enabled
 
@@ -583,7 +584,7 @@ class TestCrossdatingHandler:
         # Create mock dialog instance
         mock_dialog_instance = MagicMock()
         mock_dialog.return_value = mock_dialog_instance
-        mock_dialog_instance.get_output_filename.return_value = "rings_series.crossdating.txt"
+        mock_dialog_instance.get_output_filename.return_value = f"rings_series{CROSSDATING}"
 
         # Case 1: User canceled - no file should be created
         mock_dialog_instance.exec_.return_value = 0
@@ -644,12 +645,12 @@ class TestCrossdatingHandler:
         dialog = CrossdatingSelectionDialog(
             project_directory=str(project_dir),
             text_file_extensions=[".rwl", ".txt"],
-            project_file_path=str(project_dir / "project.crossdating.txt"),
+            project_file_path=str(project_dir / f"project{CROSSDATING}"),
         )
 
         # Verify UI components for prefix and preview
         assert dialog.prefix_input.text() == "rings_series"
-        assert dialog.extension_label.text() == ".crossdating.txt"
+        assert dialog.extension_label.text() == CROSSDATING
         assert "rings_series" in dialog.prefix_input.toolTip()
         assert dialog.prefix_input.alignment() & Qt.AlignRight
 
@@ -672,7 +673,7 @@ class TestCrossdatingHandler:
         # Check that selected files contains only the selected item
         assert dialog.get_selected_files() == [str(test_file1)]
         assert dialog.get_selected_prefix() == "rings_series"
-        assert dialog.get_output_filename() == "rings_series.crossdating.txt"
+        assert dialog.get_output_filename() == f"rings_series{CROSSDATING}"
         assert dialog.get_selected_scaling() == 10.0
 
         # Verify 1 / 1 mm scaling option
@@ -692,19 +693,19 @@ class TestCrossdatingHandler:
         dialog.prefix_input.setText("PIEN")
         dialog._ok_clicked()
         assert dialog.get_selected_prefix() == "PIEN"
-        assert dialog.get_output_filename() == "PIEN.crossdating.txt"
+        assert dialog.get_output_filename() == f"PIEN{CROSSDATING}"
 
         # Redundant extension entered by user
-        dialog.prefix_input.setText("PIEN.crossdating.txt")
+        dialog.prefix_input.setText(f"PIEN{CROSSDATING}")
         dialog._ok_clicked()
         assert dialog.get_selected_prefix() == "PIEN"
-        assert dialog.get_output_filename() == "PIEN.crossdating.txt"
+        assert dialog.get_output_filename() == f"PIEN{CROSSDATING}"
 
         # Empty prefix fallback to rings_series
         dialog.prefix_input.setText("   ")
         dialog._ok_clicked()
         assert dialog.get_selected_prefix() == "rings_series"
-        assert dialog.get_output_filename() == "rings_series.crossdating.txt"
+        assert dialog.get_output_filename() == f"rings_series{CROSSDATING}"
 
     def test_crossdating_selection_dialog_filters_output_files_and_extensions(
         self, temp_dirs
@@ -718,13 +719,13 @@ class TestCrossdatingHandler:
         valid_txt = project_dir / "sample.txt"
 
         # Invalid extensions / table output files to be excluded
-        cells_csv = project_dir / "sample.cells_table.csv"
-        rings_csv = project_dir / "sample.rings_table.csv"
+        cells_csv = project_dir / f"sample{Suffix.CELLS_TABLE.value}"
+        rings_csv = project_dir / f"sample{Suffix.RINGS_TABLE.value}"
         cells_txt = project_dir / "sample.cells_table.txt"
         rings_txt = project_dir / "sample.rings_table.txt"
         general_csv = project_dir / "data.csv"
         general_tsv = project_dir / "data.tsv"
-        project_crossdating = project_dir / "rings_series.crossdating.txt"
+        project_crossdating = project_dir / f"rings_series{CROSSDATING}"
 
         for p in [
             valid_rwl,
@@ -757,11 +758,11 @@ class TestCrossdatingHandler:
         assert "sample.rwl" in listed_items
         assert "sample.tuc" in listed_items
         assert "sample.txt" in listed_items
-        assert "rings_series.crossdating.txt" in listed_items
+        assert f"rings_series{CROSSDATING}" in listed_items
 
         # Table output files and excluded extensions must NOT be present
-        assert "sample.cells_table.csv" not in listed_items
-        assert "sample.rings_table.csv" not in listed_items
+        assert f"sample{Suffix.CELLS_TABLE.value}" not in listed_items
+        assert f"sample{Suffix.RINGS_TABLE.value}" not in listed_items
         assert "sample.cells_table.txt" not in listed_items
         assert "sample.rings_table.txt" not in listed_items
         assert "data.csv" not in listed_items
@@ -775,7 +776,7 @@ class TestCrossdatingHandler:
         # Create test files with real data
         file1 = project_dir / "series1.rwl"
         file2 = project_dir / "series2.rwl"
-        target_file = project_dir / "target.crossdating.txt"
+        target_file = project_dir / f"target{CROSSDATING}"
 
         # Create test data
         df1 = pd.DataFrame(
@@ -846,7 +847,7 @@ class TestCrossdatingHandler:
         """Test that merging an existing crossdating file with a raw file preserves 1.0x scaling for output, scales raw file, and prioritizes raw file on conflict."""
         project_dir = Path(temp_dirs)
 
-        base_output_file = project_dir / "rings_series.crossdating.txt"
+        base_output_file = project_dir / f"rings_series{CROSSDATING}"
         raw_input_file = project_dir / "update_series.rwl"
 
         # Base output file already in micrometers (1.0x)

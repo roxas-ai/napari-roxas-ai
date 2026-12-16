@@ -6,6 +6,8 @@ import pandas as pd
 import pytest
 from PIL import Image
 
+from napari_roxas_ai._workspace.file_names import SCAN_SUFFIX, Suffix
+from napari_roxas_ai import __version__
 from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
 from napari_roxas_ai._jobs import Job, JobStatus, run_job_sync, run_to_end
 from napari_roxas_ai._saving._operations import save_sample
@@ -55,7 +57,7 @@ def project(tmp_path, monkeypatch):
 
 
 def write_metadata(project, stem, **values):
-    file = project / f"{stem}.metadata.json"
+    file = project / f"{stem}{Suffix.METADATA.value}"
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(json.dumps(values), encoding="utf-8")
     return file
@@ -68,33 +70,33 @@ def test_paths_come_from_the_stem(project):
     paths = SamplePaths("site/tree.01")
     assert paths.name == "tree.01"
     assert paths.base == project / "site" / "tree.01"
-    assert paths.metadata == project / "site" / "tree.01.metadata.json"
-    assert paths.cells == project / "site" / "tree.01.cells.png"
-    assert paths.cells_table == project / "site" / "tree.01.cells_table.csv"
-    assert paths.rings == project / "site" / "tree.01.rings.svg"
-    assert paths.rings_table == project / "site" / "tree.01.rings_table.csv"
-    assert paths.cwt == project / "site" / "tree.01.cwt.json"
-    assert paths.annotated_image == project / "site" / "tree.01_annotated.jpg"
+    assert paths.metadata == project / "site" / f"tree.01{Suffix.METADATA.value}"
+    assert paths.cells == project / "site" / f"tree.01{Suffix.CELLS.value}"
+    assert paths.cells_table == project / "site" / f"tree.01{Suffix.CELLS_TABLE.value}"
+    assert paths.rings == project / "site" / f"tree.01{Suffix.RINGS.value}"
+    assert paths.rings_table == project / "site" / f"tree.01{Suffix.RINGS_TABLE.value}"
+    assert paths.cwt == project / "site" / f"tree.01{Suffix.CWT.value}"
+    assert paths.annotated_image == project / "site" / f"tree.01{Suffix.ANNOTATED_IMAGE.value}"
     assert paths.reference_plot == (
-        project / "site" / "tree.01_ReferenceSeries.jpg"
+        project / "site" / f"tree.01{Suffix.REFERENCE_PLOT.value}"
     )
 
 
 def test_stem_is_derived_from_where_the_file_is(project):
     for name in (
-        "tree.01.scan.jpg",
-        "tree.01.cells.png",
-        "tree.01.rings.svg",
-        "tree.01.rings_table.csv",
-        "tree.01.cells_table.csv",
-        "tree.01.metadata.json",
+        f"tree.01{SCAN_SUFFIX}.jpg",
+        f"tree.01{Suffix.CELLS.value}",
+        f"tree.01{Suffix.RINGS.value}",
+        f"tree.01{Suffix.RINGS_TABLE.value}",
+        f"tree.01{Suffix.CELLS_TABLE.value}",
+        f"tree.01{Suffix.METADATA.value}",
     ):
         assert SamplePaths.of_file(project / "site" / name).stem == (
             "site/tree.01"
         )
     # A stale stem stored in the metadata plays no part
     write_metadata(project, "site/tree.01", sample_stem_path="old/place")
-    assert SamplePaths.of_file(project / "site" / "tree.01.scan.jpg").stem == (
+    assert SamplePaths.of_file(project / "site" / f"tree.01{SCAN_SUFFIX}.jpg").stem == (
         "site/tree.01"
     )
     for name in ("tree.01.txt", "tree.01.scan.txt"):
@@ -120,10 +122,10 @@ def test_image_extensions_are_opened_by_the_scan_reader():
 def test_scan_is_found_with_any_image_extension(project):
     assert SamplePaths("tree").scan is None
     (project / "tree.scan.txt").write_bytes(b"")  # no image
-    (project / "tree.other.scan.png").write_bytes(b"")  # another sample
+    (project / f"tree.other{SCAN_SUFFIX}.png").write_bytes(b"")  # another sample
     assert SamplePaths("tree").scan is None
-    (project / "tree.scan.TIFF").write_bytes(b"")
-    assert SamplePaths("tree").scan == project / "tree.scan.TIFF"
+    (project / f"tree{SCAN_SUFFIX}.TIFF").write_bytes(b"")
+    assert SamplePaths("tree").scan == project / f"tree{SCAN_SUFFIX}.TIFF"
 
 
 # -- SampleMetadata --
@@ -174,6 +176,7 @@ def test_unknown_file_keys_survive_a_save(project):
         "sample_scale": 2.5,  # a legacy name is no key: left as it is
         "sample_name": "tree",
         "reference_series": "REF1",
+        "files_version": __version__,
     }
 
 
@@ -285,7 +288,7 @@ def test_measurements_are_read_with_the_sample(project):
     assert not sample.is_unsaved
     # Fingerprinted as their files are
     assert sample.fingerprint(files.CWT) == files.CWT.fingerprint_bytes(
-        (project / "tree.cwt.json").read_bytes()
+        (project / f"tree{Suffix.CWT.value}").read_bytes()
     )
     other = run_to_end(Sample.read(SamplePaths("other")))
     assert all(
@@ -442,7 +445,7 @@ def test_out_of_date_spreads_down(project):
     measured from them; the annotated image is redrawn."""
     sample = segmented(project)
     measure(sample, "cells_table", "rings_table")
-    (project / "tree_annotated.jpg").write_bytes(b"")
+    (project / f"tree{Suffix.ANNOTATED_IMAGE.value}").write_bytes(b"")
     sample.built(
         {"annotated_image": files.ANNOTATED_IMAGE.inputs(sample)}
     )
@@ -484,7 +487,7 @@ def test_files_without_a_record_are_out_of_date(project):
     # Not known what they were measured from (e.g. measured before records
     # were kept): a change of the cells could not tell
     sample = measured_sample(project)
-    (project / "tree.cells.png").write_bytes(b"")
+    (project / f"tree{Suffix.CELLS.value}").write_bytes(b"")
     sample.set_content(files.CELLS, CELLS)
     as_saved(sample, files.CELLS)
     states = state_of(sample)
@@ -559,7 +562,7 @@ def test_rendered_files_are_redrawn_when_their_inputs_change(project):
 
     # Drawn: its record kept, its file written
     sample.built({"reference_plot": files.REFERENCE_PLOT.inputs(sample)})
-    (project / "tree_ReferenceSeries.jpg").write_bytes(b"")
+    (project / f"tree{Suffix.REFERENCE_PLOT.value}").write_bytes(b"")
     as_saved(sample)
     assert state_of(sample)["reference_plot"] is FileState.SAVED
 
@@ -584,7 +587,7 @@ def test_a_rendered_file_that_could_not_be_drawn_is_missing(project):
 
 def test_rendered_files_without_a_record_are_redrawn(project):
     sample = segmented(project)
-    (project / "tree_annotated.jpg").write_bytes(b"")
+    (project / f"tree{Suffix.ANNOTATED_IMAGE.value}").write_bytes(b"")
     as_saved(sample)
     assert state_of(sample)["annotated_image"] is FileState.REDRAWN
     assert detail_of(sample, "annotated_image") == (
@@ -596,7 +599,7 @@ def test_a_rendered_file_is_redrawn_with_what_it_was_drawn_without(project):
     sample = segmented(project)
     sample.set_content(files.CELLS, None)
     sample.built({"annotated_image": files.ANNOTATED_IMAGE.inputs(sample)})
-    (project / "tree_annotated.jpg").write_bytes(b"")
+    (project / f"tree{Suffix.ANNOTATED_IMAGE.value}").write_bytes(b"")
     assert state_of(sample)["annotated_image"] is FileState.SAVED
 
     sample.set_content(files.CELLS, CELLS)
@@ -620,7 +623,7 @@ def test_the_annotated_image_needs_the_scan_and_cells_or_rings(project):
 
 
 def write_scan(project, stem):
-    file = project / f"{stem}.scan.png"
+    file = project / f"{stem}{SCAN_SUFFIX}.png"
     file.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(np.zeros((4, 4), dtype=np.uint8)).save(file)
 
@@ -703,7 +706,7 @@ def test_read_layers_are_saved_and_show_the_samples_changes(
 ):
     measured_sample(project)
     Image.fromarray(np.zeros((4, 4), dtype=np.uint8)).save(
-        project / "tree.cells.png"
+        project / f"tree{Suffix.CELLS.value}"
     )
     viewer = make_napari_viewer()
     ws = Workspace.of(viewer)
@@ -791,9 +794,9 @@ def test_out_of_date_measurements_stay_so_after_saving_and_reloading(
     assert states(ws)["cells_table"] is FileState.OUTDATED
     save_open_sample()
     # The out of date files are kept
-    assert (project / "tree.cells_table.csv").exists()
-    assert (project / "tree.rings_table.csv").exists()
-    assert (project / "tree.cwt.json").exists()
+    assert (project / f"tree{Suffix.CELLS_TABLE.value}").exists()
+    assert (project / f"tree{Suffix.RINGS_TABLE.value}").exists()
+    assert (project / f"tree{Suffix.CWT.value}").exists()
 
     reopen()
     assert states(ws)["cells_table"] is FileState.OUTDATED

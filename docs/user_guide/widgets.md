@@ -123,6 +123,15 @@ On multi-user systems, shared network drives, or when folders are moved or delet
 ### Key Controls
 - **Select Project Directory**: Prompts the user to pick a folder. Upon confirmation, a notification displays the chosen path.
 
+### Converting Projects from Older Versions
+Older versions of ROXAS AI kept a sample's files differently: the rings as an image (`.rings.tif`) with their boundaries in the rings table, older metadata key names (`sample_scale`, `sample_geometry`), no records of what each file was made from, and file names that could be changed in the settings. When the selected project directory holds such samples, a dialog opens before the project can be used:
+
+- **Old file names**: what older versions appended to each sample's name, prefilled with their defaults (`.scan`, `.metadata.json`, `.cells.png`, `.cells_table.csv`, `.rings.tif`, `.rings_table.csv`, `.cwt.json`). If you had changed them in an older version, enter your names here; the number of samples to convert updates as you type.
+- **Convert**: converts every old sample of the project, with a progress bar. Each sample's ring boundaries go to `<sample>.rings.svg`, its rings table keeps the measurements only (no table is kept if the rings were never measured), its metadata keys get today's names, and the records are written: the files are shown as saved. The annotated image and the reference plot are redrawn by the next Save.
+- **Choose another directory**: leaves the project as it is and opens the folder browser again. The old project is offered for conversion again once the project directory is changed to it (after a restart too: choose another directory first).
+
+Every file the conversion rewrites, renames or removes is first kept in a zip, `roxas_backup/<date_time>.zip` inside the project, under its path within the project (a zip, so the backed-up samples aren't listed as samples). A sample that fails to convert is left exactly as it was and listed with the reason in the summary shown at the end; the other samples are converted.
+
 ---
 
 ## 1 - Prepare Project Images for Analysis

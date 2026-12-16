@@ -12,6 +12,8 @@ import pandas as pd
 import pytest
 from PIL import Image
 
+from napari_roxas_ai._workspace.file_names import SCAN_SUFFIX, Suffix
+from napari_roxas_ai import __version__
 from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
 
 from napari_roxas_ai._workspace import (
@@ -46,17 +48,17 @@ def files_in(directory: Path) -> set[str]:
 
 
 def test_storage_writes_the_bytes_and_makes_the_folder(tmp_path):
-    path = tmp_path / "site" / "tree.cwt.json"
+    path = tmp_path / "site" / f"tree{Suffix.CWT.value}"
 
     storage.write_file(path, b"data")
 
     assert storage.read_file(path) == b"data"
-    assert files_in(tmp_path / "site") == {"tree.cwt.json"}
+    assert files_in(tmp_path / "site") == {f"tree{Suffix.CWT.value}"}
     assert storage.read_file(tmp_path / "missing") is None
 
 
 def test_a_failed_write_leaves_the_old_file(tmp_path, monkeypatch):
-    path = tmp_path / "tree.cwt.json"
+    path = tmp_path / f"tree{Suffix.CWT.value}"
     storage.write_file(path, b"old")
 
     def failing_replace(source, target):
@@ -67,7 +69,7 @@ def test_a_failed_write_leaves_the_old_file(tmp_path, monkeypatch):
         storage.write_file(path, b"new")
 
     assert path.read_bytes() == b"old"
-    assert files_in(tmp_path) == {"tree.cwt.json"}  # no leftover
+    assert files_in(tmp_path) == {f"tree{Suffix.CWT.value}"}  # no leftover
 
 
 # -- images --
@@ -75,7 +77,7 @@ def test_a_failed_write_leaves_the_old_file(tmp_path, monkeypatch):
 
 def test_the_scan_is_its_pixels(paths):
     pixels = np.arange(12, dtype=np.uint8).reshape(3, 4)
-    Image.fromarray(pixels).save(paths.base.with_name("tree.scan.png"))
+    Image.fromarray(pixels).save(paths.base.with_name(f"tree{SCAN_SUFFIX}.png"))
 
     read = SCAN.read(paths)
 
@@ -91,7 +93,7 @@ def test_the_cells_are_written_white_on_black(paths, tmp_path):
 
     assert CELLS.write(paths, data) == paths.cells
 
-    assert files_in(tmp_path) == {"tree.cells.png"}
+    assert files_in(tmp_path) == {f"tree{Suffix.CELLS.value}"}
     with Image.open(paths.cells) as image:
         assert set(np.unique(np.array(image))) == {0, 255}
     read = CELLS.read(paths)
@@ -120,7 +122,7 @@ def test_reading_cells(paths, pixels, cells):
 
 
 def test_the_rings_are_an_svg_over_the_scan(paths, tmp_path):
-    Image.fromarray(np.zeros((20, 10), np.uint8)).save(tmp_path / "tree.scan.png")
+    Image.fromarray(np.zeros((20, 10), np.uint8)).save(tmp_path / f"tree{SCAN_SUFFIX}.png")
     rings = Rings(
         [[[5.25, 0.0], [5.5, 4.125], [6.0, 9.0]], [[12.0, 0.0], [12.0, 9.0]]],
         (20, 10),
@@ -129,7 +131,7 @@ def test_the_rings_are_an_svg_over_the_scan(paths, tmp_path):
     assert RINGS.write(paths, rings) == paths.rings
 
     text = paths.rings.read_text(encoding="utf-8")
-    assert '<image href="tree.scan.png"' in text
+    assert f'<image href="tree{SCAN_SUFFIX}.png"' in text
     assert 'points="0,5.25 4.125,5.5 9,6"' in text  # x,y = col,row
     read = RINGS.read(paths)
     assert read.boundaries == list(rings.boundaries)
@@ -180,7 +182,7 @@ def test_the_cells_table_is_kept_as_formatted(paths, tmp_path):
 
     assert CELLS_TABLE.write(paths, table) == paths.cells_table
 
-    assert files_in(tmp_path) == {"tree.cells_table.csv"}
+    assert files_in(tmp_path) == {f"tree{Suffix.CELLS_TABLE.value}"}
     read = CELLS_TABLE.read(paths)
     assert list(read["ID"]) == ["tree", "tree"]
     # The fingerprint is that of the file's bytes
@@ -273,6 +275,7 @@ def test_the_metadata_keeps_the_entries_it_does_not_know(paths):
         "legacy_key": [1, 2],
         "sample_name": "tree",
         "sample_type": "conifer",
+        "files_version": __version__,
     }
     assert METADATA.fingerprint(METADATA.read(paths)) == METADATA.fingerprint(
         metadata

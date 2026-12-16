@@ -98,6 +98,10 @@ class Key(str, Enum):
     # The fingerprint of each file as the plugin last wrote it (see
     # ``files``)
     WRITTEN = "written"
+    # The plugin version that last wrote the metadata file: from 0.2.3 on,
+    # the sample's files have today's layout (older ones are converted, see
+    # ``_legacy_projects``). Written with the file, not part of the sample
+    FILES_VERSION = "files_version"
 
     # The measurement parameters (cell wall thickness processing); also the
     # keys of the measurement config
@@ -162,6 +166,7 @@ SPEC: dict[Key, KeySpec] = {
     Key.SW_VERSION: KeySpec(str),
     Key.BUILT_FROM: KeySpec(dict),
     Key.WRITTEN: KeySpec(dict),
+    Key.FILES_VERSION: KeySpec(str),
     Key.CLUSTER_DBL_CWT_THRESHOLD: KeySpec(float, decimals=2),
     Key.RELWIDTH_CWT_INTEGRATION: KeySpec(float, decimals=2),
     Key.LOWER_LIMIT_CWT_IQR_MULTIPLIER: KeySpec(float, decimals=2),

@@ -178,6 +178,8 @@ class SampleMetadata(Mapping):
         if key is not None:
             return _json_fingerprint(self.get(key))
         values = self.to_json()
+        # The stamp of the file writing it, not the sample's (see Key)
+        values.pop(Key.FILES_VERSION.value, None)
         return _json_fingerprint(
             {name: value for name, value in values.items() if value is not None}
         )

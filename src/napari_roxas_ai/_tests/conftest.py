@@ -41,6 +41,12 @@ def no_unanswered_dialogs(monkeypatch):
     for name in ("exec", "warning", "information", "question", "critical"):
         monkeypatch.setattr(QMessageBox, name, unanswered)
 
+    # Setting the project directory doesn't convert it: test projects are
+    # not stamped as current (test_legacy_conversion converts on purpose)
+    import napari_roxas_ai._legacy_projects as legacy_projects
+
+    monkeypatch.setattr(legacy_projects, "convert_if_old", lambda _dir: None)
+
 
 
 @pytest.fixture(autouse=True)

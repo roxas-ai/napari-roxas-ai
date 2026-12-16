@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 from PIL import Image
 
+from napari_roxas_ai._workspace.file_names import SCAN_SUFFIX, Suffix
 from napari_roxas_ai._workspace import SamplePaths
 from napari_roxas_ai._workspace.files import annotated
 from napari_roxas_ai._workspace.files.annotated import (
@@ -74,7 +75,7 @@ class TestWriterModule:
         )
 
         assert written == [str(SamplePaths(stem).rings)]
-        assert files_in(temp_dir / "site") == {"tree.rings.svg"}
+        assert files_in(temp_dir / "site") == {f"tree{Suffix.RINGS.value}"}
 
     def test_napari_writer_takes_the_stem_of_a_sample_file(self, temp_dir):
         meta = {
@@ -84,13 +85,13 @@ class TestWriterModule:
         }
 
         write_single_layer(
-            str(temp_dir / "tree.cells.png"), np.zeros((5, 5), np.uint8), meta
+            str(temp_dir / f"tree{Suffix.CELLS.value}"), np.zeros((5, 5), np.uint8), meta
         )
         write_single_layer(
             str(temp_dir / "other"), np.zeros((5, 5), np.uint8), meta
         )
 
-        assert files_in(temp_dir) == {"tree.cells.png", "other.cells.png"}
+        assert files_in(temp_dir) == {f"tree{Suffix.CELLS.value}", f"other{Suffix.CELLS.value}"}
 
     def test_napari_writer_writes_nothing_for_other_layers(self, temp_dir):
         meta = {"name": "tree.scan", "metadata": {}}
@@ -128,15 +129,15 @@ class TestWriterModule:
         written = write_multiple_layers(stem, layers)
 
         assert sorted(written) == [
-            str(temp_dir / "tree.cells.png"),
-            str(temp_dir / "tree.rings.svg"),
+            str(temp_dir / f"tree{Suffix.CELLS.value}"),
+            str(temp_dir / f"tree{Suffix.RINGS.value}"),
         ]
 
     def test_save_annotated_scan_image_with_cells_default_100_percent(self, temp_dir):
         """Test save_annotated_scan_image overlays cells and defaults to 100% scale."""
 
-        scan_path = temp_dir / "sample.scan.jpg"
-        annotated_path = temp_dir / "sample_annotated.jpg"
+        scan_path = temp_dir / f"sample{SCAN_SUFFIX}.jpg"
+        annotated_path = temp_dir / f"sample{Suffix.ANNOTATED_IMAGE.value}"
 
         # Create 200x200 RGB scan image (white background)
         scan_arr = np.full((200, 200, 3), 255, dtype=np.uint8)
@@ -175,8 +176,8 @@ class TestWriterModule:
     def test_save_annotated_scan_image_with_custom_downscale(self, temp_dir):
         """Test save_annotated_scan_image respects custom scale_factor setting."""
 
-        scan_path = temp_dir / "sample_scaled.scan.jpg"
-        annotated_path = temp_dir / "sample_scaled_annotated.jpg"
+        scan_path = temp_dir / f"sample_scaled{SCAN_SUFFIX}.jpg"
+        annotated_path = temp_dir / f"sample_scaled{Suffix.ANNOTATED_IMAGE.value}"
 
         scan_arr = np.full((200, 200, 3), 255, dtype=np.uint8)
         Image.fromarray(scan_arr).save(scan_path)
@@ -202,7 +203,7 @@ class TestWriterModule:
         """The cells come from the sample's cells file."""
         paths = SamplePaths((temp_dir / "tree1").as_posix())
         Image.fromarray(np.full((100, 100, 3), 200, dtype=np.uint8)).save(
-            temp_dir / "tree1.scan.jpg"
+            temp_dir / f"tree1{SCAN_SUFFIX}.jpg"
         )
         cells_arr = np.zeros((100, 100), dtype=np.uint8)
         cells_arr[40:60, 40:60] = 1
@@ -231,7 +232,7 @@ class TestWriterModule:
         )
 
         assert result_path == paths.annotated_image
-        assert files_in(temp_dir) == {"mem_annotated.jpg"}
+        assert files_in(temp_dir) == {f"mem{Suffix.ANNOTATED_IMAGE.value}"}
 
     def test_save_sample_annotated_image_without_scan(self, temp_dir):
         paths = SamplePaths((temp_dir / "none").as_posix())
@@ -269,8 +270,8 @@ class TestWriterModule:
     ):
         """Test save_annotated_scan_image horizontally centers year labels at w/2."""
 
-        scan_path = temp_dir / "sample_diag.scan.jpg"
-        annotated_path = temp_dir / "sample_diag_annotated.jpg"
+        scan_path = temp_dir / f"sample_diag{SCAN_SUFFIX}.jpg"
+        annotated_path = temp_dir / f"sample_diag{Suffix.ANNOTATED_IMAGE.value}"
 
         # Create 200x200 RGB scan image
         scan_arr = np.full((200, 200, 3), 255, dtype=np.uint8)
@@ -320,8 +321,8 @@ class TestWriterModule:
         """Test save_annotated_scan_image respects annotated_image.year_label_size setting."""
         import cv2
 
-        scan_path = temp_dir / "sample_size.scan.jpg"
-        annotated_path = temp_dir / "sample_size_annotated.jpg"
+        scan_path = temp_dir / f"sample_size{SCAN_SUFFIX}.jpg"
+        annotated_path = temp_dir / f"sample_size{Suffix.ANNOTATED_IMAGE.value}"
 
         # Create 200x200 RGB scan image
         scan_arr = np.full((200, 200, 3), 255, dtype=np.uint8)
@@ -372,7 +373,7 @@ class TestWriterModule:
     def test_save_annotated_scan_image_cells_only(self, temp_dir):
         """Without rings, save_annotated_scan_image draws only the cell lumina."""
 
-        annotated_path = temp_dir / "sample_cells_only_annotated.jpg"
+        annotated_path = temp_dir / f"sample_cells_only{Suffix.ANNOTATED_IMAGE.value}"
         scan_arr = np.full((100, 100, 3), 255, dtype=np.uint8)
         cells_data = np.zeros((100, 100), dtype=np.uint8)
         cells_data[30:70, 30:70] = 1
@@ -394,7 +395,7 @@ class TestWriterModule:
 
     def test_save_annotated_scan_image_without_rings_and_cells(self, temp_dir):
         """Nothing to draw: no annotated image is written."""
-        annotated_path = temp_dir / "sample_empty_annotated.jpg"
+        annotated_path = temp_dir / f"sample_empty{Suffix.ANNOTATED_IMAGE.value}"
 
         save_annotated_scan_image(
             annotated_path=str(annotated_path),

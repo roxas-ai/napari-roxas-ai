@@ -37,8 +37,7 @@ LIGHTS = {
 }
 
 SAVE_BUTTON_STYLE = (
-    "QPushButton { background-color: #2f6fa3; color: white;"
-    " font-weight: bold; padding: 4px; }"
+    "QPushButton { background-color: #2f6fa3; color: white;}"
     " QPushButton:disabled { background-color: rgba(47, 111, 163, 0.35);"
     " color: rgba(255, 255, 255, 0.5); }"
 )

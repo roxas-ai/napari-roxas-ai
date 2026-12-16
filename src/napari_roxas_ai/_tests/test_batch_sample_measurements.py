@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 from PIL import Image
 
+from napari_roxas_ai._workspace.file_names import CROSSDATING, SCAN_SUFFIX, Suffix
 from napari_roxas_ai._job_runner import _runner
 from napari_roxas_ai._jobs import (
     Job,
@@ -62,9 +63,9 @@ def settings(tmp_path, monkeypatch):
 def _touch_sample(directory, name, cells=True, rings=True):
     directory.mkdir(parents=True, exist_ok=True)
     if cells:
-        (directory / f"{name}.cells.png").touch()
+        (directory / f"{name}{Suffix.CELLS.value}").touch()
     if rings:
-        (directory / f"{name}.rings.svg").touch()
+        (directory / f"{name}{Suffix.RINGS.value}").touch()
     return str(directory / name)
 
 
@@ -309,7 +310,7 @@ def project(tmp_path, settings, sample_widths):
     other = pd.Series(rng.uniform(50, 150, len(years)), index=years)
     table = pd.DataFrame({"OTHER": other, "S1": match}, index=years)
     table.index.name = "YEAR"
-    table.to_csv(tmp_path / "ref.crossdating.txt", sep="\t")
+    table.to_csv(tmp_path / f"ref{CROSSDATING}", sep="\t")
 
     sample_dir = tmp_path / "trees"
     sample_dir.mkdir()
@@ -323,7 +324,7 @@ def test_reference_plot_uses_the_stored_series(project, sample_widths):
     plot_df, reference_name, image_id, out_path = save.call_args.args
     assert reference_name == "OTHER"
     assert image_id == "S1"
-    assert Path(out_path).parts[-2:] == ("trees", "S1_ReferenceSeries.jpg")
+    assert Path(out_path).parts[-2:] == ("trees", f"S1{Suffix.REFERENCE_PLOT.value}")
     # Dated by the outmost complete ring year of the metadata
     assert plot_df["layer_series"].dropna().index.max() == OUTMOST_YEAR
 
@@ -382,7 +383,7 @@ def test_reference_plot_is_skipped_without_crossdating_file(
 def test_reference_plot_is_written(project, sample_widths, tmp_path):
     paths = _write_metadata(project)
     REFERENCE_PLOT.draw(_sample(paths, _rings(sample_widths)))
-    assert (tmp_path / "trees" / "S1_ReferenceSeries.jpg").exists()
+    assert (tmp_path / "trees" / f"S1{Suffix.REFERENCE_PLOT.value}").exists()
 
 
 def _measure_samples(stems, should_cancel=None, **options):
@@ -405,7 +406,7 @@ def _saved_sample(stem, rings):
     (their records too)."""
     height, width = rings.image_shape
     Image.fromarray(np.zeros((height, width, 3), np.uint8)).save(
-        f"{stem}.scan.png"
+        f"{stem}{SCAN_SUFFIX}.png"
     )
     paths = SamplePaths(stem)
     RINGS.write(paths, rings)
@@ -599,7 +600,7 @@ def test_reference_plot_far_from_its_reference_is_saved(tmp_path):
     plot_df = build_crossdating_plot_df(crossdating, "REF", widths)
 
     out_path = save_crossdating_plot(
-        plot_df, "REF", "S1", tmp_path / "S1_ReferenceSeries.jpg"
+        plot_df, "REF", "S1", tmp_path / f"S1{Suffix.REFERENCE_PLOT.value}"
     )
 
     from PIL import Image

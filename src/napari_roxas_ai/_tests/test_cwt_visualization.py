@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 from PIL import Image
 
+from napari_roxas_ai._workspace.file_names import Suffix
 from napari_roxas_ai._tests._sample_state import show
 from napari_roxas_ai._jobs import run_to_end
 from napari_roxas_ai._measurements._sample_measurer import SampleAnalyzer
@@ -300,9 +301,9 @@ def test_single_sample_measurements_cwt_layer_and_json(
 
     monkeypatch.setattr(single_module.SettingsManager, "get", mock_get)
 
-    cells_file = tmp_path / "tree1.cells.png"
+    cells_file = tmp_path / f"tree1{Suffix.CELLS.value}"
     Image.fromarray(np.zeros((50, 50), dtype=np.uint8)).save(cells_file)
-    (tmp_path / "tree1.metadata.json").write_text(
+    (tmp_path / f"tree1{Suffix.METADATA.value}").write_text(
         '{"spatial_resolution": 1.0, "sample_type": "conifer"}'
     )
     Workspace.of(viewer).show(run_to_end(Sample.read(SamplePaths("tree1"))))
@@ -347,7 +348,7 @@ def test_single_sample_measurements_cwt_layer_and_json(
     widget = _measure_cells_with(viewer, monkeypatch, cells_table, cwt_vis_data)
 
     # Kept by the sample until it is saved
-    assert not (tmp_path / "tree1.cwt.json").exists()
+    assert not (tmp_path / f"tree1{Suffix.CWT.value}").exists()
     cwt = Workspace.of(viewer).sample.content(CWT)
     assert cwt["sample_name"] == "tree1"
     assert len(cwt["circles"]) == 2
@@ -408,9 +409,9 @@ def test_single_sample_measurements_cwt_layer_disabled(
 
     monkeypatch.setattr(single_module.SettingsManager, "get", mock_get)
 
-    cells_file = tmp_path / "tree2.cells.png"
+    cells_file = tmp_path / f"tree2{Suffix.CELLS.value}"
     Image.fromarray(np.zeros((50, 50), dtype=np.uint8)).save(cells_file)
-    (tmp_path / "tree2.metadata.json").write_text(
+    (tmp_path / f"tree2{Suffix.METADATA.value}").write_text(
         '{"spatial_resolution": 1.0, "sample_type": "conifer"}'
     )
     Workspace.of(viewer).show(run_to_end(Sample.read(SamplePaths("tree2"))))
@@ -449,8 +450,8 @@ def test_batch_sample_measurements_cwt_json_saved(tmp_path, monkeypatch):
     from napari_roxas_ai._measurements._batch_operations import measure_samples
 
     sample_name = "batch_sample_01"
-    cells_file = tmp_path / f"{sample_name}.cells.png"
-    rings_file = tmp_path / f"{sample_name}.rings.svg"
+    cells_file = tmp_path / f"{sample_name}{Suffix.CELLS.value}"
+    rings_file = tmp_path / f"{sample_name}{Suffix.RINGS.value}"
 
     # Create synthetic cells mask (a small rectangle)
     cells_img = np.zeros((30, 30), dtype=np.uint8)
@@ -490,7 +491,7 @@ def test_batch_sample_measurements_cwt_json_saved(tmp_path, monkeypatch):
     ):
         pass
 
-    cwt_path = tmp_path / f"{sample_name}.cwt.json"
+    cwt_path = tmp_path / f"{sample_name}{Suffix.CWT.value}"
     assert cwt_path.exists()
     loaded_data = CWT.read(paths)
     assert loaded_data["sample_name"] == sample_name
@@ -706,7 +707,7 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
     loader.project_directory = str(tmp_path)
 
     sample_name = "sample_test"
-    cwt_file = tmp_path / f"{sample_name}.cwt.json"
+    cwt_file = tmp_path / f"{sample_name}{Suffix.CWT.value}"
     cwt_data = {
         "sample_name": sample_name,
         "sample_interval": 50,

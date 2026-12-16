@@ -5,6 +5,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from napari_roxas_ai import __version__
+from napari_roxas_ai._workspace.file_names import CROSSDATING, Suffix
 from napari_roxas_ai._jobs import run_to_end
 from napari_roxas_ai._crossdating._cross_dating_plotter import CrossDatingPlotterWidget
 from napari_roxas_ai._preparation._operations import save_metadata
@@ -67,6 +69,7 @@ def test_re_preparation_keeps_what_the_file_has(tmp_path):
         "unknown_key": 1,
         "sample_name": "S1",
         "spatial_resolution": 2.0,
+        "files_version": __version__,
     }
 
 
@@ -126,9 +129,9 @@ def crossdating(make_napari_viewer, qtbot, tmp_path, monkeypatch):
     widths = reference[2051 - 1900:2061 - 1900].copy()
     pd.DataFrame(
         {"RAL16A": reference, "UNRELATED_SERIES": other}, index=pd.Index(years, name="YEAR")
-    ).to_csv(tmp_path / "ref.crossdating.txt", sep="\t")
+    ).to_csv(tmp_path / f"ref{CROSSDATING}", sep="\t")
 
-    metadata_path = tmp_path / "S1.metadata.json"
+    metadata_path = tmp_path / f"S1{Suffix.METADATA.value}"
     metadata_path.write_text(json.dumps({
         "sample_name": "S1",
         "reference_series": NO_REFERENCE_SERIES,
@@ -178,7 +181,7 @@ def _checked(widget):
 def test_opening_shows_the_sample_against_its_crossdating_file(crossdating):
     widget = crossdating.widget
 
-    assert widget.reference_picker.file_combo.currentText() == "ref.crossdating.txt"
+    assert widget.reference_picker.file_combo.currentText() == f"ref{CROSSDATING}"
     # No series matches "S1", so the one with the closest name
     assert widget.reference_picker.series_name == "RAL16A"
     assert _sample_years(widget) == (1991, 2000)
@@ -289,7 +292,7 @@ def test_applying_dates_the_sample_and_records_the_series(crossdating):
     assert tuple(round(v) for v in widget.timeline.shown_years) == (1981, 2070)
     assert _checked(widget) == [True, False, False]
     # Nothing is written: Save does
-    assert not (crossdating.tmp_path / "S1_ReferenceSeries.jpg").exists()
+    assert not (crossdating.tmp_path / f"S1{Suffix.REFERENCE_PLOT.value}").exists()
     assert _stored(crossdating.metadata_path) == {
         "sample_name": "S1",
         "reference_series": NO_REFERENCE_SERIES,

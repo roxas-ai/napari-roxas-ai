@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from napari_roxas_ai._workspace.file_names import Suffix
 from napari_roxas_ai._job_runner import JobHandle, _runner
 from napari_roxas_ai._jobs import Job, JobStatus, Progress, run_job_sync, run_to_end
 from napari_roxas_ai._saving import (
@@ -111,9 +112,9 @@ def test_only_what_the_files_dont_hold_is_written(sample, tmp_path, drawn):
     # The rings, and the reference plot drawn from them (the annotated image
     # needs a scan); the metadata records what it was drawn from
     assert drawn == ["reference_plot"]
-    assert files_in(tmp_path) == ["s1.metadata.json", "s1.rings.svg"]
+    assert files_in(tmp_path) == [f"s1{Suffix.METADATA.value}", f"s1{Suffix.RINGS.value}"]
     assert set(result.written) == {RINGS, METADATA}
-    stored = json.loads((tmp_path / "s1.metadata.json").read_text())
+    stored = json.loads((tmp_path / f"s1{Suffix.METADATA.value}").read_text())
     assert stored["built_from"]["reference_plot"]["rings"] == (
         RINGS.fingerprint(Rings.of(rings))
     )
@@ -132,20 +133,20 @@ def test_measurement_files_are_written_and_never_removed(
     sample.set_content(CWT, {"circles": []})
     sample.saved(save(sample.snapshot()))
     assert files_in(tmp_path) == [
-        "s1.cells_table.csv",
-        "s1.cwt.json",
-        "s1.metadata.json",
-        "s1.rings_table.csv",
+        f"s1{Suffix.CELLS_TABLE.value}",
+        f"s1{Suffix.CWT.value}",
+        f"s1{Suffix.METADATA.value}",
+        f"s1{Suffix.RINGS_TABLE.value}",
     ]
     assert not sample.is_unsaved
 
     # Measured again: only what changed is written
-    (tmp_path / "s1.rings_table.csv").write_text("kept")
+    (tmp_path / f"s1{Suffix.RINGS_TABLE.value}").write_text("kept")
     sample.set_content(CELLS_TABLE, pd.DataFrame({"CID": [1], "LA": [20.0]}))
     assert unsaved(sample) == {CELLS_TABLE}
     sample.saved(save(sample.snapshot()))
-    assert (tmp_path / "s1.rings_table.csv").read_text() == "kept"
-    assert "20.0" in (tmp_path / "s1.cells_table.csv").read_text()
+    assert (tmp_path / f"s1{Suffix.RINGS_TABLE.value}").read_text() == "kept"
+    assert "20.0" in (tmp_path / f"s1{Suffix.CELLS_TABLE.value}").read_text()
 
 
 def test_rendered_files_are_drawn_from_the_snapshot(sample):
@@ -219,8 +220,8 @@ def test_the_sample_is_saved(viewer, sample, sync_runner, messages, tmp_path):
     assert messages == ["Saved s1."]
     assert not sample.is_unsaved
     # The metadata records what the cells file holds
-    assert files_in(tmp_path) == ["s1.cells.png", "s1.metadata.json"]
-    stored = json.loads((tmp_path / "s1.metadata.json").read_text())
+    assert files_in(tmp_path) == [f"s1{Suffix.CELLS.value}", f"s1{Suffix.METADATA.value}"]
+    stored = json.loads((tmp_path / f"s1{Suffix.METADATA.value}").read_text())
     assert stored["written"] == {"cells": sample.fingerprint(CELLS)}
 
 
@@ -293,7 +294,7 @@ def test_a_saved_sample_shows_its_files(viewer, tmp_path):
     paths = SamplePaths((tmp_path / "s1").as_posix())
     cells = np.zeros((4, 4), dtype=np.uint8)
     CELLS.write(paths, cells)
-    (tmp_path / "s1.metadata.json").write_text(
+    (tmp_path / f"s1{Suffix.METADATA.value}").write_text(
         json.dumps(
             {
                 "built_from": SEGMENTED,
@@ -355,10 +356,10 @@ def test_measurements_of_changed_cells_are_out_of_date(
     viewer, tmp_path, sync_runner
 ):
     cells_data = np.zeros((10, 10), dtype=np.uint8)
-    (tmp_path / "s1.cells_table.csv").write_text("ID;YEAR\n1;2022\n")
-    (tmp_path / "s1.cwt.json").write_text("{}")
+    (tmp_path / f"s1{Suffix.CELLS_TABLE.value}").write_text("ID;YEAR\n1;2022\n")
+    (tmp_path / f"s1{Suffix.CWT.value}").write_text("{}")
     measured_from = {CELLS: CELLS.fingerprint(cells_data)}
-    (tmp_path / "s1.metadata.json").write_text(
+    (tmp_path / f"s1{Suffix.METADATA.value}").write_text(
         json.dumps(
             {
                 "built_from": {
@@ -369,11 +370,11 @@ def test_measurements_of_changed_cells_are_out_of_date(
                 # As measuring wrote them
                 "written": {
                     name: CWT.fingerprint_bytes(
-                        (tmp_path / f"s1.{suffix}").read_bytes()
+                        (tmp_path / f"s1{suffix}").read_bytes()
                     )
                     for name, suffix in (
-                        ("cells_table", "cells_table.csv"),
-                        ("cwt", "cwt.json"),
+                        ("cells_table", Suffix.CELLS_TABLE.value),
+                        ("cwt", Suffix.CWT.value),
                     )
                 },
             }
