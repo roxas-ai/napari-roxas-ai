@@ -1053,27 +1053,30 @@ class RingsLayerEditorWidget(Container):
                 self._viewer.layers.remove(layer)
                 self._reset_undo_history()
 
-                created = self._rings is None  # drawn from scratch
-                image_shape = self._image_shape()
+            # Outside the batch: its end makes napari run the queued GL
+            # commands right away, outside a paint (context.finish). The
+            # redraw of an existing rings layer (new image and colormap
+            # textures) crashes some Windows drivers there; outside the
+            # batch it reaches the GPU at the next paint, as any update.
+            created = self._rings is None  # drawn from scratch
+            image_shape = self._image_shape()
 
-                # Normalized, as the rings file keeps them; the workspace
-                # draws them
-                features = rings_features(
-                    rings_table, self._outmost_year(), image_shape
-                )
-                self._sample.set_content(
-                    RINGS, Rings.of(features, image_shape)
-                )
+            # Normalized, as the rings file keeps them; the workspace
+            # draws them
+            features = rings_features(
+                rings_table, self._outmost_year(), image_shape
+            )
+            self._sample.set_content(RINGS, Rings.of(features, image_shape))
 
-                if created:
-                    # Drawn on the scan, as if segmented from it
-                    scan = self._sample.fingerprint(SCAN)
-                    if scan is not None:
-                        self._sample.built(built_from(RINGS, {SCAN: scan}))
-                    # Ensure it's selected
-                    self._viewer.layers.selection.active = (
-                        self._workspace.find(Kind.RINGS)
-                    )
+            if created:
+                # Drawn on the scan, as if segmented from it
+                scan = self._sample.fingerprint(SCAN)
+                if scan is not None:
+                    self._sample.built(built_from(RINGS, {SCAN: scan}))
+                # Ensure it's selected
+                self._viewer.layers.selection.active = (
+                    self._workspace.find(Kind.RINGS)
+                )
 
             # UI Update (outside pause)
             self._set_ui_editing_mode(False)
