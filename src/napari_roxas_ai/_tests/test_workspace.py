@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -105,7 +106,8 @@ def test_stem_is_derived_from_where_the_file_is(project):
 
 
 def test_stem_spelling_is_normalized(project):
-    assert SamplePaths("site\\tree").stem == "site/tree"
+    # Written with the platform's separator, the stem uses "/"
+    assert SamplePaths(os.path.join("site", "tree")).stem == "site/tree"
 
 
 def test_image_extensions_are_opened_by_the_scan_reader():
