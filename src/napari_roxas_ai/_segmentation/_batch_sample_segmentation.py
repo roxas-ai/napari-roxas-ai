@@ -25,7 +25,7 @@ from napari_roxas_ai._assets_files import (
 )
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
-from napari_roxas_ai._saving import FileChangesPreview
+from napari_roxas_ai._saving import FileChangesPreview, sync_checkbox
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._workspace import CELLS, RINGS, file_changes
 from napari_roxas_ai._workspace.file_names import SCAN_SUFFIX, Suffix
@@ -274,6 +274,10 @@ class BatchSampleSegmentationWidget(Container):
             decay_layout = self._decay_row.native.layout()
             decay_layout.setSpacing(LABEL_SPACING)
 
+        # Always done, shown so it is known: each image is saved as Save
+        # saves it
+        self._sync_checkbox = sync_checkbox()
+
         # What the run does to the files of each image
         self._file_changes = FileChangesPreview()
         self._segment_cells_checkbox.changed.connect(self._show_file_changes)
@@ -295,6 +299,7 @@ class BatchSampleSegmentationWidget(Container):
                 self._cells_row,
                 self._decay_row,
                 self._rings_row,
+                self._sync_checkbox,
                 self._file_changes,
                 self._run_segmentation_button,
             ]

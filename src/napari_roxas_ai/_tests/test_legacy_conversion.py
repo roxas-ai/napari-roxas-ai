@@ -433,6 +433,11 @@ def test_files_get_todays_names(tmp_path):
     assert paths.reference_plot.read_bytes() == b"old plot"
     assert (tmp_path / f"ref{CROSSDATING}").exists()
     assert result.project_files == [f"ref.crossdating.txt → ref{CROSSDATING}"]
+    # The plot is recorded against the crossdating files as renamed
+    record = json.loads(paths.metadata.read_text())["built_from"]
+    assert record["reference_plot"]["crossdating"] == (
+        files.CROSSDATING_FILES.fingerprint(paths)
+    )
     assert {"sample_ReferenceSeries.jpg", "ref.crossdating.txt"} <= (
         backed_up(result)
     )

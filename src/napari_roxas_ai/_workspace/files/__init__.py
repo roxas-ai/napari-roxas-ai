@@ -45,6 +45,7 @@ from .base import (
     InputFile,
     LayerData,
     LayerFile,
+    OutsideInput,
     RenderedFile,
     SampleFile,
     _labels,
@@ -53,7 +54,7 @@ from .base import (
 from .cwt import CwtFile
 from .images import CellsFile, ScanFile
 from .metadata import MetadataFile
-from .reference_plot import ReferencePlotFile
+from .reference_plot import CrossdatingFiles, ReferencePlotFile
 from .rings import Rings, RingsFile
 from .tables import (
     BytesFile,
@@ -71,6 +72,7 @@ __all__ = [
     "ANNOTATED_IMAGE",
     "CELLS",
     "CELLS_TABLE",
+    "CROSSDATING_FILES",
     "CWT",
     "FILES_BY_NAME",
     "METADATA",
@@ -83,6 +85,7 @@ __all__ = [
     "BytesFile",
     "CellsFile",
     "CellsTableFile",
+    "CrossdatingFiles",
     "CwtFile",
     "DataFile",
     "Drawn",
@@ -96,6 +99,7 @@ __all__ = [
     "LayerData",
     "LayerFile",
     "MetadataFile",
+    "OutsideInput",
     "ReferencePlotFile",
     "RenderedFile",
     "Rings",
@@ -154,6 +158,8 @@ ANNOTATED_IMAGE = AnnotatedImageFile(
     needs_one_of=(CELLS, RINGS),
     made_from=(SCAN, CELLS, RINGS, Key.RINGS_OUTMOST_COMPLETE_YEAR),
 )
+# The crossdating files a sample's reference plot is drawn against
+CROSSDATING_FILES = CrossdatingFiles("crossdating", "crossdating files")
 REFERENCE_PLOT = ReferencePlotFile(
     "reference_plot",
     "Reference plot",
@@ -164,6 +170,7 @@ REFERENCE_PLOT = ReferencePlotFile(
         Key.RINGS_OUTMOST_COMPLETE_YEAR,
         Key.REFERENCE_SERIES,
         Key.SPATIAL_RESOLUTION,
+        CROSSDATING_FILES,
     ),
 )
 
@@ -228,20 +235,25 @@ def file_changes(
 
     The metadata changes with them (the run's values and records); a
     rendered file made from them is redrawn; a data file made from them is
-    out of date afterwards: Save can't make it again."""
+    out of date afterwards: Save can't make it again. A file that may
+    change changes: rendered files already out of date are redrawn either
+    way, and the metadata records them."""
     changes = []
     for file in SAMPLE_FILES:
         changed = [item for item in file.made_from if item in made]
         why = f": {_labels(changed)} change"
         if file in made:
             change = FileChange(True, made[file])
-        elif file is METADATA and made:
-            change = FileChange(True, "the run's values and records")
+        elif file is METADATA:
+            change = FileChange(
+                True,
+                "the run's values and records"
+                if made
+                else "the records of what is redrawn",
+            )
         elif isinstance(file, RenderedFile):
-            change = (
-                FileChange(True, f"redrawn{why}")
-                if changed
-                else FileChange(False, "redrawn only if out of date")
+            change = FileChange(
+                True, f"redrawn{why}" if changed else "redrawn if out of date"
             )
         elif changed and isinstance(file, DataFile):
             change = FileChange(

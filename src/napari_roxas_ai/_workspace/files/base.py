@@ -22,8 +22,9 @@ cells and rings) also knows its layer: its ``kind`` and how to make a layer
 of its content (``layer_from``). It holds no layer: the workspace draws them
 from the sample, never reading them back.
 
-A file is made from other files (``HeldFile``) and metadata values (``Key``):
-its inputs (``Input``), named in ``Key.BUILT_FROM`` by the file's name or
+A file is made from other files (``HeldFile``), metadata values (``Key``)
+and files outside the sample (``OutsideInput``, e.g. the crossdating
+files): its inputs (``Input``), named in ``Key.BUILT_FROM`` by their name or
 the key's value.
 """
 
@@ -51,8 +52,23 @@ if TYPE_CHECKING:
 # its type: napari's layer data tuple
 LayerData = tuple[Any, dict[str, Any], str]
 
-# What a file is made from: a file the sample holds, or a metadata value
-Input = Union["HeldFile", Key]
+# What a file is made from: a file the sample holds, a metadata value or
+# files outside the sample
+Input = Union["HeldFile", Key, "OutsideInput"]
+
+
+@dataclass(frozen=True)
+class OutsideInput(ABC):
+    """Files outside the sample a file is made from (e.g. the project's
+    crossdating files); ``name``: its name in ``Key.BUILT_FROM``."""
+
+    name: str
+    label: str
+
+    @abstractmethod
+    def fingerprint(self, paths: SamplePaths) -> str | None:
+        """The fingerprint of the files the sample of ``paths`` uses now;
+        None without any."""
 
 
 class FileState(Enum):
@@ -375,8 +391,10 @@ _LABELS = {
 
 def _labels(items, conjunction: str = "and") -> str:
     return f" {conjunction} ".join(
-        _LABELS.get(name, f"the {name.replace('_', ' ')}")
-        for name in map(input_name, items)
+        f"the {item.label}"
+        if isinstance(item, OutsideInput)
+        else _LABELS.get(name, f"the {name.replace('_', ' ')}")
+        for item, name in ((item, input_name(item)) for item in items)
     )
 
 

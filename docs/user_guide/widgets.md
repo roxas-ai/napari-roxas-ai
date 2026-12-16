@@ -321,7 +321,8 @@ The **Batch Sample Segmentation Widget** executes AI detection across multiple s
 - **Reverse Selection**: Inverts current sample selections in the list.
 - **Segmentation Targets**: Checkboxes for **Segment Cells** and **Segment Rings**.
 - **Model Dropdowns**: Select weights for cell and ring models.
-- **File Preview** (above the run button): what the run does to the files of each sample, following the checkboxes: a blue dot for a file it changes, a gray circle for one it leaves as it is. Hover a file to see why (e.g. "redrawn: the rings change", or "out of date afterwards" for measurements of replaced cells or rings).
+- **Sync from metadata** (always on): each sample is saved as **Save** saves it, so the annotated image and reference plot are redrawn when they are missing or out of date (see [9B - Batch Measure & Update](#9b-batch-measure-update)).
+- **File Preview** (above the run button): what the run does to the files of each sample, following the checkboxes: a blue dot for a file it changes or may change (rendered files are redrawn if out of date), a gray circle for one it leaves as it is. Hover a file to see why (e.g. "redrawn: the rings change", or "out of date afterwards" for measurements of replaced cells or rings).
 - **Run Segmentation Button**: Launches the batch worker with overall progress tracking.
 
 ---
@@ -653,7 +654,7 @@ The **Batch Sample Measurements Widget** runs high-throughput anatomical trait e
 ### Files and Layers Saved
 - **Cell Measurement Tables (`<sample>.cells_table.csv`)** and **CWT Visualization Files (`<sample>.cwt.json`)**: when **Measure Cells** is checked (with the cleaned cell mask, `<sample>.cells.png`, when the measurement changed it).
 - **Ring Measurement Tables (`<sample>.rings_table.csv`)**: when **Measure Rings** is checked. The ring boundaries (`<sample>.rings.svg`) are not rewritten.
-- **Annotated Overview Images (`<sample>_annotated.jpg`)** and **Reference Series Plots (`<sample>_ReferenceSeries.jpg`)**: redrawn when they are missing or out of date, as **Save** does.
+- **Annotated Overview Images (`<sample>_annotated.jpg`)** and **Reference Series Plots (`<sample>_ReferenceSeries.jpg`)**: redrawn when they are missing or out of date, as **Save** does: after the rings, the outermost year, the reference series or the crossdating files changed.
 - **Metadata (`<sample>.metadata.json`)**: the measurement timestamps and parameters, the reference series found, and the records of what each file was made from.
 - The log lists, per sample, what was measured and saved.
 
@@ -667,8 +668,9 @@ The **Batch Sample Measurements Widget** runs high-throughput anatomical trait e
 - **Operation Checkboxes**:
     - **Measure Cells**: Extracts cell lumen and cell wall thickness metrics to `<sample>.cells_table.csv` and saves `<sample>.cwt.json`.
     - **Measure Rings**: Extracts ring-width and ring-level aggregate metrics to `<sample>.rings_table.csv`.
+    - **Sync from metadata** (always on): each sample is saved as **Save** saves it. The annotated image and reference plot are redrawn when what they are drawn from changed (the rings, the outermost year or the reference series edited in `<sample>.metadata.json`, the crossdating files) or when they are missing. Run with both measurements unchecked to only sync.
 - **Check Settings Button**: Opens the floating Settings window focused directly on the measurement parameters.
-- **File Preview** (above the run button): what the run does to the files of each sample, following the checkboxes: a blue dot for a file it changes (the cell mask too: measuring cleans it), a gray circle for one it leaves as it is. Hover a file to see why. Rendered files that are already out of date are redrawn either way.
+- **File Preview** (above the run button): what the run does to the files of each sample, following the checkboxes: a blue dot for a file it changes or may change (the cell mask too: measuring cleans it; the annotated image, reference plot and metadata always: they are synced), a gray circle for one it leaves as it is. Hover a file to see why.
 - **Measure & Update Button**: Measures and saves the samples one after the other, with a progress bar.
 
 ---

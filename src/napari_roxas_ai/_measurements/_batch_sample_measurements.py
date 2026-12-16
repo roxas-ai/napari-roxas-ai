@@ -15,7 +15,7 @@ from qtpy.QtWidgets import QFileDialog, QMessageBox
 
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
-from napari_roxas_ai._saving import FileChangesPreview
+from napari_roxas_ai._saving import FileChangesPreview, sync_checkbox
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._settings._settings_widget import SettingsWidget
 from napari_roxas_ai._workspace import (
@@ -164,6 +164,9 @@ class BatchSampleMeasurementsWidget(Container):
         self._measure_rings_checkbox = CheckBox(
             value=True, label="Measure Rings"
         )
+        # Always done, shown so it is known: each sample is saved as Save
+        # saves it
+        self._sync_checkbox = sync_checkbox()
 
         # File selection controls
         self._handpick_files_checkbox = CheckBox(
@@ -229,6 +232,7 @@ class BatchSampleMeasurementsWidget(Container):
                 self._reverse_selection_button,
                 self._measure_cells_checkbox,
                 self._measure_rings_checkbox,
+                self._sync_checkbox,
                 self._check_settings_button,
                 self._file_changes,
                 self._run_analysis_button,

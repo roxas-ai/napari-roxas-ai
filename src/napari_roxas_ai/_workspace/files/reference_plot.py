@@ -5,7 +5,10 @@ its ring widths against its reference series.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -24,11 +27,40 @@ from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
 from ..keys import NO_REFERENCE_SERIES, Key
 from ..metadata import SampleMetadata
 from ..paths import SamplePaths
-from .base import Drawn, RenderedFile
+from .base import Drawn, OutsideInput, RenderedFile
 from .rings import RingsFile
 
 if TYPE_CHECKING:
     from ..sample import SampleSnapshot
+
+
+@dataclass(frozen=True)
+class CrossdatingFiles(OutsideInput):
+    """The crossdating files a sample is plotted against: those of the
+    closest directory having any (see ``find_crossdating_files``). Edited,
+    added or removed, the reference plot is redrawn."""
+
+    def fingerprint(self, paths: SamplePaths) -> str | None:
+        found = find_crossdating_files(paths.base.parent)
+        if not found:
+            return None
+        digest = hashlib.sha256()
+        for path in found:
+            digest.update(path.name.encode())
+            digest.update(_content_fingerprint(path).encode())
+        return digest.hexdigest()
+
+
+def _content_fingerprint(path: Path) -> str:
+    stat = path.stat()
+    return _hash_file(path, stat.st_mtime_ns, stat.st_size)
+
+
+@lru_cache(maxsize=32)
+def _hash_file(path: Path, mtime_ns: int, size: int) -> str:
+    """The content hash of a file, computed again only once it changed (a
+    project's samples share their crossdating files)."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 @dataclass(frozen=True, kw_only=True)

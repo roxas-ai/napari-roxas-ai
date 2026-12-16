@@ -172,19 +172,19 @@ def test_the_preview_shows_the_files_the_measurement_changes(widget):
             if changes
         }
 
+    # Synced either way: redrawn if out of date, recorded in the metadata
+    synced = {"Metadata", "Annotated image", "Reference plot"}
     # The cells are written: measuring cleans them
-    assert changed() == {
+    assert changed() == synced | {
         "Cells",
-        "Metadata",
         "Cells table",
         "CWT circles",
         "Rings table",
-        "Annotated image",
     }
     widget._measure_cells_checkbox.value = False
-    assert changed() == {"Metadata", "Rings table"}
+    assert changed() == synced | {"Rings table"}
     widget._measure_rings_checkbox.value = False
-    assert changed() == set()
+    assert changed() == synced
 
 
 def test_samples_with_a_cells_or_rings_file_are_listed(widget, tmp_path):
@@ -384,6 +384,53 @@ def test_reference_plot_is_written(project, sample_widths, tmp_path):
     paths = _write_metadata(project)
     REFERENCE_PLOT.draw(_sample(paths, _rings(sample_widths)))
     assert (tmp_path / "trees" / f"S1{Suffix.REFERENCE_PLOT.value}").exists()
+
+
+def _drawn_plot(paths, rings):
+    """The sample of ``paths`` with its reference plot drawn and recorded,
+    as Save leaves it."""
+    sample = SampleSnapshot(
+        paths,
+        {METADATA: METADATA.read(paths), RINGS: rings},
+        current={RINGS: RINGS.fingerprint(rings)},
+    )
+    REFERENCE_PLOT.draw(sample)
+    record = built_from(REFERENCE_PLOT, {
+        item: sample.fingerprint(item)
+        for item in REFERENCE_PLOT.made_from
+        if sample.fingerprint(item) is not None
+    })
+    return sample.with_metadata(
+        sample.metadata.with_values({Key.BUILT_FROM: record})
+    )
+
+
+def test_reference_plot_is_redrawn_when_its_crossdating_file_changes(
+    project, sample_widths, tmp_path
+):
+    sample = _drawn_plot(_write_metadata(project), _rings(sample_widths))
+    assert REFERENCE_PLOT.status(sample, {}).state is FileState.SAVED
+
+    reference = tmp_path / f"ref{CROSSDATING}"
+    reference.write_text(
+        reference.read_text(encoding="utf-8") + "\n", encoding="utf-8"
+    )
+    status = REFERENCE_PLOT.status(sample, {})
+    assert status.state is FileState.REDRAWN
+    assert "crossdating files" in status.detail
+
+
+def test_reference_plot_is_drawn_once_a_crossdating_file_is_added(
+    tmp_path, settings, sample_widths
+):
+    paths = _write_metadata(str(tmp_path / "S1"), reference_series=None)
+    sample = _drawn_plot(paths, _rings(sample_widths))
+    assert REFERENCE_PLOT.status(sample, {}).state is FileState.MISSING
+
+    pd.DataFrame(
+        {"S1": [1.0, 2.0]}, index=pd.Index([2000, 2001], name="YEAR")
+    ).to_csv(tmp_path / f"ref{CROSSDATING}", sep="\t")
+    assert REFERENCE_PLOT.status(sample, {}).state is FileState.REDRAWN
 
 
 def _measure_samples(stems, should_cancel=None, **options):

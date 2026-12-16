@@ -43,6 +43,7 @@ from .files import (
     HeldFile,
     Input,
     InputFile,
+    OutsideInput,
     TableFile,
     save_records,
 )
@@ -90,10 +91,12 @@ class SampleSnapshot:
         )
 
     def fingerprint(self, item: Input) -> str | None:
-        """The current fingerprint of a file's content or of a metadata
-        value."""
+        """The current fingerprint of a file's content, of a metadata value
+        or of files outside the sample."""
         if isinstance(item, Key):
             return self.metadata.fingerprint(item)
+        if isinstance(item, OutsideInput):
+            return item.fingerprint(self.paths)
         return self.current.get(item)
 
     def unsaved(self, file: HeldFile) -> bool:
@@ -190,10 +193,12 @@ class Sample:
         return MappingProxyType(self._on_disk)
 
     def fingerprint(self, item: Input) -> str | None:
-        """The current fingerprint of a file's content or of a metadata
-        value."""
+        """The current fingerprint of a file's content, of a metadata value
+        or of files outside the sample."""
         if isinstance(item, Key):
             return self.metadata.fingerprint(item)
+        if isinstance(item, OutsideInput):
+            return item.fingerprint(self.paths)
         return self._current.get(item)
 
     def unsaved(self, file: HeldFile) -> bool:

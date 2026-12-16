@@ -906,7 +906,14 @@ def test_a_run_changes_what_it_makes_and_redraws_what_is_drawn_from_it():
     assert not changes[files.CELLS].changes
 
 
-def test_a_run_that_makes_nothing_changes_nothing():
-    assert not any(
-        change.changes for _file, change in files.file_changes({})
-    )
+def test_a_run_that_makes_nothing_only_syncs():
+    changes = dict(files.file_changes({}))
+
+    # What may change, changes: the rendered files out of date are redrawn
+    changed = [file for file, change in changes.items() if change.changes]
+    assert changed == [
+        files.METADATA,
+        files.ANNOTATED_IMAGE,
+        files.REFERENCE_PLOT,
+    ]
+    assert changes[files.REFERENCE_PLOT].detail == "redrawn if out of date"
