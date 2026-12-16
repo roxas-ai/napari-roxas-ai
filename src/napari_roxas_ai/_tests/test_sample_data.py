@@ -47,3 +47,27 @@ def test_load_sample_data_without_download_loads_nothing(monkeypatch):
     )
 
     assert load_sample_data() == []
+
+
+def test_the_sample_data_has_todays_file_names():
+    # Written out in the registry (light to import): kept in step here
+    from napari_roxas_ai._assets_files import SAMPLE_DATA
+    from napari_roxas_ai._workspace.file_names import (
+        CROSSDATING,
+        SCAN_SUFFIX,
+        Suffix,
+    )
+
+    stem = "conifer_sample/conifer_sample"
+    assert set(SAMPLE_DATA.required) == {
+        f"{stem}{SCAN_SUFFIX}.jpg",
+        f"{stem}{Suffix.CELLS.value}",
+        f"{stem}{Suffix.CELLS_TABLE.value}",
+        f"{stem}{Suffix.RINGS.value}",
+        f"{stem}{Suffix.RINGS_TABLE.value}",
+        f"{stem}{Suffix.CWT.value}",
+        f"{stem}{Suffix.METADATA.value}",
+        f"{stem}{Suffix.ANNOTATED_IMAGE.value}",
+        f"{stem}{Suffix.REFERENCE_PLOT.value}",
+        f"conifer_sample/conifer_series{CROSSDATING}",
+    }

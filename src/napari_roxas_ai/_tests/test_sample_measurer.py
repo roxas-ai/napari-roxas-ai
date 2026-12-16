@@ -1,7 +1,15 @@
 import numpy as np
 import pandas as pd
 import pytest
-from napari_roxas_ai._workspace import CELLS, METADATA, RINGS, Key, SamplePaths
+from napari_roxas_ai._workspace import (
+    CELLS,
+    CELLS_TABLE,
+    METADATA,
+    RINGS,
+    RINGS_TABLE,
+    Key,
+    SamplePaths,
+)
 from napari_roxas_ai._measurements._sample_measurer import SampleAnalyzer
 from napari_roxas_ai._settings import SettingsManager
 
@@ -44,8 +52,9 @@ def test_sample_analyzer_conifer_end_to_end(default_config, sample_data_dir):
 
     assert isinstance(cells_df, pd.DataFrame)
     assert isinstance(rings_df, pd.DataFrame)
-    assert len(cells_df) == 244
-    assert len(rings_df) == 3
+    # As many cells as the sample data measured
+    assert len(cells_df) == len(CELLS_TABLE.read(paths))
+    assert len(rings_df) == len(RINGS_TABLE.read(paths))
 
     # Check key columns in cells_df
     expected_cell_cols = [
@@ -56,9 +65,11 @@ def test_sample_analyzer_conifer_end_to_end(default_config, sample_data_dir):
     for col in expected_cell_cols:
         assert col in cells_df.columns, f"Missing column {col} in cells_df"
 
-    # Check key columns in rings_df
+    # Check key columns in rings_df (the ring id is its index; the width is
+    # named MRW only when the rings table is saved)
+    assert rings_df.index.name == "id"
     expected_ring_cols = [
-        "id", "MRW", "CWA", "CWTTAN", "CWTRAD", "CWTALL", "RWD", "CNO", "CD", "CTA", "RCTA", "MLA", "MINLA", "MAXLA", "KH", "KS"
+        "ring_angle_width", "CWA", "CWTTAN", "CWTRAD", "CWTALL", "RWD", "CNO", "CD", "CTA", "RCTA", "MLA", "MINLA", "MAXLA", "KH", "KS"
     ]
     for col in expected_ring_cols:
         assert col in rings_df.columns, f"Missing column {col} in rings_df"
