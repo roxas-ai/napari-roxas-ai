@@ -288,9 +288,10 @@ class Workspace:
             self._add_view(file, layer_data)
             return
         data, attributes, _ = layer_data
-        # Batched: napari syncs the GPU once the old colormap textures are
-        # released
-        with self._viewer.layers.batched_update(), self._drawn():
+        # Not batched: the end of a batch makes napari run the queued GL
+        # commands outside a paint (context.finish), which crashes some
+        # Windows drivers. Unbatched, they run at the next paint, in order.
+        with self._drawn():
             layer.data = data
             # What the content says of the layer (its look and name stay
             # as the user set them)

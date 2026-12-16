@@ -19,10 +19,7 @@ from qtpy.QtWidgets import QMessageBox
 
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
-from napari_roxas_ai._napari_patches import (
-    apply_shapes_patches,
-    enable_view_culling,
-)
+from napari_roxas_ai._napari_patches import enable_view_culling
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._workspace import CELLS, Kind, Workspace, kind_of
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
@@ -60,9 +57,6 @@ CELLS_VECTOR_LAYOUT = [
         UNDO,
     ]
 ]
-
-# Faster Shapes editing for large cell layers (napari internals, version-guarded)
-apply_shapes_patches()
 
 if TYPE_CHECKING:
     import napari

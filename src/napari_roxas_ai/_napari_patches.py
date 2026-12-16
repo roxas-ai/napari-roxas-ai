@@ -24,8 +24,15 @@ were written against, and are meant to be contributed upstream.
    shapes whose bounding box meets the camera view (plus a margin) are
    displayed, hit-tested and uploaded to the GPU. The visible set is only
    recomputed when the view leaves the margin.
+
+3. Deferred GL finish (``apply_deferred_gl_finish_patch``, all viewers):
+   see below.
+
+4. Labels colormap (``apply_labels_colormap_patch``, all Labels layers):
+   see below.
 """
 
+import gc
 import logging
 
 import numpy as np
@@ -380,3 +387,132 @@ def disable_view_culling(layer) -> None:
     if getattr(layer, "_roxas_view_culling", False):
         layer._roxas_view_culling = False
         _set_cull_box(layer, None)
+
+
+# --------------------------------------------------------------------------- #
+# 3. Deferred GL finish
+# --------------------------------------------------------------------------- #
+
+_deferred_gl_finish_applied = False
+
+
+def apply_deferred_gl_finish_patch() -> bool:
+    """
+    Run napari's GPU sync after a layer removal at the next paint, not now.
+
+    After a layer is removed (or a batched layer update ends), napari calls
+    ``context.finish()``, which runs all queued OpenGL commands right away:
+    outside a paint event, in whatever GL context Qt left current. Some
+    Windows drivers then crash with an access violation (e.g. in
+    glUseProgram). Here the glFinish is only queued, so vispy runs it, after
+    the queued deletions, at the next paint, where it makes the canvas
+    context current first. Nothing is drawn in between, so the scenegraph
+    still waits for the GPU as napari intends.
+
+    Applied once, for the patched napari version only. Returns whether it is
+    active.
+    """
+    global _deferred_gl_finish_applied
+    if _deferred_gl_finish_applied:
+        return True
+    import napari
+
+    if napari.__version__ != PATCHED_NAPARI_VERSION:
+        logger.info(
+            "napari %s: deferred GL finish patch not applied (written for %s)",
+            napari.__version__,
+            PATCHED_NAPARI_VERSION,
+        )
+        return False
+    try:
+        from napari._vispy.canvas import VispyCanvas
+
+        VispyCanvas._clean_and_update_scenegraph  # noqa: B018 - still there?
+    except (ImportError, AttributeError):
+        logger.exception("Deferred GL finish patch failed to apply")
+        return False
+
+    def _clean_and_update_scenegraph(self):
+        # As napari: free the removed layer's GL objects (queues deletions)
+        gc.collect()
+        # Queued, not flushed: runs at the next paint, in the right context
+        glir = getattr(getattr(self._scene_canvas, "context", None), "glir", None)
+        if glir is not None:
+            glir.command("FUNC", "glFinish")
+        self._update_scenegraph()
+
+    VispyCanvas._clean_and_update_scenegraph = _clean_and_update_scenegraph
+    _deferred_gl_finish_applied = True
+    return True
+
+
+# --------------------------------------------------------------------------- #
+# 4. Labels colormap built for a hidden layer's placeholder
+# --------------------------------------------------------------------------- #
+
+_labels_colormap_patch_applied = False
+
+
+def apply_labels_colormap_patch() -> bool:
+    """
+    Rebuild a Labels layer's GPU colormap when its real slice arrives.
+
+    While a Labels layer is hidden and the viewer's slice changes, napari
+    replaces its slice with an empty uint8 placeholder. The GPU colormap is
+    chosen from the slice's dtype, so a colormap change in that state (e.g.
+    the workspace redrawing the rings while the rings editor hides them)
+    builds the colormap for small labels. Once shown, the int32 labels'
+    slice is uploaded, but the colormap is only rebuilt on colormap or data
+    events: the layer is drawn with a colormap that does not fit its data,
+    i.e. transparent, until the next colormap change.
+
+    Here the colormap is rebuilt whenever a slice arrives whose dtypes differ
+    from those it was built for.
+
+    Applied once, for the patched napari version only. Returns whether it is
+    active.
+    """
+    global _labels_colormap_patch_applied
+    if _labels_colormap_patch_applied:
+        return True
+    import napari
+
+    if napari.__version__ != PATCHED_NAPARI_VERSION:
+        logger.info(
+            "napari %s: labels colormap patch not applied (written for %s)",
+            napari.__version__,
+            PATCHED_NAPARI_VERSION,
+        )
+        return False
+    try:
+        from napari._vispy.layers.labels import VispyLabelsLayer
+
+        original_colormap_change = VispyLabelsLayer._on_colormap_change
+        original_data_change = VispyLabelsLayer._on_data_change
+    except (ImportError, AttributeError):
+        logger.exception("Labels colormap patch failed to apply")
+        return False
+
+    def _slice_dtypes(self):
+        image = self.layer._slice.image
+        return image.raw.dtype, image.view.dtype
+
+    def _on_colormap_change(self, event=None):
+        original_colormap_change(self, event)
+        skipped = (  # napari's early return: nothing was rebuilt
+            event is not None
+            and event.type == "selected_label"
+            and not self.layer.show_selected_label
+        )
+        if not skipped:
+            self._roxas_colormap_dtypes = _slice_dtypes(self)
+
+    def _on_data_change(self):
+        if getattr(self, "_roxas_colormap_dtypes", None) != _slice_dtypes(self):
+            _on_colormap_change(self)
+        original_data_change(self)
+
+    VispyLabelsLayer._on_colormap_change = _on_colormap_change
+    VispyLabelsLayer._on_data_change = _on_data_change
+    _labels_colormap_patch_applied = True
+    return True
