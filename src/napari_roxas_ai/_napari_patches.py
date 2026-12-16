@@ -25,14 +25,10 @@ were written against, and are meant to be contributed upstream.
    displayed, hit-tested and uploaded to the GPU. The visible set is only
    recomputed when the view leaves the margin.
 
-3. Deferred GL finish (``apply_deferred_gl_finish_patch``, all viewers):
-   see below.
-
-4. Labels colormap (``apply_labels_colormap_patch``, all Labels layers):
+3. Labels colormap (``apply_labels_colormap_patch``, all Labels layers):
    see below.
 """
 
-import gc
 import logging
 
 import numpy as np
@@ -390,64 +386,7 @@ def disable_view_culling(layer) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# 3. Deferred GL finish
-# --------------------------------------------------------------------------- #
-
-_deferred_gl_finish_applied = False
-
-
-def apply_deferred_gl_finish_patch() -> bool:
-    """
-    Run napari's GPU sync after a layer removal at the next paint, not now.
-
-    After a layer is removed (or a batched layer update ends), napari calls
-    ``context.finish()``, which runs all queued OpenGL commands right away:
-    outside a paint event, in whatever GL context Qt left current. Some
-    Windows drivers then crash with an access violation (e.g. in
-    glUseProgram). Here the glFinish is only queued, so vispy runs it, after
-    the queued deletions, at the next paint, where it makes the canvas
-    context current first. Nothing is drawn in between, so the scenegraph
-    still waits for the GPU as napari intends.
-
-    Applied once, for the patched napari version only. Returns whether it is
-    active.
-    """
-    global _deferred_gl_finish_applied
-    if _deferred_gl_finish_applied:
-        return True
-    import napari
-
-    if napari.__version__ != PATCHED_NAPARI_VERSION:
-        logger.info(
-            "napari %s: deferred GL finish patch not applied (written for %s)",
-            napari.__version__,
-            PATCHED_NAPARI_VERSION,
-        )
-        return False
-    try:
-        from napari._vispy.canvas import VispyCanvas
-
-        VispyCanvas._clean_and_update_scenegraph  # noqa: B018 - still there?
-    except (ImportError, AttributeError):
-        logger.exception("Deferred GL finish patch failed to apply")
-        return False
-
-    def _clean_and_update_scenegraph(self):
-        # As napari: free the removed layer's GL objects (queues deletions)
-        gc.collect()
-        # Queued, not flushed: runs at the next paint, in the right context
-        glir = getattr(getattr(self._scene_canvas, "context", None), "glir", None)
-        if glir is not None:
-            glir.command("FUNC", "glFinish")
-        self._update_scenegraph()
-
-    VispyCanvas._clean_and_update_scenegraph = _clean_and_update_scenegraph
-    _deferred_gl_finish_applied = True
-    return True
-
-
-# --------------------------------------------------------------------------- #
-# 4. Labels colormap built for a hidden layer's placeholder
+# 3. Labels colormap built for a hidden layer's placeholder
 # --------------------------------------------------------------------------- #
 
 _labels_colormap_patch_applied = False

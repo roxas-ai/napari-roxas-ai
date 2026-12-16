@@ -59,13 +59,11 @@ except ImportError:
 # napari fixes for the whole viewer (see _napari_patches); each is applied
 # only for the napari version it was written against
 from ._napari_patches import (
-    apply_deferred_gl_finish_patch,
     apply_labels_colormap_patch,
     apply_shapes_patches,
 )
 
 apply_shapes_patches()
-apply_deferred_gl_finish_patch()
 apply_labels_colormap_patch()
 
 __version__ = "0.2.3"
