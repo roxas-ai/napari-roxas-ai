@@ -557,9 +557,7 @@ class TestBatchSampleSegmentation:
             assert widget[5] is widget._cells_row
             assert widget[6] is widget._decay_row
             assert widget[7] is widget._rings_row
-            assert widget[8] is widget._sync_checkbox
-            assert widget[9] is widget._file_changes
-            assert widget[10] is widget._run_segmentation_button
+            assert widget[8] is widget._run_segmentation_button
 
             # Check checkbox labels and tooltips
             assert (
@@ -606,34 +604,6 @@ class TestBatchSampleSegmentation:
             widget._segment_cells_checkbox.value = True
             assert widget._cells_model_weights_file.enabled
             assert widget._run_segmentation_button.enabled is True
-
-    def test_the_preview_shows_the_files_the_segmentation_changes(self):
-        from napari_roxas_ai._segmentation._batch_sample_segmentation import (
-            BatchSampleSegmentationWidget,
-        )
-
-        with patch(
-            "napari_roxas_ai._assets_files.AssetComboBox._files",
-            return_value=("model1.pth", "model2.pth"),
-        ):
-            widget = BatchSampleSegmentationWidget(MagicMock())
-        changed = lambda: {  # noqa: E731
-            label for label, changes in widget._file_changes.shown.items()
-            if changes
-        }
-
-        assert changed() == {
-            "Cells Image",
-            "Rings Image",
-            "Metadata",
-            "Annotated Image",
-            "xDating Plot",
-        }
-        widget._segment_rings_checkbox.value = False
-        # The reference plot is synced either way: redrawn if out of date
-        assert changed() == {
-            "Cells Image", "Metadata", "Annotated Image", "xDating Plot"
-        }
 
     def test_run_segmentation_picks_up_files_added_after_opening(
         self, tmp_path, sync_runner

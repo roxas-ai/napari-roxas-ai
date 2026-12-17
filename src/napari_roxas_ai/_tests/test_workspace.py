@@ -886,34 +886,3 @@ def test_a_sample_without_files_is_closed_again(
 
     assert ws.sample is None
     assert len(viewer.layers) == 0
-
-
-# -- What a run changes --
-
-
-def test_a_run_changes_what_it_makes_and_redraws_what_is_drawn_from_it():
-    changes = dict(files.file_changes({files.RINGS: "segmented"}))
-
-    assert changes[files.RINGS] == files.FileChange(True, "segmented")
-    assert changes[files.METADATA].changes
-    assert changes[files.REFERENCE_PLOT] == files.FileChange(
-        True, "redrawn: the rings change"
-    )
-    # Made from the rings, it isn't made again: out of date afterwards
-    assert not changes[files.RINGS_TABLE].changes
-    assert "out of date afterwards" in changes[files.RINGS_TABLE].detail
-    assert not changes[files.SCAN].changes
-    assert not changes[files.CELLS].changes
-
-
-def test_a_run_that_makes_nothing_only_syncs():
-    changes = dict(files.file_changes({}))
-
-    # What may change, changes: the rendered files out of date are redrawn
-    changed = [file for file, change in changes.items() if change.changes]
-    assert changed == [
-        files.METADATA,
-        files.ANNOTATED_IMAGE,
-        files.REFERENCE_PLOT,
-    ]
-    assert changes[files.REFERENCE_PLOT].detail == "redrawn if out of date"

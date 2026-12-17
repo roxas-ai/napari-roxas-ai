@@ -25,9 +25,7 @@ from napari_roxas_ai._assets_files import (
 )
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
-from napari_roxas_ai._saving import FileChangesPreview, sync_checkbox
 from napari_roxas_ai._settings import SettingsManager
-from napari_roxas_ai._workspace import CELLS, RINGS, file_changes
 from napari_roxas_ai._workspace.file_names import SCAN_SUFFIX, Suffix
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
@@ -274,15 +272,6 @@ class BatchSampleSegmentationWidget(Container):
             decay_layout = self._decay_row.native.layout()
             decay_layout.setSpacing(LABEL_SPACING)
 
-        # Always done, shown so it is known: each image is saved as Save
-        # saves it
-        self._sync_checkbox = sync_checkbox()
-
-        # What the run does to the files of each image
-        self._file_changes = FileChangesPreview()
-        self._segment_cells_checkbox.changed.connect(self._show_file_changes)
-        self._segment_rings_checkbox.changed.connect(self._show_file_changes)
-
         # Shows the progress while it runs, can be cancelled between images
         self._run_segmentation_button = JobButton(
             text="Run Segmentation", start=self._run_segmentation
@@ -299,8 +288,6 @@ class BatchSampleSegmentationWidget(Container):
                 self._cells_row,
                 self._decay_row,
                 self._rings_row,
-                self._sync_checkbox,
-                self._file_changes,
                 self._run_segmentation_button,
             ]
         )
@@ -315,16 +302,7 @@ class BatchSampleSegmentationWidget(Container):
         self._update_rings_model_enabled()
         self._update_decay_model_enabled()
         self._update_run_button_state()
-        self._show_file_changes()
         self._refresh_file_list()
-
-    def _show_file_changes(self, _value=None) -> None:
-        made = {}
-        if self._segment_cells_checkbox.value:
-            made[CELLS] = "segmented"
-        if self._segment_rings_checkbox.value:
-            made[RINGS] = "segmented"
-        self._file_changes.show_changes(file_changes(made))
 
     def _update_project_dialog_button(self):
         """Show the project directory on the button, elided, full path as tooltip."""

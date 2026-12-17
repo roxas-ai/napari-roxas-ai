@@ -15,17 +15,9 @@ from qtpy.QtWidgets import QFileDialog, QMessageBox
 
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
-from napari_roxas_ai._saving import FileChangesPreview, sync_checkbox
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._settings._settings_widget import SettingsWidget
-from napari_roxas_ai._workspace import (
-    CELLS,
-    CELLS_TABLE,
-    CWT,
-    RINGS_TABLE,
-    SamplePaths,
-    file_changes,
-)
+from napari_roxas_ai._workspace import SamplePaths
 from napari_roxas_ai._workspace.file_names import Suffix
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
@@ -166,7 +158,14 @@ class BatchSampleMeasurementsWidget(Container):
         )
         # Always done, shown so it is known: each sample is saved as Save
         # saves it
-        self._sync_checkbox = sync_checkbox()
+        self._sync_checkbox = CheckBox(
+            value=True, label="Sync from metadata", enabled=False
+        )
+        self._sync_checkbox.tooltip = (
+            "Always on: when a sample is saved, it is forced to be synced."
+            "If the metadata information (year, reference series name)"
+            " changed, output files will update."
+        )
 
         # File selection controls
         self._handpick_files_checkbox = CheckBox(
@@ -206,12 +205,6 @@ class BatchSampleMeasurementsWidget(Container):
             self._reverse_file_selection
         )
 
-        # What the run does to the files of each sample
-        self._file_changes = FileChangesPreview()
-        self._measure_cells_checkbox.changed.connect(self._show_file_changes)
-        self._measure_rings_checkbox.changed.connect(self._show_file_changes)
-        self._show_file_changes()
-
         # Button to open settings focused on measurements
         self._check_settings_button = PushButton(text="Check Settings")
         self._check_settings_button.changed.connect(self._open_settings)
@@ -234,7 +227,6 @@ class BatchSampleMeasurementsWidget(Container):
                 self._measure_rings_checkbox,
                 self._sync_checkbox,
                 self._check_settings_button,
-                self._file_changes,
                 self._run_analysis_button,
             ]
         )
@@ -245,15 +237,6 @@ class BatchSampleMeasurementsWidget(Container):
             )
 
         self._refresh_file_list()
-
-    def _show_file_changes(self, _value=None) -> None:
-        made = {}
-        if self._measure_cells_checkbox.value:
-            made[CELLS] = "cleaned as measured"
-            made[CELLS_TABLE] = made[CWT] = "measured"
-        if self._measure_rings_checkbox.value:
-            made[RINGS_TABLE] = "measured"
-        self._file_changes.show_changes(file_changes(made))
 
     def _update_project_dialog_button(self):
         """Show the project directory on the button, elided, full path as tooltip."""

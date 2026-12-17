@@ -134,7 +134,6 @@ def test_layout_follows_the_mockup(widget):
         widget._measure_cells_checkbox,
         widget._measure_rings_checkbox,
         widget._check_settings_button,
-        widget._file_changes,
         widget._run_analysis_button,
     ]
     assert [rows.index(w) for w in order] == sorted(
@@ -162,29 +161,6 @@ def test_without_measurements_the_run_brings_the_images_up_to_date(widget):
     widget._measure_cells_checkbox.value = False
     widget._measure_rings_checkbox.value = False
     assert widget._run_analysis_button.enabled
-
-
-def test_the_preview_shows_the_files_the_measurement_changes(widget):
-    def changed():
-        return {
-            label
-            for label, changes in widget._file_changes.shown.items()
-            if changes
-        }
-
-    # Synced either way: redrawn if out of date, recorded in the metadata
-    synced = {"Metadata", "Annotated Image", "xDating Plot"}
-    # The cells are written: measuring cleans them
-    assert changed() == synced | {
-        "Cells Image",
-        "Cells Data",
-        "CWT Circles",
-        "Rings Data",
-    }
-    widget._measure_cells_checkbox.value = False
-    assert changed() == synced | {"Rings Data"}
-    widget._measure_rings_checkbox.value = False
-    assert changed() == synced
 
 
 def test_samples_with_a_cells_or_rings_file_are_listed(widget, tmp_path):

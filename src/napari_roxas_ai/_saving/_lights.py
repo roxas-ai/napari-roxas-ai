@@ -1,6 +1,6 @@
 """
 A grid of file lights: a colored mark and the file's name, with a tooltip,
-as the saving widget and the batch widgets' previews show them.
+as the saving widget shows them.
 """
 
 from qtpy.QtWidgets import QGridLayout, QLabel, QWidget
