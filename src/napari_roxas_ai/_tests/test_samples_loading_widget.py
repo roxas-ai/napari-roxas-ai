@@ -361,19 +361,6 @@ def test_image_list_is_at_least_five_rows_high(widget):
     )
 
 
-def test_image_list_grows_with_more_than_five_images(widget, settings, project):
-    for i in range(3, 8):
-        (project / f"sample_{i}{Suffix.METADATA.value}").write_text("{}")
-    widget._refresh_samples_list()
-    list_widget = widget._sample_select_widget.native
-
-    assert list_widget.count() == 7
-    assert (
-        list_widget.height()
-        == 7 * list_widget.sizeHintForRow(0) + 2 * list_widget.frameWidth()
-    )
-
-
 def test_image_list_caps_at_max_visible_rows(widget, settings, project):
     for i in range(3, 16):
         (project / f"sample_{i}{Suffix.METADATA.value}").write_text("{}")

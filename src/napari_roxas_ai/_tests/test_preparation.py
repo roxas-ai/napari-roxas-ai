@@ -220,19 +220,7 @@ class TestPreparationWidget:
         )
         assert list_native.height() == expected_min_height
 
-        # Test with 7 files: should have height for 7 rows
-        prep_widget.source_files = [
-            str(project_dir / f"image_{i:02d}.jpg") for i in range(7)
-        ]
-        prep_widget._update_file_selection_widget()
-        list_native = prep_widget._file_select_widget.native
-        assert list_native.count() == 7
-        expected_7_height = (
-            7 * list_native.sizeHintForRow(0) + 2 * list_native.frameWidth()
-        )
-        assert list_native.height() == expected_7_height
-
-        # Test with 15 files: should be capped at MAX_VISIBLE_IMAGE_ROWS (7)
+        # Test with 15 files: should be capped at MAX_VISIBLE_IMAGE_ROWS (5)
         prep_widget.source_files = [
             str(project_dir / f"image_{i:02d}.jpg") for i in range(15)
         ]
