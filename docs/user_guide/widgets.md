@@ -93,8 +93,8 @@ For a complete reference of all available keyboard and mouse shortcuts, see the 
 | **2/4 - Load image(s)** | Load sample scans and associated cells/rings label layers | Part of Manual Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>) | Prepared sample files | Image & Labels layers in viewer |
 | **3A - Detect cells & rings (individual image)** | Run deep-learning segmentation on the currently active scan | Part of Manual Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>) | Active scan image | `.cells` and `.rings` Labels layers |
 | **3B - Batch detect cells & rings** | Run deep-learning segmentation across multiple samples in batch mode | Part of Batch Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) | Project directory / selected files | `.cells.png`, `.rings.svg`, `.metadata.json`, `.annotated.jpg` |
-| **5 - Edit cells** | Interactive curation of cell lumens (raster brush/eraser, vector polygons, lasso) | <kbd>Ctrl</kbd>+Wheel (Brush size), <kbd>Ctrl</kbd>+DblClick (Switch tool), <kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo) *(Scope: `5 - Edit cells`)* | `.cells` layer | Refined `.cells` layer |
-| **6 - Edit rings** | Interactive curation of tree-ring boundaries, nudging, wedging rings, re-runs | <kbd>Ctrl</kbd>+Arrows (1 px Nudge), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+Arrows (10 px Nudge), <kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo) *(Scope: `6 - Edit rings`)* | `.rings` layer | Refined `.rings` layer & ring years |
+| **5 - Edit cells** | Interactive curation of cell lumens (raster brush/eraser, vector polygons, lasso) | <kbd>Ctrl</kbd>+Wheel (Brush size), <kbd>S</kbd> (Lasso), <kbd>L</kbd> (Line select), <kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo) *(Scope: `5 - Edit cells`)* | `.cells` layer | Refined `.cells` layer |
+| **6 - Edit rings** | Interactive curation of tree-ring boundaries, nudging, wedging rings | <kbd>Ctrl</kbd>+Arrows (1 px Nudge), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+Arrows (10 px Nudge), <kbd>S</kbd> (Vertex lasso), <kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo) *(Scope: `6 - Edit rings`)* | `.rings` layer | Refined `.rings` layer & ring years |
 | **7 - Visual crossdating** | Synchronize sample ring-width series against master reference chronologies | — | `.rings` layer & crossdating file | Synchronized ring years & reference plots |
 | **8 - Save cells & rings editing** | Save the open image: its changes, measurements, metadata, annotated image and reference plot | — | The open image | `.cells.png`, `.rings.svg`, `.metadata.json`, measurement tables, `.cwt.json`, `.annotated.jpg`, `.xdated_series.jpg` |
 | **9A - Measure cells & rings (individual image)** | Extract anatomical and tree-ring traits for the open image; show the CWT QA circles layer | Check Settings button *(Scope: `9A - Measure cells & rings`)* | `.cells` & `.rings` layers | Nothing until saved (8) |
@@ -155,7 +155,7 @@ The **Prepare Project Images** widget standardizes anatomical images and externa
     - **Apply to All Remaining Samples**: The metadata prompt provides an **Apply to all remaining samples** checkbox. Enabling this applies the current metadata choices across all remaining samples in the batch without prompting again.
     - **ROXAS Classic Migration / Output Loading**: If a sample folder contains legacy ROXAS Classic output files, the dialog displays **Load Cells from ROXAS output** (which imports vessel segmentation masks from `_Vessels.scl` / `.scl`) and **Load Rings from ROXAS output** (which reconstructs ring boundaries, years, and label maps from `_ringtraces.txt` / `_ringtraces.csv`). This allows instant migration of existing ROXAS projects into ROXAS AI files (`.cells.png` and `.rings.svg`) without re-running AI segmentation.
 3. Automatically standardizes filenames to `<sample>.rxs.<ext>` (safely handling cross-device moves and case-insensitive filesystem renames) and creates a synchronized `<sample>.metadata.json`.
-4. Discovers and merges external cross-dating series (e.g., Tucson `.rwl`, `.tuc`, or tabular `.txt`/`.csv` files) into a unified reference file (`rings_series.xdating.txt`, configured as `[".crossdating", ".txt"]` in `settings.json`) scaled to micrometers ($\mu\text{m}$).
+4. Discovers and merges external cross-dating series (e.g., Tucson `.rwl`, `.tuc`, or tabular `.txt`/`.csv` files) into a unified reference file (`rings_series.xdating.txt`) scaled to micrometers ($\mu\text{m}$).
 
 ### Cross-Dating Text Files Processing
 
@@ -205,11 +205,11 @@ Because tree-ring measurement devices export widths in varying units, the select
 | **`divide values by 10`** | $\times 0.1$ | $\mu\text{m}$ |
 
 #### Output File Structure & Merging Logic
-The compiled series is saved in the project directory as `<prefix>.crossdating.txt` (by default `rings_series.xdating.txt`):
+The compiled series is saved in the project directory as `<prefix>.xdating.txt` (by default `rings_series.xdating.txt`):
 
-- **Customizable Output Prefix**: Users can customize the filename prefix in the dialog (defaulting to `rings_series`). This allows naming the cross-dating file after a site, project, or chronology acronym (e.g., `TORN.PISY.crossdating.txt` for a *Pinus sylvestris* chronology from the Torneträsk site).
-- **Updating and Merging Existing Files with Unit Scaling Logic**: You can select multiple raw files alongside existing `.crossdating.txt` files to merge them into a single reference file or update an existing project cross-dating file.
-    - **Scaling suppression for existing `.crossdating.txt` files**: Any selected file that is already a cross-dating output file (e.g., `*.crossdating.txt` or containing `crossdating` in its filename) is recognized as already converted to micrometers ($\mu\text{m}$). The chosen unit scaling multiplier is automatically **suppressed** (multiplier $= 1.0$) for these files.
+- **Customizable Output Prefix**: Users can customize the filename prefix in the dialog (defaulting to `rings_series`). This allows naming the cross-dating file after a site, project, or chronology acronym (e.g., `TORN.PISY.xdating.txt` for a *Pinus sylvestris* chronology from the Torneträsk site).
+- **Updating and Merging Existing Files with Unit Scaling Logic**: You can select multiple raw files alongside existing `.xdating.txt` files to merge them into a single reference file or update an existing project cross-dating file.
+    - **Scaling suppression for existing `.xdating.txt` files**: Any selected file that is already a cross-dating output file (its name ends in `.xdating.txt`) is recognized as already converted to micrometers ($\mu\text{m}$). The chosen unit scaling multiplier is automatically **suppressed** (multiplier $= 1.0$) for these files.
     - **Selective scaling for raw inputs**: The selected unit scaling multiplier is applied **only to newly added raw measurement files** (`.rwl`, `.tuc`, standard `.txt`).
     - **Priority handling**: When merging, data from newly added raw files takes priority over older values in case of duplicate series and year combinations. This allows updating existing chronologies with new measurements while preserving previously imported data.
 - **Format & Delimiter**: Tab-delimited plain text file (`\t` separator).
@@ -217,7 +217,7 @@ The compiled series is saved in the project directory as `<prefix>.crossdating.t
 - **Series Columns**: Each imported file/series forms its own named column header (derived from series IDs or column labels in the source files).
 - **Data Alignment & Missing Values**: Ring widths are aligned by year across all series in micrometers ($\mu\text{m}$). Years not covered by a given series are left empty (`NaN`), allowing seamless integration of chronologies with differing time spans.
 
-*Example Output File (`TORN.PISY.crossdating.txt`, tab-delimited, values in $\mu\text{m}$ after applying $\times 10.0$ scaling to raw 1/100 mm files):*
+*Example Output File (`TORN.PISY.xdating.txt`, tab-delimited, values in $\mu\text{m}$ after applying $\times 10.0$ scaling to raw 1/100 mm files):*
 
 | YEAR | Series01 | Series02 |
 | :--- | :--- | :--- |
@@ -229,7 +229,7 @@ The compiled series is saved in the project directory as `<prefix>.crossdating.t
 
 ### Key Controls & Options
 - **Project Directory Button**: Displays and allows switching the active project directory (triggering the same global project directory selection dialog).
-- **Process already processed files**: When unchecked (default), skips files that already have the `.rxs` extension.
+- **Process already processed files (with .rxs extension)**: When checked (default), also lists the images that already have the `.rxs` extension; uncheck it to skip them.
 - **Manually select files to process**: Expands a multi-selection list allowing selective processing of specific samples instead of the entire directory.
 - **Reverse Selection**: Inverts the current file selection in the list.
 - **Automatic Filtering of ROXAS Output Files**: The widget automatically ignores and excludes ROXAS AI output layers (`.cells.*`, `.rings.*`), annotated overviews (`.annotated.jpg`), cross-dating plots (`.xdated_series.jpg`), and ROXAS Classic output files (`_annotated.jpg`, `_annotated_cells.jpg`, `_annotated_twin.jpg`, `_ReferenceSeries.gif`, `_ReferenceSeries.jpg`, `_Preview.jpg`, etc.) from the candidate input list.
@@ -258,7 +258,7 @@ The **Samples Loading Widget** loads prepared sample images (`.rxs`), cell label
 
 ### Key Controls
 - **Project Directory Button**: Displays and allows switching the active project directory (triggering the same global project directory selection dialog).
-- **Available Images List**: Displays discovered sample scans in the current project directory. The list height dynamically adapts between 5 and 7 visible rows based on content. **Double-clicking** any sample entry immediately loads that image into the viewer along with its available associated rings and cells layers (identical to selecting the file and clicking **Load Selected Image**).
+- **Available Images List**: Displays discovered sample scans in the current project directory. The list shows 5 rows and scrolls beyond that. **Double-clicking** any sample entry immediately loads that image into the viewer along with its available associated rings and cells layers (identical to selecting the file and clicking **Load Selected Image**).
 - **Load Selected Image**: Loads the currently selected sample file (along with available associated rings and cells layers) into the viewer.
 - **Progress Bar**: Displays sample loading progress.
 
@@ -316,11 +316,11 @@ The **Batch Sample Segmentation Widget** executes AI detection across multiple s
 - **Metadata (`<sample>.metadata.json`)**: Updated on disk with the models and dates of the run, the outermost complete year (`rings_outmost_complete_year`) and the records of what was made (`built_from`, `written`).
 
 ### Key Controls
-- **Project Directory Selection**: Choose the target folder containing prepared samples (triggering the same global project directory selection dialog).
-- **File Selection Mode**: Toggle between **Batch Process All Samples** and handpicking subsets (**Manually select files to process**).
+- **Project Directory Button**: Displays and allows switching the active project directory (triggering the same global project directory selection dialog).
+- **Include Previously Segmented Images**: When checked (default), also lists the images that already have a cells or rings file.
+- **Manually Select Files To Process**: When checked, shows the list of images (5 rows) to pick from; otherwise every listed image is processed.
 - **Reverse Selection**: Inverts current sample selections in the list.
-- **Segmentation Targets**: Checkboxes for **Segment Cells** and **Segment Rings**.
-- **Model Dropdowns**: Select weights for cell and ring models.
+- **Cell Segmentation / Ring Segmentation**: Checkboxes with the model dropdowns for the cells and rings; **Use decay analysis** with its decay model, under the cells row, as in [3A](#3a-detect-cells-rings-individual-image).
 - Each sample is saved as **Save** saves it, so the annotated image and reference plot are redrawn when they are missing or out of date (see [9B - Batch Measure & Update](#9b-batch-measure-update)).
 - **Run Segmentation Button**: Launches the batch worker with overall progress tracking.
 
@@ -345,13 +345,15 @@ The **Cells Layer Editor Widget** provides interactive manual editing tools to c
 *Figure 7: Cells layer editor widget in its four operational states: (A) Startup, (B) Vector editing active, (C) Vector editing with lasso selection enabled, and (D) Raster editing mode.*
 
 ### How It Works
-- **Mutual Editing Exclusion & Layer Guards**: Temporarily transfers the active `.cells` layer into an editable working state (`Cells Modification`), while automatically hiding tree-ring layers (`.rings` and `Rings Years`) as well as CWT visualization circles (`<sample>.cwt_circles`) to prevent visual clutter and accidental cross-layer modifications. Exiting editing mode automatically restores the previous visibility states.
+- **Mutual Editing Exclusion & Layer Guards**: Copies the cells into an editable working layer (`Cells Modification`), while automatically hiding tree-ring layers (`.rings` and `Rings Years`) as well as CWT visualization circles (`<sample>.cwt_circles`) to prevent visual clutter and accidental cross-layer modifications. Exiting editing mode automatically restores the previous visibility states.
 - Supports two distinct editing paradigms:
-    - **Edit As Raster**: Uses napari's native brush, paint bucket, and eraser tools directly on the label mask without geometric approximation.
-        - **Brush Size Adjustment**: Adjust brush diameter smoothly between 1 and 100 px using <kbd>Ctrl</kbd> + Mouse Wheel (or trackpad scroll). Dimension slider scrolling is suspended during resizing.
-    - **Edit As Vector**: Converts cell outlines into editable polygon shapes for precise vertex editing, shape adjustment, and deletion (individual shapes can be selected directly using napari's shape selection tool or via freehand lasso loops).
-- **Lasso Selection & Union (OR) Behavior**: In Vector editing mode, drawing lasso loops encloses cells. Multiple overlapping lasso polygons combine (union / OR logic) rather than toggling/canceling, allowing seamless regional selection.
-- **Undo Mechanism**: Supports a 50-step history stack (<kbd>Ctrl</kbd>+<kbd>Z</kbd> or **Undo Last Change** button) that snapshots polygon coordinates and shape types in Vector mode, and triggers napari's label brush history in Raster mode.
+    - **Raster (Pixel) Mode**: Paints directly on the label mask without geometric approximation.
+        - **Brush Size Adjustment**: Adjust brush diameter smoothly between 1 and 100 px using <kbd>Ctrl</kbd> + Mouse Wheel (or trackpad scroll), or with the **Brush size** option under the toolbar. Dimension slider scrolling is suspended during resizing.
+    - **Vector Mode**: Converts cell outlines into editable polygon shapes for precise vertex editing, shape adjustment, and deletion.
+- **Tools Panel**: While editing, a toolbar under the Apply/Cancel buttons offers the tools of the mode (hover a tool for its name and shortcut); the options of the checked tool (**Brush size**, **Layer opacity**) are shown under it:
+    - **Vector Mode**: Pan/zoom, **Lasso select** (<kbd>S</kbd>: selects the cells with a vertex inside the loop; <kbd>Shift</kbd> adds to the selection), **Line select** (<kbd>L</kbd>: selects the cells the line crosses), Select vertices, Insert vertex, Remove vertex, Add polygons, Add polygons with a lasso, **Delete selected** and **Undo**.
+    - **Raster (Pixel) Mode**: Pan/zoom, Erase, Paint, Draw a polygon label and **Undo**.
+- **Undo Mechanism**: Supports a 50-step history stack (<kbd>Ctrl</kbd>+<kbd>Z</kbd> or the **Undo** tool) that snapshots polygon coordinates and shape types in Vector mode, and uses napari's label paint history in Raster mode.
 - When applied, rasterizes vectors back to label masks, fills any holes enclosed in a cell (so lumen measurements see solid cells) and updates the `.cells` layer: the image has unsaved changes, and if the cells changed, the cell measurements and CWT circles are marked out of date (measure again).
 - **Customizable Tolerances & Colors**: Polygon smoothing tolerances, line widths, and display colors can be customized in [ZZ - Settings](#zz-settings) (see [Technical Reference: Visualization Settings](../reference/technical_reference.md#2-visualization-vectorization-rasterization)).
 
@@ -360,11 +362,10 @@ The **Cells Layer Editor Widget** provides interactive manual editing tools to c
 - **Saving to Disk**: **Save** in [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing) saves the image: `<sample>.cells.png` and the annotated image. The cells table and `<sample>.cwt.json` of the old cells are kept, marked out of date.
 
 ### Key Controls & Options
-- **Editing Mode**: Switch between `Vector` and `Raster` editing modes.
+- **Vector Mode / Raster (Pixel) Mode**: Chooses how the next edit session edits the cells.
 - **Edit Cells**: Enters editing mode, hides ring layers, and creates the working canvas (`Cells Modification`).
-- **Lasso Select**: Checkbox (available during Vector editing) that activates a yellow `Lasso Selection` shapes layer for freehand polygon area selection.
-- **Delete Selected Cells**: Deletes all cell polygons that intersect or touch the drawn lasso area, or those selected directly with the shape selection tool (can also be triggered using the <kbd>Delete</kbd> or <kbd>Backspace</kbd> key).
-- **Undo Last Change**: Reverts the most recent edit (brush/eraser stroke, shape edit or lasso deletion) made during the active editing session (also available with <kbd>Ctrl</kbd>+<kbd>Z</kbd>).
+- **Delete Selected** (tool): Deletes the selected cell polygons (also with <kbd>Delete</kbd> or <kbd>Backspace</kbd>).
+- **Undo** (tool): Reverts the most recent edit (brush/eraser stroke, shape edit or deletion) made during the active editing session (also available with <kbd>Ctrl</kbd>+<kbd>Z</kbd>).
 - **Apply Cell Changes**: Commits edits, updates the `.cells` layer, restores layer visibility, and exits editing mode.
 - **Cancel Cell Changes**: Discards pending modifications, removes the working layer, restores original layer visibility, and exits editing mode.
 
@@ -374,17 +375,15 @@ For a complete summary of all shortcuts across the application, see the [Shortcu
 | Action | Dedicated Shortcut | Scope |
 | :--- | :--- | :--- |
 | **Adjust Brush Size** | <kbd>Ctrl</kbd> + Mouse Wheel *(macOS: <kbd>Cmd</kbd> + Wheel)* | Active in `5 - Edit cells` (Raster Mode) |
-| **Delete Lasso Selection** | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Active in `5 - Edit cells` (Vector Mode) |
+| **Lasso Select / Line Select** | <kbd>S</kbd> / <kbd>L</kbd> | Active in `5 - Edit cells` (Vector Mode) |
+| **Delete Selected Cells** | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Active in `5 - Edit cells` (Vector Mode) |
 | **Undo Last Change** | <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Active in `5 - Edit cells` |
 
 ---
 
 ## 6 - Edit Rings
 
-The **Rings Layer Editor Widget** enables precise curation of annual tree-ring boundaries, outermost year re-numbering, fine nudging, handling of wedging rings, and targeted model-assisted re-detection.
-
-!!! info "Automatic Background Model Downloads"
-    Opening this widget checks for missing ring segmentation model weights (required for the **Rerun Ring Segmentation** feature) and downloads them automatically in the background without blocking the interface. Once downloaded, models are cached locally for subsequent use.
+The **Rings Layer Editor Widget** enables precise curation of annual tree-ring boundaries, outermost year re-numbering, fine nudging and handling of wedging rings.
 
 === "A: Startup (Idle)"
     ![Screenshot: Rings Layer Editor Widget - Startup](../assets/user_guide/06_rings_layer_editor_startup.png)
@@ -395,16 +394,13 @@ The **Rings Layer Editor Widget** enables precise curation of annual tree-ring b
 === "C: Lasso Vertex Deletion"
     ![Screenshot: Rings Layer Editor Widget - Lasso Vertex Deletion](../assets/user_guide/06_rings_layer_editor_lasso.png)
 
-=== "D: Rerun Model from Year Workflow"
-    ![Screenshot: Rings Layer Editor Widget - Rerun Model from Year Workflow](../assets/user_guide/06_rings_layer_editor_rerun_workflow.png)
-
-*Figure 8: Rings layer editor widget in its four operational states: (A) Startup, (B) Vector polyline boundary editing, (C) Lasso vertex selection and deletion, and (D) Targeted model re-segmentation workflow.*
+*Figure 8: Rings layer editor widget in its three operational states: (A) Startup, (B) Vector polyline boundary editing, and (C) Lasso vertex selection and deletion.*
 
 ### How It Works
 1. **Mutual Editing Exclusion & Layer Guards**: Enters vector polyline editing mode (`Rings Modification`) while automatically hiding cell layers (`.cells`) and CWT visualization circles (`<sample>.cwt_circles`) to prevent layer conflicts. Exiting ring editing mode automatically restores cell and CWT layer visibilities.
 2. Converts the raster ring mask into continuous polyline shapes representing each ring boundary, enforcing strict left-to-right vertex ordering (`rearrange_coordinates`) and proximity-based vertex insertion to avoid self-intersecting loops.
 3. Displays real-time calendar year labels (`Rings Years` overlay) along the sample.
-4. Allows interactive vertex adjustments, insertion of missing boundaries, or deletion of false boundaries using napari shape tools.
+4. Allows interactive vertex adjustments, insertion of missing boundaries, or deletion of false boundaries with the tools panel under the Apply/Cancel buttons (hover a tool for its name and shortcut): Pan/zoom, Select shapes, Select vertices, **Lasso select vertices** (<kbd>S</kbd>: <kbd>Shift</kbd>+drag adds to the selection; drag the selection to move it, <kbd>Delete</kbd> deletes it), Insert vertex, Remove vertex, Add paths, Add polylines, **Delete selected** and **Undo**.
 5. **Fine-Positioning & Bulk Movement**:
     - **Fine Nudging (1 px)**: Press <kbd>Ctrl</kbd> + Arrow keys to nudge all selected boundary vertices by 1 pixel.
     - **Fast Nudging (10 px)**: Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + Arrow keys to nudge all selected boundary vertices by 10 pixels.
@@ -419,34 +415,24 @@ The **Rings Layer Editor Widget** enables precise curation of annual tree-ring b
         2. Use the lasso tool to delete the diverging/erroneous vertices from the top ring.
         3. Extend the top ring by manually tracing the actual wedging trajectory.
 8. **Undo Mechanism**:
-    - Full 50-step undo history (<kbd>Ctrl</kbd>+<kbd>Z</kbd> or **Undo Last Change** button) restoring boundary geometries, calendar year metadata, deleted vertex markers, and affine transform states.
-9. **Annotated Image Generation**:
-    - Configurable annotated overview scans (`<sample>.annotated.jpg`) overlaid with ring boundaries, year labels, and optional semi-transparent cell lumen overlays (`cell_opacity`, `cell_fill_color`, `year_label_size`, scale factor, JPEG quality).
-10. **Rerun Ring Segmentation**:
-    - Re-runs the ring boundary detection AI specifically below a corrected reference ring boundary.
-11. **Customizable Tolerances & Colors**:
+    - Full 50-step undo history (<kbd>Ctrl</kbd>+<kbd>Z</kbd> or the **Undo** tool) restoring boundary geometries, calendar year metadata, deleted vertex markers, and affine transform states.
+9. **Annotated Image**:
+    - Drawn on **Save** (8): the scan overlaid with ring boundaries, year labels, and optional semi-transparent cell lumen overlays (`cell_opacity`, `cell_fill_color`, `year_label_size`, scale factor, JPEG quality).
+10. **Customizable Tolerances & Colors**:
     - Polyline smoothing tolerances, line thickness, and boundary colors can be customized in [ZZ - Settings](#zz-settings) (see [Technical Reference: Visualization Settings](../reference/technical_reference.md#2-visualization-vectorization-rasterization)).
 
 ### Files and Layers Saved
 - **In-Memory Modifications**: Adding, deleting, or nudging ring boundaries updates the `<sample>.rings` labels layer and `Rings Years` text overlay upon clicking **Apply Ring Changes**, marking the `.rings` layer as modified.
-- **Measurement Tables**: A new outermost year renumbers the years of the measured rings and cells; changed ring boundaries drop the ring measurements (measure again).
+- **Measurement Tables**: A new outermost year renumbers the years of the measured rings and cells; after the ring boundaries change, the measurements are kept and marked out of date (measure again).
 - **Saving to Disk**: Nothing is written until the image is saved (see [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)): `<sample>.rings.svg`, `<sample>.metadata.json`, the tables, and the annotated image and reference plot redrawn with the new years.
 
 ### Key Controls & Options
 - **Last Complete Ring Year (SpinBox)**: Specifies the calendar year of the outermost complete annual ring. Supports calendar years from **`-100,000`** (prehistoric/BCE dates) up to **`9,999`** (CE).
 - **Update Year**: Sets the outermost year of the image and recalculates the ring year labels in the viewer (saved with the image).
 - **Edit Ring Boundaries**: Enters vector polyline editing mode and displays boundary lines.
-- **Lasso Select**: Checkbox activating lasso-based vertex selection.
-- **Delete Selected Ring Vertices**: Removes all boundary vertices enclosed by the lasso selection (deleting from the topmost boundary when layers overlap).
-- **Undo Last Change**: Reverts the most recent shape edit, deletion, or movement (also available via <kbd>Ctrl</kbd>+<kbd>Z</kbd>).
+- **Lasso Select Vertices** (tool, <kbd>S</kbd>): Selects the boundary vertices inside the loop (from the topmost boundary when boundaries overlap); <kbd>Delete</kbd> removes them.
+- **Undo** (tool): Reverts the most recent shape edit, deletion, or movement (also available via <kbd>Ctrl</kbd>+<kbd>Z</kbd>).
 - **Perform Visual Crossdating**: Opens the Visual Cross-Dating widget directly for the active sample (see [7 - Visual Cross-Dating](#7-visual-cross-dating)).
-- **Rerun Model from Year Workflow**: Re-evaluates and automatically re-detects ring boundaries starting below a corrected reference ring boundary:
-    1. **Initial Detection**: Run standard automated tree-ring segmentation on the sample (via [3A - Detect Cells & Rings](#3a-detect-cells-rings-individual-image)).
-    2. **Inspect Boundaries**: Starting from the top (bark side), inspect the detected ring boundaries.
-    3. **Correct Boundary Error**: If you notice a series of systematically incorrectly defined ring boundaries (e.g., jumps, jags; frequently starting from the top ring), delete the first/top erroneous boundary and manually redraw it correctly using the shape editing tools; then click **Apply Ring Changes**.
-    4. **Re-enter Editing & Set Year**: Click **Edit Ring Boundaries** again and set **Rerun From Year:** to the calendar year of the manually added or corrected ring boundary.
-    5. **Select Model & Re-run**: In the **Model:** dropdown, choose the ring model checkpoint (e.g., `linear_rings_conifers_v1.0.pt`) and click **Rerun Ring Segmentation**.
-    6. **Iterative Re-detection**: All ring boundaries below the manually corrected ring boundary are automatically re-detected and reconstructed based on the corrected boundary geometry.
 - **Apply Ring Changes**: Validates topology and updates the `.rings` layer (saved with the image).
 - **Cancel Ring Changes**: Reverts to original ring boundaries and restores previous layer states.
 - Saving is done with **Save** in [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing).
@@ -458,7 +444,8 @@ For a complete summary of all shortcuts across the application, see the [Shortcu
 | :--- | :--- | :--- |
 | **Fine Nudge Boundary (1 px)** | <kbd>Ctrl</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>←</kbd> / <kbd>→</kbd> | Active in `6 - Edit rings` (Selected Boundaries) |
 | **Fast Nudge Boundary (10 px)** | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>←</kbd> / <kbd>→</kbd> | Active in `6 - Edit rings` (Selected Boundaries) |
-| **Delete Lasso Vertices** | <kbd>3</kbd>, <kbd>Delete</kbd> or <kbd>Backspace</kbd> (napari's delete shortcut, set in the preferences) | Active in `6 - Edit rings` (Lasso Mode) |
+| **Lasso Select Vertices** | <kbd>S</kbd> | Active in `6 - Edit rings` |
+| **Delete Selected Vertices** | <kbd>3</kbd>, <kbd>Delete</kbd> or <kbd>Backspace</kbd> (napari's delete shortcut, set in the preferences) | Active in `6 - Edit rings` (Vertex Lasso) |
 | **Undo Last Change** | <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Active in `6 - Edit rings` |
 
 ---
@@ -523,20 +510,20 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
     - The search is strictly **upward** (from the sample's directory towards the root of the file system).
     - The widget does **not** search downwards into subdirectories.
 3. **Search Pattern & Prefix Requirements**:
-    - The search matches files using the pattern `*.crossdating.txt`.
-    - **Prefixes are supported**: Because of the leading wildcard `*`, any custom prefix before the extension is detected (e.g., `rings_series.xdating.txt`, `siteA_chronology.crossdating.txt`, or `conifer_ref.crossdating.txt`).
-    - **Suffixes are NOT supported after the extension**: The file must strictly end with the configured cross-dating extension (e.g., `.crossdating.txt`). If a file has an additional suffix after the extension (e.g., `.crossdating.txt.bak`) or a different extension (such as `.csv`), it will not be matched.
+    - The search matches files using the pattern `*.xdating.txt`.
+    - **Prefixes are supported**: Because of the leading wildcard `*`, any custom prefix before the extension is detected (e.g., `rings_series.xdating.txt`, `siteA_chronology.xdating.txt`, or `conifer_ref.xdating.txt`).
+    - **Suffixes are NOT supported after the extension**: The file must end with `.xdating.txt`. If a file has an additional suffix after the extension (e.g., `.xdating.txt.bak`) or a different extension (such as `.csv`), it will not be matched.
 4. **Upward Directory Tree Traversal Process**:
     - The widget first inspects the sample's immediate folder (`current_path.glob(pattern)`).
     - If one or more matching cross-dating files are found in that folder, search stops and those files are loaded.
     - If no matching file is found, it moves up to the parent directory (`current_path = current_path.parent`) and repeats the check.
     - The upward search continues through parent folders until matching files are found or it reaches the file system root.
-    - **Architectural Workflow**: This allows placing a single global reference file at the project root directory (e.g., `<project_root>/rings_series.crossdating.txt`) to serve all samples in subfolders, or placing local reference files in specific sample subfolders (e.g., `<project_root>/SiteA/rings_series.crossdating.txt`), which automatically take priority for samples located within `SiteA`.
+    - **Architectural Workflow**: This allows placing a single global reference file at the project root directory (e.g., `<project_root>/rings_series.xdating.txt`) to serve all samples in subfolders, or placing local reference files in specific sample subfolders (e.g., `<project_root>/SiteA/rings_series.xdating.txt`), which automatically take priority for samples located within `SiteA`.
 
 ### Behavior When Multiple Cross-Dating Files Are Present
 
 - **Multiple Files in the Same Directory**:
-    - If two or more matching cross-dating files exist within the first directory where matches are found (e.g., `<project_root>/rings_series_site1.crossdating.txt` and `<project_root>/rings_series_site2.crossdating.txt`):
+    - If two or more matching cross-dating files exist within the first directory where matches are found (e.g., `<project_root>/rings_series_site1.xdating.txt` and `<project_root>/rings_series_site2.xdating.txt`):
         - All of them are listed in the **File** dropdown, by file name (hover for the full path).
         - The first file is selected by default.
         - Selecting another file reads it, lists its series in the **Series** dropdown, and updates the plot and the best statistical matches.
@@ -549,7 +536,7 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
 
 ### Key Controls & Options
 - **File Dropdown**: Selects among the cross-dating files found for the sample.
-- **Series Dropdown**: Selects the reference series of the file. Series with names that best match the sample name are automatically detected and prioritized at the top of the list using fuzzy name matching (for example, sample image `TORN.PISY_105_4_1` will automatically match with reference series `TORN105` in `crossdating.txt`). If a reference series was already saved for the sample in its metadata, it is preselected; otherwise, the top matching series is selected by default.
+- **Series Dropdown**: Selects the reference series of the file. Series with names that best match the sample name are automatically detected and prioritized at the top of the list using fuzzy name matching (for example, sample image `TORN.PISY_105_4_1` will automatically match with reference series `TORN105` in `xdating.txt`). If a reference series was already saved for the sample in its metadata, it is preselected; otherwise, the top matching series is selected by default.
 - **Compare With (Reference series / Mean of all series)**: Whether the best statistical matches are found with the selected series or with the mean of all series in the file.
 - **Best Statistical Matches**: The three best positions of the sample; click one to shift the sample there.
 - **Last Complete Ring Year**: The year of the sample's last ring; enter a year to move the sample there.
@@ -589,9 +576,9 @@ Each file of the image (Input Image, Metadata, CWT Circles; Cells Image, Cells D
 ### Files and Layers Saved
 - **Cell Masks (`<sample>.cells.png`)** and **Ring Boundaries (`<sample>.rings.svg`)**: when changed.
 - **Metadata (`<sample>.metadata.json`)**: when changed (outermost year, reference series, segmentation and measurement runs).
-- **Measurements** (`<sample>.cells_table.csv`, `<sample>.rings_table.csv`, `<sample>.cwt.json`): written when measured. They are never removed: after the cells or ring boundaries change they are kept and marked out of date.
+- **Measurements** (`<sample>.cells_data.csv`, `<sample>.rings_data.csv`, `<sample>.cwt.json`): written when measured. They are never removed: after the cells or ring boundaries change they are kept and marked out of date.
 - **Annotated Overview Image (`<sample>.annotated.jpg`)**: redrawn when the cells, rings or year changed.
-- **Reference Series Plot (`<sample>.xdated_series.jpg`)**: redrawn when the rings, year or reference series changed, against the image's reference series (else the best matching series of the cross-dating file, which is then recorded).
+- **Reference Series Plot (`<sample>.xdated_series.jpg`)**: redrawn when the rings, year, reference series or cross-dating files changed, against the image's reference series (else the best matching series of the cross-dating file, which is then recorded).
 
 ### Key Controls
 - **Save**: Saves the open image and reports "Saved <sample>.". It is enabled when a light is yellow.
@@ -612,13 +599,13 @@ The **Single Sample Measurements Widget** computes the full suite of Quantitativ
 
 ### How It Works
 - Combines the `.cells` lumen mask, `.rings` boundary geometry, and spatial resolution metadata ($\mu\text{m}/\text{px}$) to compute anatomical and ring-width traits:
-    - **Cell-Level Metrics**: Lumen dimensions, conduit hydraulic diameter, theoretical conductance, and cell wall thickness. See [Cell-Level Output (`.cells_table.csv`)](../reference/technical_reference.md#cell-level-output-cells_tablecsv) for complete variable definitions.
-    - **Ring-Level Aggregates**: Mean ring width, cell count, cell density, conductive area percentage, Mork's index, and anatomical density. See [Ring-Level Output (`.rings_table.csv`)](../reference/technical_reference.md#ring-level-output-rings_tablecsv) for complete variable definitions.
+    - **Cell-Level Metrics**: Lumen dimensions, conduit hydraulic diameter, theoretical conductance, and cell wall thickness. See [Cell-Level Output (`.cells_data.csv`)](../reference/technical_reference.md#cell-level-output-cells_datacsv) for complete variable definitions.
+    - **Ring-Level Aggregates**: Mean ring width, cell count, cell density, conductive area percentage, Mork's index, and anatomical density. See [Ring-Level Output (`.rings_data.csv`)](../reference/technical_reference.md#ring-level-output-rings_datacsv) for complete variable definitions.
     - **CWT Quality Control & QA Layer**: Applies multi-stage outlier and ray-artifact filtering (see [CWT Quality Control & Filtering](../reference/technical_reference.md#cell-wall-thickness-cwt-quality-control-filtering)) and generates a non-destructive `<sample>.cwt_circles` Shapes layer with color-coded circles and interactive hover tooltips (displaying Cell ID, sector, thickness, status, and filter reasons) for visual quality control.
 - **Nothing is written**: the measurements are kept with the open image until it is saved ([8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)).
 
 ### Files and Layers Saved
-- **Saved with the image**: the cell table (`<sample>.cells_table.csv`, when **Measure Cells** is enabled), the ring table (`<sample>.rings_table.csv`, when **Measure Rings** is enabled), the CWT visualization data (`<sample>.cwt.json`) and the measurement run in `<sample>.metadata.json`. Measuring only the cells keeps the existing ring table, and the other way round.
+- **Saved with the image**: the cell table (`<sample>.cells_data.csv`, when **Measure Cells** is enabled), the ring table (`<sample>.rings_data.csv`, when **Measure Rings** is enabled), the CWT visualization data (`<sample>.cwt.json`) and the measurement run in `<sample>.metadata.json`. Measuring only the cells keeps the existing ring table, and the other way round.
 - **CWT Circles Shapes Layer (`<sample>.cwt_circles`)**: Added to the napari viewer for interactive visual quality control; kept when the cells change (the measurements are then out of date).
 
 ??? tip "Opening measurement CSVs in Microsoft Excel or spreadsheet software?"
@@ -640,19 +627,19 @@ The **Batch Sample Measurements Widget** runs high-throughput anatomical trait e
 *Figure 12: Batch sample measurements and update interface.*
 
 ### How It Works
-- Discovers all matched pairs of `.cells` and `.rings` files in the project directory.
+- Lists every sample of the project directory that has a cells or rings file (`.cells.png`, `.rings.svg`).
 - **Real-Time Dynamic Sync**: Listens to project directory and project file changes so that samples generated by earlier steps (such as preparation or batch segmentation) appear immediately in the file list without closing or reopening the widget.
 - Each sample is read as [2/4 - Load Image(s)](#24-load-images) opens it (without adding layers), measured as [9A - Measure Cells & Rings](#9a-measure-cells-rings-individual-image) measures it, and saved as [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing) saves it: the files that changed are written, and the annotated image and reference plot are redrawn when what they are drawn from changed (or they are missing).
 - The image scale and sample type come from each sample's `.metadata.json`.
 - With neither **Measure Cells** nor **Measure Rings** checked, the run only brings the annotated images and reference plots up to date.
-- **How the Reference Plot Is Drawn**: When generating `<sample>.xdated_series.jpg`, ROXAS AI extracts the sample's measured mean ring width (`MRW`) series from `<sample>.rings_table.csv` (or calculates it from the `.rings` mask). It discovers available cross-dating files in the directory hierarchy by searching strictly upwards from the sample folder for files matching `*.crossdating.txt`. To determine which reference series to plot against:
+- **How the Reference Plot Is Drawn**: When generating `<sample>.xdated_series.jpg`, ROXAS AI takes the sample's ring widths from its rings data (`<sample>.rings_data.csv`): the rings must have been measured. It discovers available cross-dating files in the directory hierarchy by searching strictly upwards from the sample folder for files matching `*.xdating.txt`. To determine which reference series to plot against:
     - If a specific reference series was previously saved in `<sample>.metadata.json` (`reference_series`), and that column exists in one of the discovered cross-dating files, it uses that stored reference series.
     - If no reference series is stored (or `reference_series` is `"NA"` or no longer present in the files), ROXAS AI automatically searches the series columns of the discovered cross-dating files for the best name match with the sample name.
     - If a matching reference series is identified, the plot is rendered and `<sample>.metadata.json` is updated with the selected `reference_series`. If no cross-dating files or matching series are found, reference plot creation is safely skipped.
 
 ### Files and Layers Saved
-- **Cell Measurement Tables (`<sample>.cells_table.csv`)** and **CWT Visualization Files (`<sample>.cwt.json`)**: when **Measure Cells** is checked (with the cleaned cell mask, `<sample>.cells.png`, when the measurement changed it).
-- **Ring Measurement Tables (`<sample>.rings_table.csv`)**: when **Measure Rings** is checked. The ring boundaries (`<sample>.rings.svg`) are not rewritten.
+- **Cell Measurement Tables (`<sample>.cells_data.csv`)** and **CWT Visualization Files (`<sample>.cwt.json`)**: when **Measure Cells** is checked (with the cleaned cell mask, `<sample>.cells.png`, when the measurement changed it).
+- **Ring Measurement Tables (`<sample>.rings_data.csv`)**: when **Measure Rings** is checked. The ring boundaries (`<sample>.rings.svg`) are not rewritten.
 - **Annotated Overview Images (`<sample>.annotated.jpg`)** and **Reference Series Plots (`<sample>.xdated_series.jpg`)**: redrawn when they are missing or out of date, as **Save** does: after the rings, the outermost year, the reference series or the crossdating files changed.
 - **Metadata (`<sample>.metadata.json`)**: the measurement timestamps and parameters, the reference series found, and the records of what each file was made from.
 - The log lists, per sample, what was measured and saved.
@@ -662,11 +649,11 @@ The **Batch Sample Measurements Widget** runs high-throughput anatomical trait e
 
 ### Key Controls
 - **Project Directory Button**: Displays and allows switching the active project directory (triggering the same global project directory selection dialog).
-- **File Selection Mode**: Toggle between processing all samples and handpicking subsets (**Select individual files:**).
+- **Manually Select Files To Process**: When checked, shows the list of samples (5 rows) to pick from; otherwise every listed sample is processed.
 - **Reverse Selection**: Inverts current sample selections in the list.
 - **Operation Checkboxes**:
-    - **Measure Cells**: Extracts cell lumen and cell wall thickness metrics to `<sample>.cells_table.csv` and saves `<sample>.cwt.json`.
-    - **Measure Rings**: Extracts ring-width and ring-level aggregate metrics to `<sample>.rings_table.csv`.
+    - **Measure Cells**: Extracts cell lumen and cell wall thickness metrics to `<sample>.cells_data.csv` and saves `<sample>.cwt.json`.
+    - **Measure Rings**: Extracts ring-width and ring-level aggregate metrics to `<sample>.rings_data.csv`.
     - **Sync from metadata** (always on): each sample is saved as **Save** saves it. The annotated image and reference plot are redrawn when what they are drawn from changed (the rings, the outermost year or the reference series edited in `<sample>.metadata.json`, the crossdating files) or when they are missing. Run with both measurements unchecked to only sync.
 - **Check Settings Button**: Opens the floating Settings window focused directly on the measurement parameters.
 - **Measure & Update Button**: Measures and saves the samples one after the other, with a progress bar.
@@ -707,7 +694,7 @@ The **Settings Widget** is a visual preferences manager that allows adjusting gl
     - Default CWT integration widths, smoothing kernel sizes, IQR outlier rejection multipliers, opposite-wall percentile exception (`opposite_cwt_percentile_exception`, default `0.60`), and cluster thresholds.
 5. **Metadata Schema**:
     - Default metadata prompts and fields presented during sample preparation.
-7. **Remote Assets & Download Sources**:
+6. **Remote Assets & Download Sources**:
     - `download_url`: Remote repository URL template for retrieving model weights and sample data archives (`cells_models.zip`, `rings_models.zip`, `sample_data.zip`). Defaults to official Hugging Face releases with dynamic `{archive}` and `{version}` substitution.
 
 ### Key Controls

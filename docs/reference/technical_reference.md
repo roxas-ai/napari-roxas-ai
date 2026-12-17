@@ -15,13 +15,13 @@ ROXAS AI uses a fixed naming convention to organize analysis data: each file of 
 - **`.cells.png`**: A label image produced by the deep-learning cell segmentation model ([Segmentation Models](segmentation_models.md)) where each pixel value corresponds to a unique cell ID (CID).
 - **`.rings.svg`**: The tree-ring boundaries found by the deep-learning ring boundary segmentation model ([Segmentation Models](segmentation_models.md)) or drawn in the rings editor: one polyline per boundary (x = column, y = row, 3 decimals) in an SVG the size of the scan. The ring years are not stored here: they are counted back from `rings_outmost_complete_year` in the metadata.
 - **`.annotated.jpg`**: A visualization of the scan with ring boundaries and year labels overlaid for quick review. It is redrawn when an image whose cells, rings or outermost year changed is saved (8), and by batch segmentation and measurement (3B/9B).
-- **`.xdated_series.jpg`**: (Optional) A visual representation of the reference chronologies used during cross-dating.
+- **`.xdated_series.jpg`**: The xDating plot: the sample's ring widths, as dated, against its reference series (needs measured rings and a cross-dating file). It is redrawn on Save (8) and by 9B when the rings, the outermost year, the reference series or the cross-dating files changed.
 
 ### Data & Metadata Files
 - **`.metadata.json`**: A comprehensive JSON file containing sample information, imaging parameters, and all processing thresholds required to reproduce the analysis.
 - **`.cwt.json`**: A JSON file storing cell wall thickness (CWT) quality assurance circles, centroid coordinates, thickness values, inclusion/exclusion status, and filter reasons for sampled cells. It is made by trait measurement (written by Save (8) after 9A, directly by 9B) and shown in napari as the `<sample>.cwt_circles` Shapes layer when the sample is opened.
-- **`.cells_table.csv`**: A CSV file (semicolon-delimited, see [CSV Table Formatting](#csv-table-formatting-regional-settings)) containing measurements for every individual cell.
-- **`.rings_table.csv`**: A CSV file (semicolon-delimited) containing aggregated measurements for each tree ring.
+- **`.cells_data.csv`**: A CSV file (semicolon-delimited, see [CSV Table Formatting](#csv-table-formatting-regional-settings)) containing measurements for every individual cell.
+- **`.rings_data.csv`**: A CSV file (semicolon-delimited) containing aggregated measurements for each tree ring.
 
 ### Napari Layers & In-Memory Representation
 
@@ -31,7 +31,7 @@ When opening a sample or running segmentation in the napari viewer, ROXAS AI cre
 | :--- | :--- | :--- | :--- |
 | **`<sample>.rxs`** | `Image` | Raw high-resolution microsection scan displayed with spatial scale ($\mu\text{m}/\text{px}$). | `<sample>.rxs.<ext>` |
 | **`<sample>.cells`** | `Labels` | Segmented cell lumen instances with unique integer labels, colormapped for individual lumen distinction. | `<sample>.cells.png` |
-| **`<sample>.rings`** | `Labels` / `Shapes` | Tree-ring boundary contours and annual ring zones. Represented as `Labels` during normal viewing and as vector polylines in `Shapes` during interactive ring editing. | `<sample>.rings.svg` |
+| **`<sample>.rings`** | `Labels` | Annual ring zones drawn from the ring boundaries. While editing (6), the boundaries are edited as polylines in a separate `Rings Modification` `Shapes` layer. | `<sample>.rings.svg` |
 | **`Rings Years`** | `Points` | Persistent text overlay displaying calendar year numbers positioned at the lateral edges of each tree-ring boundary. Automatically updated upon nudging or year changes. | `<sample>.metadata.json` (the outermost year) |
 | **`<sample>.cwt_circles`** | `Shapes` | Quality assurance overlay showing measured cell wall thickness circles (green = included, red = filtered/excluded) with interactive hover tooltips. | `<sample>.cwt.json` |
 
@@ -48,7 +48,7 @@ How these layers behave:
 
 ## Output Variables (Acronyms)
 
-The output tables (`.cells_table.csv` and `.rings_table.csv`) use standardized acronyms. Most measurements are provided in **micrometers ($\mu\text{m}$)** or **square micrometers ($\mu\text{m}^2$)**.
+The output tables (`.cells_data.csv` and `.rings_data.csv`) use standardized acronyms. Most measurements are provided in **micrometers ($\mu\text{m}$)** or **square micrometers ($\mu\text{m}^2$)**.
 
 ### Missing Values & Error Codes
 Missing values or empty fields are left **blank (NA)** in the CSV output to ensure compatibility with modern data analysis tools like R and Python.
@@ -75,7 +75,7 @@ To ensure scientific reproducibility and seamless exchange between different res
     === "Microsoft Excel (Power Query Import)"
         1. Open Excel and open a blank workbook.
         2. Navigate to the **Data** tab $\rightarrow$ click **From Text/CSV** (or *Get Data $\rightarrow$ From File $\rightarrow$ From Text/CSV*).
-        3. Select your `<sample>.cells_table.csv` or `<sample>.rings_table.csv` file.
+        3. Select your `<sample>.cells_data.csv` or `<sample>.rings_data.csv` file.
         4. In the preview window, verify that **Delimiter** is set to **Semicolon**.
         5. If Excel defaults to comma decimals, click **Transform Data**:
             * Select the numerical columns $\rightarrow$ right-click any column header.
@@ -95,15 +95,15 @@ To ensure scientific reproducibility and seamless exchange between different res
 
         ```r
         # R (semicolon delimiter with standard period decimal)
-        cells_df <- read.csv2("sample_01.cells_table.csv", dec = ".")
-        rings_df <- read.csv2("sample_01.rings_table.csv", dec = ".")
+        cells_df <- read.csv2("sample_01.cells_data.csv", dec = ".")
+        rings_df <- read.csv2("sample_01.rings_data.csv", dec = ".")
         ```
 
         ```python
         # Python / pandas
         import pandas as pd
-        cells_df = pd.read_csv("sample_01.cells_table.csv", sep=";")
-        rings_df = pd.read_csv("sample_01.rings_table.csv", sep=";")
+        cells_df = pd.read_csv("sample_01.cells_data.csv", sep=";")
+        rings_df = pd.read_csv("sample_01.rings_data.csv", sep=";")
         ```
 
 === "Option 2: Permanent Setup (Double-Click Ready)"
@@ -120,7 +120,7 @@ To ensure scientific reproducibility and seamless exchange between different res
             * **Digit grouping symbol**: `'` (Apostrophe), `,` (Comma), or space (using an apostrophe or space avoids any symbol collision with period decimals)
             * **List separator**: `;` (Semicolon — matches ROXAS AI's standard table delimiter)
         4. Click **Apply** and **OK**.
-        5. *Result*: Double-clicking any `.cells_table.csv` or `.rings_table.csv` in Windows Explorer opens directly in Excel with proper column separation and true decimal values.
+        5. *Result*: Double-clicking any `.cells_data.csv` or `.rings_data.csv` in Windows Explorer opens directly in Excel with proper column separation and true decimal values.
 
     === "B: Excel-Only Settings (Leaves Windows Intact)"
         If you want to keep Windows regional dates/currency unchanged but want Excel to always use standard decimal points:
@@ -142,7 +142,7 @@ To ensure scientific reproducibility and seamless exchange between different res
 
 ---
 
-### Ring-Level Output (`.rings_table.csv`)
+### Ring-Level Output (`.rings_data.csv`)
 
 | Acronym | Description | Unit | Details |
 | :--- | :--- | :--- | :--- |
@@ -186,7 +186,7 @@ To ensure scientific reproducibility and seamless exchange between different res
 
 ---
 
-### Cell-Level Output (`.cells_table.csv`)
+### Cell-Level Output (`.cells_data.csv`)
 
 | Acronym | Description | Unit | Details |
 | :--- | :--- | :--- | :--- |
@@ -471,7 +471,7 @@ The metadata file ensures traceability and reproducibility of your analysis. It 
 - **`built_from`**: For each file made from other data, the fingerprints (SHA-1) of what it was made from when it was made, by file name:
     - `cells`, `rings`: the scan, recorded by segmentation;
     - `cells_table`, `cwt`, `rings_table`: the cells, the rings, `spatial_resolution` and `sample_type`, recorded by measuring;
-    - `annotated_image`: the scan, cells, rings and outermost year; `reference_plot`: the rings, outermost year, reference series and spatial resolution, recorded by Save when it draws them (also when it can't, e.g. without a cross-dating file).
+    - `annotated_image`: the scan, cells, rings and outermost year; `reference_plot`: the rings, outermost year, reference series, spatial resolution and the cross-dating files (`crossdating`: the names and contents of the files found for the sample), recorded by Save when it draws them (also when it can't, e.g. without a cross-dating file).
 
     When the image is opened or changes, the current fingerprints are compared with these: a difference marks the file out of date ([8 - Save Cells & Rings Editing](../user_guide/widgets.md#8-save-cells-rings-editing): red for data files, which are kept as they are until made again; yellow for overview images, which Save redraws). A file without a record (made before this key existed) is out of date: an overview image is redrawn on the next save, a data file is red until made again (older projects are converted first, which records them). Rings drawn from scratch in the rings editor are recorded as made from the scan. An overview image drawn without the cells or the rings is redrawn once the image has them.
     - The scan fingerprint covers its decoded pixels; the cells fingerprint which pixels are cells (the image size and the cell mask); the rings fingerprint the boundary points as `<sample>.rings.svg` stores them (3 decimals), not the ring years. The tables' and CWT's fingerprints cover their file bytes. All are therefore the same after saving and reopening; a change of the outermost year alone renumbers the tables instead.
@@ -521,7 +521,7 @@ Controls how raster label masks are converted into editable vector polygons and 
 - **`rings_tolerance`**: Maximum approximation tolerance in pixels for Douglas-Peucker ring polyline smoothing. Set to `0` to disable simplification and retain raw pixel coordinates. (*Default:* `5`)
 - **`rings_edge_width`**: Display line thickness (in pixels) for ring boundary polylines. (*Default:* `7`)
 - **`rings_edge_color`**: Display color for active ring boundary polylines. (*Default:* `"black"`)
-- **`rerun_interactive_edge_color`**: Display color for newly detected boundaries generated during interactive AI re-runs. (*Default:* `"lime"`)
+- **`rerun_interactive_edge_color`**: Not used by the current version. (*Default:* `"lime"`)
 
 #### Rasterization & Colormaps (`rasterization`)
 Controls how edited vector shapes are rasterized back onto integer label masks:
@@ -575,11 +575,11 @@ Defines the structure, validation rules, and widget types for the input forms in
 - **`spatial_resolution`**: Numeric input for spatial resolution in $\text{px}/\mu\text{m}$. (*Default:* `2.267574`)
 - **`rings_outmost_complete_year`**: Integer input for the calendar year of the outermost complete ring. (*Default:* `9999` / "Not set")
 
-### 8. Remote Assets & Download Sources (`assets`)
+### 7. Remote Assets & Download Sources (`assets`)
 
 Configures remote repository locations for automated asset downloads:
 
-- **`download_url`**: Remote URL template used by the asset manager (`request_assets`) to retrieve model checkpoints and sample datasets. (*Default:* `"https://huggingface.co/roxas-ai/napari-roxas-ai/resolve/main/{archive}/{version}.zip"`). The `{archive}` and `{version}` placeholders are dynamically replaced with the asset archive name (`cells_models`, `rings_models`, or `sample_data`) and the current plugin version.
+- **`download_url`**: Remote URL template used by the asset manager (`request_assets`) to retrieve model checkpoints and sample datasets. (*Default:* `"https://huggingface.co/roxas-ai/napari-roxas-ai/resolve/{archive}/{version}/{archive}.zip"`). The `{archive}` and `{version}` placeholders are dynamically replaced with the asset archive name (`cells_models`, `rings_models`, `decay_models` or `sample_data`) and the current plugin version.
 
 ---
 

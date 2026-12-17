@@ -27,7 +27,7 @@ flowchart TD
    ```
    *This starts napari, registers viewport navigation shortcuts (<kbd>WASD</kbd>, <kbd>Q</kbd>/<kbd>E</kbd>), and docks the **Manual Editing Group** in the right sidebar.*
 2. Navigate to the top menu: **File > Open Sample > ROXAS AI**.
-3. ROXAS AI loads the conifer cross-section scan along with pre-configured spatial metadata ($\text{px}/\mu\text{m}$).
+3. ROXAS AI downloads the sample data on first use, then opens the conifer cross-section scan with its cells, rings, CWT circles and metadata (spatial resolution in $\text{px}/\mu\text{m}$, outermost year).
 
 ![Screenshot: Built-in sample loaded in napari](../assets/user_guide/02_samples_loading_widget.png)
 
@@ -75,10 +75,11 @@ flowchart TD
 3. *(Optional)* Click **Check Settings** to review or customize measurement parameters and quality control thresholds.
 4. Click **Measure**.
 5. The measurement engine computes the semicolon-delimited CSV tables and CWT quality assurance data, saved with the image (**8 - Save cells & rings editing**):
-    - **[`<sample>.cells_table.csv`](../reference/technical_reference.md#cell-level-output-cells_tablecsv)**: Lumen Area (`LA`), Cell Wall Thickness (`CWTALL`, `CWTRAD`, `CWTTAN`), Mork's Index (`RTSR`), Theoretical Hydraulic Conductance (`KH`), and Hydraulic Diameter (`DH`).
-    - **[`<sample>.rings_table.csv`](../reference/technical_reference.md#ring-level-output-rings_tablecsv)**: Mean Ring Width (`MRW`), Cell Count (`CNO`), Mean Lumen Area (`MLA`), Cell Density (`CD`), and Relative Anatomical Density (`RWD`).
+    - **[`<sample>.cells_data.csv`](../reference/technical_reference.md#cell-level-output-cells_datacsv)**: Lumen Area (`LA`), Cell Wall Thickness (`CWTALL`, `CWTRAD`, `CWTTAN`), Mork's Index (`RTSR`), Theoretical Hydraulic Conductance (`KH`), and Hydraulic Diameter (`DH`).
+    - **[`<sample>.rings_data.csv`](../reference/technical_reference.md#ring-level-output-rings_datacsv)**: Mean Ring Width (`MRW`), Cell Count (`CNO`), Mean Lumen Area (`MLA`), Cell Density (`CD`), and Relative Anatomical Density (`RWD`).
     - **[`<sample>.cwt.json`](../reference/technical_reference.md#data-metadata-files)**: Circle geometries, wall thickness values, inclusion/exclusion status, and filter reasons for sampled cells.
     - **`<sample>.cwt_circles` Shapes Layer**: Non-destructive viewer layer displaying green (included) and red (excluded) measurement circles. Hover over any circle to view an interactive tooltip with Cell ID, wall sector, thickness ($\mu\text{m}$), status, and exclusion reason.
+6. Click **Save** in **8 - Save cells & rings editing** to write them: until then, everything is kept in memory.
 
 ![Screenshot: Extracted anatomical measurement tables](../assets/user_guide/09a_single_measurements_widget.png)
 
@@ -110,14 +111,14 @@ flowchart TD
     - Select your project directory (or use **0 - Define project directory**).
     - Enter physical spatial resolution ($\text{px}/\mu\text{m}$ or $\mu\text{m}/\text{px}$), anatomy type (`conifer`), geometry (`linear`), and the outermost complete calendar year.
     - *(Optional)* Click **Start Processing Crossdating Files** to import reference ring-width chronologies (`.rwl`, `.tuc`, or tabular `.txt`/`.csv`). Series names of up to 8 characters are parsed automatically.
-4. Click **Prepare Images**. The images are standardized to `<sample>.rxs.<ext>`, initialized with `<sample>.metadata.json`, and parsed reference chronologies saved to `rings_series.xdating.txt`.
+4. Click **Start Processing Image Files**. The images are standardized to `<sample>.rxs.<ext>`, initialized with `<sample>.metadata.json`, and parsed reference chronologies saved to `rings_series.xdating.txt`.
 
 ---
 
 ### Step 2: Loading & Automated Segmentation
 
 1. Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd> to switch to the **Manual Editing Group**.
-2. In **2/4 - Load image(s)**, select your prepared sample from the dropdown (or double-click to load). Single-image enforcement ensures clean memory management.
+2. In **2/4 - Load image(s)**, select your prepared sample in the list and click **Load Selected Image** (or double-click it). One image is open at a time: loading another asks to save the open one if it has unsaved changes.
 3. In **3A - Detect cells & rings (individual image)**, select the neural network models and click **Run Segmentation**.
 4. Cell lumen masks (`<sample>.cells`), ring boundary contours (`<sample>.rings`), and the `Rings Years` calendar year text overlay will populate as interactive napari layers in the viewer.
 
@@ -139,14 +140,14 @@ Refine cell lumen annotations using **5 - Edit cells** in the Manual Editing gro
 
 | Mode | Best Used For | Tooling & Mechanics | Dedicated Shortcuts |
 | :--- | :--- | :--- | :--- |
-| **Raster Mode** | Rapid mask cleaning, separating merged cells, filling voids | Pixel brush, eraser, and paint bucket operating directly on the integer label raster. | <kbd>Ctrl</kbd> + Wheel (Brush size: 1–100 px)<br><kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo stroke) |
-| **Vector Mode** | High-precision boundary adjustments, polygon vertex editing, batch lasso deletion | Interactive polygon contours with vertex dragging, shape addition, and Lasso Delete. | <kbd>Delete</kbd> / <kbd>Backspace</kbd> (Delete lasso selection)<br><kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo up to 50 operations) |
+| **Raster (Pixel) Mode** | Rapid mask cleaning, separating merged cells, filling voids | Paint, erase and polygon tools operating directly on the label raster. | <kbd>Ctrl</kbd> + Wheel (Brush size: 1–100 px)<br><kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo stroke) |
+| **Vector Mode** | High-precision boundary adjustments, polygon vertex editing, batch deletion | Interactive polygon contours with vertex editing, shape addition, lasso and line selection. | <kbd>S</kbd> (Lasso select), <kbd>L</kbd> (Line select)<br><kbd>Delete</kbd> / <kbd>Backspace</kbd> (Delete selected cells)<br><kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo up to 50 operations) |
 
 #### Core Editing Techniques
 1. **Separating Merged Lumens**:
     - In Raster mode, pick the eraser, hold <kbd>Ctrl</kbd> + mouse wheel to size the brush to 3–8 px, and draw a dividing cut through the shared wall.
 2. **Batch-Removing False Detections & Clearing Resin Ducts**:
-    - In Vector mode, check **Lasso Select** and encircle unwanted objects (multiple lasso loops union automatically). Press <kbd>Delete</kbd> or <kbd>Backspace</kbd> to delete all enclosed cells simultaneously.
+    - In Vector mode, pick the **Lasso select** tool (<kbd>S</kbd>) and encircle unwanted objects (hold <kbd>Shift</kbd> to add more loops to the selection), or cross them with the **Line select** tool (<kbd>L</kbd>). Press <kbd>Delete</kbd> or <kbd>Backspace</kbd> to delete all selected cells at once.
 3. **Restoring Overlooked Tracheids**:
     - In Raster mode, pick the paint brush and fill faint or damaged cell lumens.
 4. **Undo History**:
@@ -167,16 +168,15 @@ Expand **6 - Edit rings** in the Manual Editing group.
 - **Adding Missing Rings**: Draw a path across the wood cross-section using napari's path tool; ROXAS AI automatically completes the line horizontally to both image margins ($x=0$ to $x=\text{width}$) upon applying changes.
 - **Handling Wedging / Incomplete Rings**:
     1. Select and **copy-paste** the existing boundary that shares the common portion of the ring boundary.
-    2. Enable **Lasso Select** and draw a lasso loop around the diverging section of the duplicated (topmost) ring.
+    2. Pick the **Lasso select vertices** tool (<kbd>S</kbd>) and draw a loop around the diverging section of the duplicated (topmost) ring.
     3. Press <kbd>Delete</kbd> or <kbd>Backspace</kbd>. ROXAS AI's top-priority lasso logic deletes vertices **strictly from the topmost ring**, keeping the underlying shared boundary completely intact.
     4. Use the path tool to extend and accurately trace the wedging branch.
-- **Re-running AI Ring Segmentation Below Corrected Ring**: Select a verified ring boundary and trigger a model re-run to re-segment all rings below that year without disturbing validated boundaries above.
 - **Updating Outermost Calendar Year**: Adjust the outermost year in the widget and click **Update Year** (supports calendar years from `-100,000` to `9,999`).
 - **Undo (<kbd>Ctrl</kbd> + <kbd>Z</kbd>)**: Reverts any drawing, nudging, affine transformation, or deletion (up to 50 undo steps).
 
 ![Screenshot: Ring vector boundary editing in napari canvas](../assets/tutorials/04_ring_vector_curation_canvas.png)
 
-*Figure 7: Curating tree-ring boundary polylines in the napari canvas, including vertex dragging, boundary nudging, and wedging ring tracing.*
+*Figure 7: A ring boundary in the rings editor: the vertices selected with **Lasso select vertices** (<kbd>S</kbd>) in blue, the others in white. Drag the selection to move it, or press <kbd>Delete</kbd> to remove it.*
 
 ---
 
@@ -189,7 +189,7 @@ Open **Plugins > ROXAS AI > 7 - Visual crossdating** to verify ring counts and c
 *Figure 8: Visual cross-dating plotter showing sample ring widths synchronized against reference series.*
 
 1. **Automatic File Discovery & Upward Traversal**:
-    - The plotter searches strictly upwards from the sample folder through parent project directories to auto-discover all available `.crossdating.txt` files.
+    - The plotter searches strictly upwards from the sample folder through parent project directories to auto-discover all available `.xdating.txt` files.
 2. **Reference Series Selection**:
     - Select the reference series in the **Series** dropdown. Series with names matching the sample name (even with slight differences in formatting or suffixes, e.g. sample `TORN.PISY_105_4_1` matching reference series `TORN105`) are prioritized and listed first.
 3. **Inspect the Standard View ($\pm 10$ Years)**:
@@ -227,8 +227,8 @@ Click **Save** in **8 - Save cells & rings editing**, at the bottom of the Manua
 3. *(Optional)* Click **Check Settings** to review or customize measurement parameters and quality control thresholds.
 4. Click **Measure**.
 5. The measurement engine computes anatomical traits via CWT and wall profiling and cleans non-measured edge artefacts. Its tables and quality assurance data are kept with the image; click **Save** to write them:
-    - **[`<sample>.cells_table.csv`](../reference/technical_reference.md#cell-level-output-cells_tablecsv)**: Individual cell metrics (`CID`, `YEAR`, `LA`, `CWTRAD`, `CWTTAN`, `CWTALL`, `RTSR`, `KH`, `DH`).
-    - **[`<sample>.rings_table.csv`](../reference/technical_reference.md#ring-level-output-rings_tablecsv)**: Ring summary metrics (`YEAR`, `MRW`, `CNO`, `MLA`, `CD`, `CWTALL`, `RWD`, `RCTA`).
+    - **[`<sample>.cells_data.csv`](../reference/technical_reference.md#cell-level-output-cells_datacsv)**: Individual cell metrics (`CID`, `YEAR`, `LA`, `CWTRAD`, `CWTTAN`, `CWTALL`, `RTSR`, `KH`, `DH`).
+    - **[`<sample>.rings_data.csv`](../reference/technical_reference.md#ring-level-output-rings_datacsv)**: Ring summary metrics (`YEAR`, `MRW`, `CNO`, `MLA`, `CD`, `CWTALL`, `RWD`, `RCTA`).
     - **[`<sample>.cwt.json`](../reference/technical_reference.md#data-metadata-files)**: Exported CWT quality assurance dataset containing circle coordinates, wall thickness values, inclusion/exclusion flags, and exclusion reasons.
     - **`<sample>.cwt_circles` Shapes Layer**: Interactive viewer layer with hover tooltips displaying Cell ID, sector, thickness ($\mu\text{m}$), status, and exclusion reason for visual QA inspection.
 
@@ -263,7 +263,7 @@ flowchart TD
     - Select your project directory (or use **0 - Define project directory**).
     - Batch-assign physical spatial resolution ($\text{px}/\mu\text{m}$), sample type, and geometry across all matching images.
     - Import reference cross-dating chronologies if available.
-4. Click **Prepare Images** to standardize filenames (`<sample>.rxs.<ext>`) and initialize `<sample>.metadata.json` across the entire dataset.
+4. Click **Start Processing Image Files** to standardize filenames (`<sample>.rxs.<ext>`) and initialize `<sample>.metadata.json` across the entire dataset.
 
 ---
 
@@ -272,7 +272,7 @@ flowchart TD
 1. In the same batch container, scroll to **3B - Batch detect cells & rings**.
 2. **Real-Time Dynamic Sync**: The widget automatically listens to the project directory so all newly prepared samples appear immediately in the file list.
 3. Select your deep-learning models (`linear_cells_conifers_v1.0.pt` and `linear_rings_conifers_v1.0.pt`).
-4. Click **Run Batch Segmentation**.
+4. Click **Run Segmentation**.
 5. The multi-threaded background queue processes each sample sequentially, creating `<sample>.cells.png` and `<sample>.rings.svg` without loading full-resolution images into memory.
 
 ---
@@ -282,7 +282,7 @@ flowchart TD
 1. Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd> to switch to the **Manual Editing Group**.
 2. In **2/4 - Load image(s)**, iterate through samples to inspect automated predictions.
 3. Perform targeted curation as needed:
-    - **5 - Edit cells**: Use Vector Lasso Select (<kbd>Delete</kbd>) to batch-remove resin canal cells or preparation defects.
+    - **5 - Edit cells**: In Vector mode, select with the lasso (<kbd>S</kbd>) and press <kbd>Delete</kbd> to batch-remove resin canal cells or preparation defects.
     - **6 - Edit rings**: Nudge boundaries (<kbd>Ctrl</kbd>+Arrows), add missing rings, or curate wedging rings.
     - **7 - Visual cross-dating**: Verify ring counts and synchronize calendar dating against master chronologies.
 4. Click **Save** in **8 - Save cells & rings editing** to persist curated layers.
@@ -297,8 +297,21 @@ flowchart TD
     - Each sample is saved as **Save** saves an open image: the measurement tables and `.cwt.json` are written, and the annotated images (`.annotated.jpg`) and reference plots (`.xdated_series.jpg`) are redrawn when they are out of date, so they always match the measurements.
     - **Reference Plot Auto-Generation**: ROXAS AI automatically searches upwards through the directory tree for cross-dating files and matches sample stems to reference chronologies (or uses the validated `reference_series` in metadata).
 3. Click **Measure & Update**.
-4. The batch engine executes across all samples, writing `.cells_table.csv`, `.rings_table.csv`, `.cwt.json`, `.annotated.jpg`, and `.xdated_series.jpg` directly to each sample folder.
+4. The batch engine executes across all samples, writing `.cells_data.csv`, `.rings_data.csv`, `.cwt.json`, `.annotated.jpg`, and `.xdated_series.jpg` directly to each sample folder.
 
-![Screenshot: Batch Processing Output Organization](../assets/tutorials/batch_processing_workflow_overview.png)
+A sample folder after batch processing (one sample shown):
 
-*Figure 11: Standardized sample folder file hierarchy generated after batch processing (`.cells.png`, `.rings.svg`, `.cells_table.csv`, `.rings_table.csv`, `.cwt.json`, `.annotated.jpg`, and `.xdated_series.jpg`).*
+```text
+Site_A/
+├── rings_series.xdating.txt         reference series (from 1 - Prepare)
+└── Species_XYZ/
+    ├── XYZ_1_1.rxs.jpg              scan
+    ├── XYZ_1_1.metadata.json        metadata
+    ├── XYZ_1_1.cells.png            cells (3B)
+    ├── XYZ_1_1.rings.svg            ring boundaries (3B)
+    ├── XYZ_1_1.cells_data.csv       cell measurements (9B)
+    ├── XYZ_1_1.rings_data.csv       ring measurements (9B)
+    ├── XYZ_1_1.cwt.json             CWT circles (9B)
+    ├── XYZ_1_1.annotated.jpg        annotated image
+    └── XYZ_1_1.xdated_series.jpg    xDating plot
+```
