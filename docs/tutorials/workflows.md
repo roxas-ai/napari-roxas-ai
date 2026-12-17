@@ -110,7 +110,7 @@ flowchart TD
     - Select your project directory (or use **0 - Define project directory**).
     - Enter physical spatial resolution ($\text{px}/\mu\text{m}$ or $\mu\text{m}/\text{px}$), anatomy type (`conifer`), geometry (`linear`), and the outermost complete calendar year.
     - *(Optional)* Click **Start Processing Crossdating Files** to import reference ring-width chronologies (`.rwl`, `.tuc`, or tabular `.txt`/`.csv`). Series names of up to 8 characters are parsed automatically.
-4. Click **Prepare Images**. The images are standardized to `<sample>.scan.<ext>`, initialized with `<sample>.metadata.json`, and parsed reference chronologies saved to `rings_series.crossdating.txt`.
+4. Click **Prepare Images**. The images are standardized to `<sample>.rxs.<ext>`, initialized with `<sample>.metadata.json`, and parsed reference chronologies saved to `rings_series.xdating.txt`.
 
 ---
 
@@ -263,7 +263,7 @@ flowchart TD
     - Select your project directory (or use **0 - Define project directory**).
     - Batch-assign physical spatial resolution ($\text{px}/\mu\text{m}$), sample type, and geometry across all matching images.
     - Import reference cross-dating chronologies if available.
-4. Click **Prepare Images** to standardize filenames (`<sample>.scan.<ext>`) and initialize `<sample>.metadata.json` across the entire dataset.
+4. Click **Prepare Images** to standardize filenames (`<sample>.rxs.<ext>`) and initialize `<sample>.metadata.json` across the entire dataset.
 
 ---
 

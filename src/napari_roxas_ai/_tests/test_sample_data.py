@@ -16,7 +16,7 @@ def test_load_sample_data_opens_the_sample(
     assert sample is not None and sample.name == "conifer_sample"
     # From bottom to top: scan -> cells -> rings, then the CWT circles
     assert [layer.name for layer in viewer.layers] == [
-        "conifer_sample.scan",
+        "conifer_sample.rxs",
         "conifer_sample.cells",
         "conifer_sample.rings",
         "conifer_sample.cwt_circles",

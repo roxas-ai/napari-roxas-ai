@@ -18,7 +18,7 @@ class Suffix(str, Enum):
     REFERENCE_PLOT = ".xdated_series.jpg"
 
 
-# The scan is "<stem>.scan<image extension>"
+# The scan is "<stem>.rxs<image extension>"
 SCAN_SUFFIX = ".rxs"
 
 # A project's crossdating file (the reference series), in a sample's folder or

@@ -89,7 +89,7 @@ For a complete reference of all available keyboard and mouse shortcuts, see the 
 | Widget Number & Name | Primary Purpose | Dedicated Shortcut (Scope) | Input | Output |
 | :--- | :--- | :--- | :--- | :--- |
 | **0 - Define project directory** | Set or change the active project working directory | — | Folder path | Global project path in `settings.json` |
-| **1 - Prepare project images for analysis** | Standardize filenames, assign physical resolution, parse cross-dating files | Part of Batch Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) | Raw image files & reference series | `<sample>.scan.<ext>`, `.metadata.json`, `rings_series.crossdating.txt` |
+| **1 - Prepare project images for analysis** | Standardize filenames, assign physical resolution, parse cross-dating files | Part of Batch Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) | Raw image files & reference series | `<sample>.rxs.<ext>`, `.metadata.json`, `rings_series.xdating.txt` |
 | **2/4 - Load image(s)** | Load sample scans and associated cells/rings label layers | Part of Manual Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>) | Prepared sample files | Image & Labels layers in viewer |
 | **3A - Detect cells & rings (individual image)** | Run deep-learning segmentation on the currently active scan | Part of Manual Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>) | Active scan image | `.cells` and `.rings` Labels layers |
 | **3B - Batch detect cells & rings** | Run deep-learning segmentation across multiple samples in batch mode | Part of Batch Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) | Project directory / selected files | `.cells.png`, `.rings.svg`, `.metadata.json`, `.annotated.jpg` |
@@ -154,8 +154,8 @@ The **Prepare Project Images** widget standardizes anatomical images and externa
 2. Opens an interactive **Metadata Dialog** for each sample to capture physical dimensions, spatial resolution ($\mu\text{m}/\text{px}$), sample type (e.g., `conifer`), measurement geometry (`linear`), and the outermost complete calendar year.
     - **Apply to All Remaining Samples**: The metadata prompt provides an **Apply to all remaining samples** checkbox. Enabling this applies the current metadata choices across all remaining samples in the batch without prompting again.
     - **ROXAS Classic Migration / Output Loading**: If a sample folder contains legacy ROXAS Classic output files, the dialog displays **Load Cells from ROXAS output** (which imports vessel segmentation masks from `_Vessels.scl` / `.scl`) and **Load Rings from ROXAS output** (which reconstructs ring boundaries, years, and label maps from `_ringtraces.txt` / `_ringtraces.csv`). This allows instant migration of existing ROXAS projects into ROXAS AI files (`.cells.png` and `.rings.svg`) without re-running AI segmentation.
-3. Automatically standardizes filenames to `<sample>.scan.<ext>` (safely handling cross-device moves and case-insensitive filesystem renames) and creates a synchronized `<sample>.metadata.json`.
-4. Discovers and merges external cross-dating series (e.g., Tucson `.rwl`, `.tuc`, or tabular `.txt`/`.csv` files) into a unified reference file (`rings_series.crossdating.txt`, configured as `[".crossdating", ".txt"]` in `settings.json`) scaled to micrometers ($\mu\text{m}$).
+3. Automatically standardizes filenames to `<sample>.rxs.<ext>` (safely handling cross-device moves and case-insensitive filesystem renames) and creates a synchronized `<sample>.metadata.json`.
+4. Discovers and merges external cross-dating series (e.g., Tucson `.rwl`, `.tuc`, or tabular `.txt`/`.csv` files) into a unified reference file (`rings_series.xdating.txt`, configured as `[".crossdating", ".txt"]` in `settings.json`) scaled to micrometers ($\mu\text{m}$).
 
 ### Cross-Dating Text Files Processing
 
@@ -205,7 +205,7 @@ Because tree-ring measurement devices export widths in varying units, the select
 | **`divide values by 10`** | $\times 0.1$ | $\mu\text{m}$ |
 
 #### Output File Structure & Merging Logic
-The compiled series is saved in the project directory as `<prefix>.crossdating.txt` (by default `rings_series.crossdating.txt`):
+The compiled series is saved in the project directory as `<prefix>.crossdating.txt` (by default `rings_series.xdating.txt`):
 
 - **Customizable Output Prefix**: Users can customize the filename prefix in the dialog (defaulting to `rings_series`). This allows naming the cross-dating file after a site, project, or chronology acronym (e.g., `TORN.PISY.crossdating.txt` for a *Pinus sylvestris* chronology from the Torneträsk site).
 - **Updating and Merging Existing Files with Unit Scaling Logic**: You can select multiple raw files alongside existing `.crossdating.txt` files to merge them into a single reference file or update an existing project cross-dating file.
@@ -229,7 +229,7 @@ The compiled series is saved in the project directory as `<prefix>.crossdating.t
 
 ### Key Controls & Options
 - **Project Directory Button**: Displays and allows switching the active project directory (triggering the same global project directory selection dialog).
-- **Process already processed files**: When unchecked (default), skips files that already have the `.scan` extension.
+- **Process already processed files**: When unchecked (default), skips files that already have the `.rxs` extension.
 - **Manually select files to process**: Expands a multi-selection list allowing selective processing of specific samples instead of the entire directory.
 - **Reverse Selection**: Inverts the current file selection in the list.
 - **Automatic Filtering of ROXAS Output Files**: The widget automatically ignores and excludes ROXAS AI output layers (`.cells.*`, `.rings.*`), annotated overviews (`.annotated.jpg`), cross-dating plots (`.xdated_series.jpg`), and ROXAS Classic output files (`_annotated.jpg`, `_annotated_cells.jpg`, `_annotated_twin.jpg`, `_ReferenceSeries.gif`, `_ReferenceSeries.jpg`, `_Preview.jpg`, etc.) from the candidate input list.
@@ -240,7 +240,7 @@ The compiled series is saved in the project directory as `<prefix>.crossdating.t
 
 ## 2/4 - Load Image(s)
 
-The **Samples Loading Widget** loads prepared sample images (`.scan`), cell labels (`.cells`), and tree-ring labels (`.rings`) into napari with standardized colormaps, scaling, and navigation shortcuts.
+The **Samples Loading Widget** loads prepared sample images (`.rxs`), cell labels (`.cells`), and tree-ring labels (`.rings`) into napari with standardized colormaps, scaling, and navigation shortcuts.
 
 ![Screenshot: Samples Loading Widget](../assets/user_guide/02_samples_loading_widget.png)
 
@@ -524,7 +524,7 @@ When a sample's tree-ring layer is selected in napari, the widget automatically 
     - The widget does **not** search downwards into subdirectories.
 3. **Search Pattern & Prefix Requirements**:
     - The search matches files using the pattern `*.crossdating.txt`.
-    - **Prefixes are supported**: Because of the leading wildcard `*`, any custom prefix before the extension is detected (e.g., `rings_series.crossdating.txt`, `siteA_chronology.crossdating.txt`, or `conifer_ref.crossdating.txt`).
+    - **Prefixes are supported**: Because of the leading wildcard `*`, any custom prefix before the extension is detected (e.g., `rings_series.xdating.txt`, `siteA_chronology.crossdating.txt`, or `conifer_ref.crossdating.txt`).
     - **Suffixes are NOT supported after the extension**: The file must strictly end with the configured cross-dating extension (e.g., `.crossdating.txt`). If a file has an additional suffix after the extension (e.g., `.crossdating.txt.bak`) or a different extension (such as `.csv`), it will not be matched.
 4. **Upward Directory Tree Traversal Process**:
     - The widget first inspects the sample's immediate folder (`current_path.glob(pattern)`).

@@ -11,7 +11,7 @@ Linear input images have to be oriented with +/- horizontal rings and the bark s
 ROXAS AI uses a fixed naming convention to organize analysis data: each file of a sample is its stem (its path within the project, e.g. `SiteA/sample_01`) followed by a fixed suffix. The names are not configurable. For a sample named `sample_01`, the following files are typically generated:
 
 ### Spatial & Image Files
-- **`.scan.jpg` / `.scan.tif`** etc.: The original high-resolution scan of the wood sample; supported image formats: **JPG** (`.jpg`, `.jpeg`, `.jpe`, `.jfif`), **PNG**, **TIFF** (`.tif`, `.tiff`), **BMP** (`.bmp`, `.dib`), **JP2**.
+- **`.rxs.jpg` / `.rxs.tif`** etc.: The original high-resolution scan of the wood sample; supported image formats: **JPG** (`.jpg`, `.jpeg`, `.jpe`, `.jfif`), **PNG**, **TIFF** (`.tif`, `.tiff`), **BMP** (`.bmp`, `.dib`), **JP2**.
 - **`.cells.png`**: A label image produced by the deep-learning cell segmentation model ([Segmentation Models](segmentation_models.md)) where each pixel value corresponds to a unique cell ID (CID).
 - **`.rings.svg`**: The tree-ring boundaries found by the deep-learning ring boundary segmentation model ([Segmentation Models](segmentation_models.md)) or drawn in the rings editor: one polyline per boundary (x = column, y = row, 3 decimals) in an SVG the size of the scan. The ring years are not stored here: they are counted back from `rings_outmost_complete_year` in the metadata.
 - **`.annotated.jpg`**: A visualization of the scan with ring boundaries and year labels overlaid for quick review. It is redrawn when an image whose cells, rings or outermost year changed is saved (8), and by batch segmentation and measurement (3B/9B).
@@ -29,7 +29,7 @@ When opening a sample or running segmentation in the napari viewer, ROXAS AI cre
 
 | Layer Name | Napari Layer Type | Description | Associated File |
 | :--- | :--- | :--- | :--- |
-| **`<sample>.scan`** (or `<sample>`) | `Image` | Raw high-resolution microsection scan displayed with spatial scale ($\mu\text{m}/\text{px}$). | `<sample>.scan.<ext>` |
+| **`<sample>.rxs`** | `Image` | Raw high-resolution microsection scan displayed with spatial scale ($\mu\text{m}/\text{px}$). | `<sample>.rxs.<ext>` |
 | **`<sample>.cells`** | `Labels` | Segmented cell lumen instances with unique integer labels, colormapped for individual lumen distinction. | `<sample>.cells.png` |
 | **`<sample>.rings`** | `Labels` / `Shapes` | Tree-ring boundary contours and annual ring zones. Represented as `Labels` during normal viewing and as vector polylines in `Shapes` during interactive ring editing. | `<sample>.rings.svg` |
 | **`Rings Years`** | `Points` | Persistent text overlay displaying calendar year numbers positioned at the lateral edges of each tree-ring boundary. Automatically updated upon nudging or year changes. | `<sample>.metadata.json` (the outermost year) |

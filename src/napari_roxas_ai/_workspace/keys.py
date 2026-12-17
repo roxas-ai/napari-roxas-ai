@@ -16,7 +16,8 @@ class Kind(str, Enum):
     """What a plugin layer is; stored in its metadata (``LayerKey.KIND``)."""
 
     # The sample's data, read from and written to its files
-    SCAN = "scan"
+    # As the scan file (``SCAN_SUFFIX``): the layer is named after it
+    SCAN = "rxs"
     CELLS = "cells"
     RINGS = "rings"
     # The editors' working layers

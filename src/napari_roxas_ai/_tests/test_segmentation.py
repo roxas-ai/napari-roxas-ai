@@ -216,7 +216,7 @@ class TestSingleSampleSegmentation:
 
         viewer = MagicMock()
         image_layer = MagicMock()
-        image_layer.name = "sample1.scan"
+        image_layer.name = "sample1.rxs"
         type(image_layer).__name__ = "Image"
         # Mock isinstance check
         with patch(

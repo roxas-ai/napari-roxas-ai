@@ -230,7 +230,7 @@ def test_a_saved_image_is_replaced_without_asking(widget, sync_runner):
 
     assert _open_stem(widget) == "sample_2"
     assert [layer.name for layer in widget._viewer.layers] == [
-        "sample_2.scan"
+        "sample_2.rxs"
     ]
 
 
@@ -276,7 +276,7 @@ def test_loading_is_allowed_once_the_open_image_is_closed(
 
     assert Workspace.of(widget._viewer).sample.paths.stem == "sample_2"
     assert [layer.name for layer in widget._viewer.layers] == [
-        "sample_2.scan"
+        "sample_2.rxs"
     ]
 
 
@@ -323,7 +323,7 @@ def test_loading_adds_the_sample_layers(
     widget._load_samples_button.press()
 
     names = [layer.name for layer in widget._viewer.layers]
-    for kind in ("scan", "cells", "rings"):
+    for kind in ("rxs", "cells", "rings"):
         assert f"conifer_sample.{kind}" in names
     assert Workspace.of(widget._viewer).sample.name == "conifer_sample"
     assert widget._load_samples_button.enabled

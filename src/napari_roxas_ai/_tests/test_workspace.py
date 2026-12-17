@@ -645,7 +645,7 @@ def test_open_reads_the_layers_of_one_sample(
 
     sample = ws.sample
     assert sample.metadata[Key.SAMPLE_NAME] == "tree"
-    assert [layer.name for layer in viewer.layers] == ["tree.scan"]
+    assert [layer.name for layer in viewer.layers] == ["tree.rxs"]
     # Found by its kind, whatever its name
     viewer.layers[0].name = "renamed"
     assert ws.find(Kind.SCAN) is viewer.layers[0]
