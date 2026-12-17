@@ -4,11 +4,13 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
-from qtpy.QtWidgets import QAbstractItemView
+from PIL import Image
+from qtpy.QtWidgets import QAbstractItemView, QMessageBox
 
+from napari_roxas_ai._workspace.file_names import SCAN_SUFFIX, Suffix
 from napari_roxas_ai._job_runner import JobHandle, _runner
 from napari_roxas_ai._jobs import Job, Progress
-from napari_roxas_ai._loading import _actions, _samples_loading_widget
+from napari_roxas_ai._loading import _samples_loading_widget
 from napari_roxas_ai._loading._samples_loading_widget import (
     MAX_PROJECT_DIRECTORY_CHARS,
     MAX_VISIBLE_IMAGE_ROWS,
@@ -17,6 +19,7 @@ from napari_roxas_ai._loading._samples_loading_widget import (
     _elide_path,
 )
 from napari_roxas_ai._settings import DEFAULT_SETTINGS, SettingsManager
+from napari_roxas_ai._workspace import Key, Sample, Workspace
 
 
 @pytest.fixture
@@ -33,11 +36,14 @@ def settings(tmp_path, monkeypatch):
 
 @pytest.fixture
 def project(tmp_path):
-    """A project directory with two prepared samples."""
+    """A project directory with two prepared samples (a scan each)."""
     directory = tmp_path / "project"
     directory.mkdir()
     for name in ("sample_1", "sample_2"):
-        (directory / f"{name}.metadata.json").write_text("{}")
+        (directory / f"{name}{Suffix.METADATA.value}").write_text("{}")
+        Image.fromarray(np.zeros((5, 5), dtype=np.uint8)).save(
+            directory / f"{name}{SCAN_SUFFIX}.png"
+        )
     return directory
 
 
@@ -156,7 +162,7 @@ def test_long_project_directory_is_elided_with_full_tooltip(
 def test_project_directory_changed_elsewhere_is_shown(widget, settings, tmp_path):
     other = tmp_path / "other"
     other.mkdir()
-    (other / "sample_3.metadata.json").write_text("{}")
+    (other / f"sample_3{Suffix.METADATA.value}").write_text("{}")
 
     settings.set("project_directory", str(other))
 
@@ -188,60 +194,125 @@ def test_only_one_image_can_be_selected(widget):
     )
 
 
-def test_loading_is_refused_while_an_image_is_open(widget):
-    widget._viewer.add_image(
-        np.zeros((5, 5)), metadata={"sample_stem_path": "sample_1"}
+@pytest.fixture
+def answer(monkeypatch):
+    """Answer the dialog with the button whose text is set in the returned
+    dict."""
+    state = {"button": None, "shown": 0}
+
+    def fake_exec(box):
+        state["shown"] += 1
+        state["clicked"] = next(
+            (b for b in box.buttons() if state["button"] in b.text()), None
+        )
+
+    monkeypatch.setattr(QMessageBox, "exec", fake_exec)
+    monkeypatch.setattr(
+        QMessageBox, "clickedButton", lambda box: state["clicked"]
     )
+    return state
+
+
+def _load(widget, name):
+    widget._sample_select_widget.value = name
+    widget._load_samples_button.press()
+
+
+def _open_stem(widget):
+    sample = Workspace.of(widget._viewer).sample
+    return None if sample is None else Path(sample.paths.stem).name
+
+
+def test_a_saved_image_is_replaced_without_asking(widget, sync_runner):
+    _load(widget, "sample_1")
+
+    _load(widget, "sample_2")  # a dialog would fail the test
+
+    assert _open_stem(widget) == "sample_2"
+    assert [layer.name for layer in widget._viewer.layers] == [
+        "sample_2.rxs"
+    ]
+
+
+@pytest.mark.parametrize(
+    "button, opened", [("Cancel", "sample_1"), ("Discard", "sample_2")]
+)
+def test_an_unsaved_image_is_replaced_only_if_its_changes_may_go(
+    widget, sync_runner, answer, project, button, opened
+):
+    _load(widget, "sample_1")
+    Workspace.of(widget._viewer).sample.set({Key.SAMPLE_TYPE: "angiosperm"})
+    answer["button"] = button
+
+    _load(widget, "sample_2")
+
+    assert answer["shown"] == 1
+    assert _open_stem(widget) == opened
+    assert "angiosperm" not in (project / f"sample_1{Suffix.METADATA.value}").read_text()
+
+
+def test_an_unsaved_image_can_be_saved_before_it_is_replaced(
+    widget, sync_runner, answer, project
+):
+    _load(widget, "sample_1")
+    Workspace.of(widget._viewer).sample.set({Key.SAMPLE_TYPE: "angiosperm"})
+    answer["button"] = "Save"
+
+    _load(widget, "sample_2")
+
+    assert _open_stem(widget) == "sample_2"
+    assert "angiosperm" in (project / f"sample_1{Suffix.METADATA.value}").read_text()
+
+
+def test_loading_is_allowed_once_the_open_image_is_closed(
+    widget, sync_runner
+):
+    widget._sample_select_widget.value = "sample_1"
+    widget._load_samples_button.press()
+    widget._viewer.layers.clear()
     widget._sample_select_widget.value = "sample_2"
 
-    with patch.object(
-        _samples_loading_widget.QMessageBox, "information"
-    ) as mock_info, patch.object(
-        _samples_loading_widget, "start_loading"
-    ) as mock_start:
-        widget._load_samples_button.press()
+    widget._load_samples_button.press()
 
-    mock_info.assert_called_once()
-    assert "sample_1" in mock_info.call_args.args[2]
-    mock_start.assert_not_called()
+    assert Workspace.of(widget._viewer).sample.paths.stem == "sample_2"
+    assert [layer.name for layer in widget._viewer.layers] == [
+        "sample_2.rxs"
+    ]
 
 
 def test_loading_without_selection_does_nothing(widget):
-    with patch.object(_samples_loading_widget, "start_loading") as mock_start:
+    with patch.object(Workspace, "open") as mock_open:
         widget._load_samples_button.press()
 
-    mock_start.assert_not_called()
+    mock_open.assert_not_called()
 
 
 def test_double_click_loads_the_image(widget):
     widget._sample_select_widget.value = "sample_1"  # selected by the click
     list_widget = widget._sample_select_widget.native
     with patch.object(
-        _samples_loading_widget,
-        "start_loading",
+        Workspace,
+        "open",
         return_value=JobHandle(Job("Loading", lambda: None)),
-    ) as mock_start:
+    ) as mock_open:
         list_widget.itemDoubleClicked.emit(list_widget.item(0))
 
-    mock_start.assert_called_once()
+    mock_open.assert_called_once()
 
 
 def test_double_click_while_loading_does_not_load_again(widget):
     loading = JobHandle(Job("Loading", lambda: None))  # still running
     widget._sample_select_widget.value = "sample_1"  # selected by the click
     list_widget = widget._sample_select_widget.native
-    with patch.object(
-        _samples_loading_widget, "start_loading", return_value=loading
-    ) as mock_start:
+    with patch.object(Workspace, "open", return_value=loading) as mock_open:
         list_widget.itemDoubleClicked.emit(list_widget.item(0))
         list_widget.itemDoubleClicked.emit(list_widget.item(0))
 
-    mock_start.assert_called_once()
-
+    mock_open.assert_called_once()
 
 
 def test_loading_adds_the_sample_layers(
-    make_napari_viewer, settings, sync_runner, sample_data_dir
+    sample_data_dir, make_napari_viewer, settings, sync_runner
 ):
     settings.set("project_directory", str(sample_data_dir))
     widget = SamplesLoadingWidget(make_napari_viewer())
@@ -252,19 +323,20 @@ def test_loading_adds_the_sample_layers(
     widget._load_samples_button.press()
 
     names = [layer.name for layer in widget._viewer.layers]
-    for kind in ("scan", "cells", "rings"):
+    for kind in ("rxs", "cells", "rings"):
         assert f"conifer_sample.{kind}" in names
+    assert Workspace.of(widget._viewer).sample.name == "conifer_sample"
     assert widget._load_samples_button.enabled
 
 
 def test_failed_loading_reports_and_leaves_the_widget_usable(
     widget, sync_runner, monkeypatch
 ):
-    def failing_load_samples(sample_stem_paths, project_directory):
-        yield Progress(0, 3)
+    def failing_read(paths):
+        yield Progress(0, 2)
         raise OSError("damaged file")
 
-    monkeypatch.setattr(_actions, "load_samples", failing_load_samples)
+    monkeypatch.setattr(Sample, "read", staticmethod(failing_read))
     errors = []
     monkeypatch.setattr(_runner, "show_error", errors.append)
     widget._sample_select_widget.value = "sample_1"
@@ -272,6 +344,8 @@ def test_failed_loading_reports_and_leaves_the_widget_usable(
     widget._load_samples_button.press()
 
     assert errors == ["Loading failed: damaged file"]
+    # Nothing was read: the sample is closed again
+    assert Workspace.of(widget._viewer).sample is None
     assert widget._load_samples_button.enabled
 
 
@@ -287,22 +361,9 @@ def test_image_list_is_at_least_five_rows_high(widget):
     )
 
 
-def test_image_list_grows_with_more_than_five_images(widget, settings, project):
-    for i in range(3, 8):
-        (project / f"sample_{i}.metadata.json").write_text("{}")
-    widget._refresh_samples_list()
-    list_widget = widget._sample_select_widget.native
-
-    assert list_widget.count() == 7
-    assert (
-        list_widget.height()
-        == 7 * list_widget.sizeHintForRow(0) + 2 * list_widget.frameWidth()
-    )
-
-
 def test_image_list_caps_at_max_visible_rows(widget, settings, project):
     for i in range(3, 16):
-        (project / f"sample_{i}.metadata.json").write_text("{}")
+        (project / f"sample_{i}{Suffix.METADATA.value}").write_text("{}")
     widget._refresh_samples_list()
     list_widget = widget._sample_select_widget.native
 

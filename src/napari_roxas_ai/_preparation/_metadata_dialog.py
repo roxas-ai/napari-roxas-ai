@@ -60,23 +60,6 @@ class MetadataDialog(QDialog):
             self.settings_manager.get("samples_metadata.fields") or []
         )
 
-        # Get file extensions
-        scan_file_extension = self.settings_manager.get(
-            "file_extensions.scan_file_extension"
-        )
-        self.scan_content_extension = (
-            scan_file_extension[0] if scan_file_extension else ".scan"
-        )
-
-        metadata_file_extension_parts = self.settings_manager.get(
-            "file_extensions.metadata_file_extension"
-        )
-        self.metadata_file_extension = (
-            "".join(metadata_file_extension_parts)
-            if metadata_file_extension_parts
-            else ".metadata.json"
-        )
-
     def _create_ui(self):
         """Create the UI elements dynamically based on settings."""
         # Main layout

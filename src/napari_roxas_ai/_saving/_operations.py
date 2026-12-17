@@ -1,61 +1,65 @@
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Any
+"""
+Saving a sample: what its files say Save does (see ``_workspace.files``).
+"""
 
 from napari_roxas_ai._jobs import Progress
-from napari_roxas_ai._writer import write_single_layer
+from napari_roxas_ai._workspace import (
+    METADATA,
+    DataFile,
+    RenderedFile,
+    SampleSnapshot,
+    SaveResult,
+    files_to_save,
+    save_records,
+)
 
 
-@dataclass(frozen=True)
-class LayerSnapshot:
-    """What saving needs from a layer, taken on the GUI thread."""
-
-    name: str
-    data: Any
-    kwargs: dict
-
-    @classmethod
-    def of(cls, layer) -> "LayerSnapshot":
-        data, kwargs, _ = layer.as_layer_data_tuple()
-        return cls(name=layer.name, data=data, kwargs=kwargs)
-
-
-def save_layers(snapshots: list[LayerSnapshot], project_dir: str | None):
+def save_sample(snapshot: SampleSnapshot):
     """
-    Write the layers next to their sample in the project.
-    """
-    if not project_dir:
-        raise ValueError("No project directory is configured")
-    project_dir = Path(project_dir)
+    Write the data files whose content changed, then draw the rendered
+    files whose inputs changed (see ``_workspace.files``).
 
-    total = len(snapshots)
-    for i, snapshot in enumerate(snapshots):
-        yield Progress(i, total, snapshot.name)
-        out_path = _output_path(snapshot, project_dir)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        # Keep the metadata in sync with where the layer is written
-        metadata = {
-            **(snapshot.kwargs.get("metadata") or {}),
-            "file_path": str(out_path),
-        }
-        write_single_layer(
-            str(out_path),
-            snapshot.data,
-            {**snapshot.kwargs, "metadata": metadata},
-            save_annotated=False,
+    The metadata is written last: with the reference series the reference
+    plot was drawn against, what each data file written holds and what each
+    drawn file was made from (``save_records``). Files that are out of date
+    are written as they are, never removed.
+
+    Returns what was written (``SaveResult``, see ``Sample.saved``).
+    """
+    paths = snapshot.paths
+    files = files_to_save(snapshot)
+    data_files = [
+        file
+        for file in files
+        if isinstance(file, DataFile) and file is not METADATA
+    ]
+    rendered = [file for file in files if isinstance(file, RenderedFile)]
+    total = len(data_files) + len(rendered) + 1
+    paths.base.parent.mkdir(parents=True, exist_ok=True)
+
+    written = {}
+    for step, file in enumerate(data_files):
+        yield Progress(step, total, f"Saving {file.label.lower()}…")
+        file.write(paths, snapshot.content(file))
+        written[file] = snapshot.current[file]
+
+    values, drawn, notes = {}, {}, {}
+    for step, file in enumerate(rendered, start=len(data_files)):
+        yield Progress(step, total, f"Drawing {file.label.lower()}…")
+        drawing = file.draw(snapshot)
+        values.update(drawing.values)
+        notes[file.name] = drawing.note
+        # Made from the values it was drawn with (the reference series)
+        drawn_with = snapshot.with_metadata(
+            snapshot.metadata.with_values(values)
         )
-    yield Progress(total, total)
-    return total
+        drawn[file.name] = file.inputs(drawn_with)
 
-
-def _output_path(snapshot: LayerSnapshot, project_dir: Path) -> Path:
-    """The layer's own file path, else its sample's, else the project root."""
-    metadata = snapshot.kwargs.get("metadata") or {}
-    file_path = metadata.get("file_path")
-    if isinstance(file_path, str) and file_path.strip():
-        return Path(file_path)
-    stem = metadata.get("sample_stem_path")
-    if isinstance(stem, str) and stem.strip():
-        return project_dir / stem
-    sample_name = metadata.get("sample_name") or snapshot.name
-    return project_dir / str(sample_name)
+    yield Progress(total - 1, total, "Saving metadata…")
+    records = save_records(snapshot.metadata, written, drawn)
+    if snapshot.unsaved(METADATA) or values or records:
+        metadata = snapshot.metadata.with_values({**values, **records})
+        METADATA.write(paths, metadata)
+        written[METADATA] = METADATA.fingerprint(metadata)
+    yield Progress(total, total, "Saving metadata…")
+    return SaveResult(written=written, values=values, drawn=drawn, notes=notes)

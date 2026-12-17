@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 import napari
 from napari.qt.threading import thread_worker
 
+from napari_roxas_ai._workspace import Kind, Workspace
+
 
 @thread_worker
 def vectorizer_worker(label_data, contours_tolerance, polygon_tolerance):
@@ -67,7 +69,7 @@ def cells_vectorization_widget(
             shape_type="polygon",
             face_color=random.choice(get_color_names()),
         )
-        viewer.add_layer(shape_layer)
+        Workspace.of(viewer).add(Kind.PREVIEW, shape_layer)
 
     worker = vectorizer_worker(
         label_layer.data, contours_tolerance, polygon_tolerance

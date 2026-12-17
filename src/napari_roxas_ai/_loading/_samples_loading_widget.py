@@ -9,16 +9,13 @@ from typing import TYPE_CHECKING
 from magicgui.widgets import Container, Label, PushButton, Select
 from napari.utils.notifications import show_info
 from qtpy.QtCore import Qt
-from qtpy.QtWidgets import (
-    QAbstractItemView,
-    QFileDialog,
-    QMessageBox,
-)
+from qtpy.QtWidgets import QAbstractItemView, QFileDialog
 
 from napari_roxas_ai._job_runner import JobButton, JobHandle
+from napari_roxas_ai._saving import confirm_closing
 from napari_roxas_ai._settings._settings_manager import SettingsManager
-from napari_roxas_ai._saving import install_unsaved_changes_guard
-from napari_roxas_ai._utils._fix_sample_stem_path import fix_sample_stem_paths_in_project
+from napari_roxas_ai._workspace import SamplePaths, Workspace
+from napari_roxas_ai._workspace.file_names import Suffix
 from napari_roxas_ai.shortcuts import (
     install_wasd_shortcuts,
     has_shortcuts_applied,
@@ -26,12 +23,7 @@ from napari_roxas_ai.shortcuts import (
     prevent_duplicate_dock_if_already_present,
 )
 from napari_roxas_ai._edition._rings_layer_editor import RingsLayerEditorWidget
-from napari_roxas_ai._measurements import (
-    create_or_update_cwt_circles_layer,
-    load_cwt_visualization_json,
-)
 
-from ._actions import start_loading
 
 
 
@@ -43,7 +35,7 @@ settings = SettingsManager()
 # The image list is at least this many rows high and otherwise grows with
 # its content, one row per image, up to MAX_VISIBLE_IMAGE_ROWS
 MIN_VISIBLE_IMAGE_ROWS = 5
-MAX_VISIBLE_IMAGE_ROWS = 7
+MAX_VISIBLE_IMAGE_ROWS = 5
 
 # Gap between a row's label and its box. Set explicitly because the style's
 # default depends on the widget pair (on macOS label-to-button is wider than
@@ -76,7 +68,6 @@ class SamplesLoadingWidget(Container):
         super().__init__(labels=False)
         self._viewer = viewer
         prevent_duplicate_dock_if_already_present(self, viewer, "2/4 - Load image(s)")
-        install_unsaved_changes_guard(viewer)
         try:
             if not has_shortcuts_applied(viewer):
                 install_wasd_shortcuts(viewer)
@@ -87,10 +78,6 @@ class SamplesLoadingWidget(Container):
 
         # Directory selection
         self.project_directory = settings.get("project_directory")
-
-        # --- FIX OUTDATED METADATA STEMS (silent, filesystem-truth based) ---
-        if self.project_directory:
-            fix_sample_stem_paths_in_project(self.project_directory)
 
         # "Project Directory:" label next to a button showing the (elided) path
         self._project_dialog_button = PushButton()
@@ -226,10 +213,10 @@ class SamplesLoadingWidget(Container):
         if self.project_directory and Path(self.project_directory).exists():
 
             # Gather all samples with supported image extensions
-            ext = settings.get("file_extensions.metadata_file_extension")[0]
+            ext = Suffix.METADATA.value
             self.source_samples.extend(
                 glob.glob(
-                    str(Path(self.project_directory) / "**" / f"*{ext}.*"),
+                    str(Path(self.project_directory) / "**" / f"*{ext}"),
                     recursive=True,
                 )
             )
@@ -238,7 +225,7 @@ class SamplesLoadingWidget(Container):
                     str(
                         Path(self.project_directory)
                         / "**"
-                        / f"*{ext.upper()}.*"
+                        / f"*{ext.upper()}"
                     ),
                     recursive=True,
                 )
@@ -329,14 +316,6 @@ class SamplesLoadingWidget(Container):
             row_height + 2 * frame
         )
 
-    def _loaded_sample(self):
-        """Stem path of the sample that is open in the viewer, if any."""
-        for layer in self._viewer.layers:
-            sample_stem_path = layer.metadata.get("sample_stem_path")
-            if sample_stem_path:
-                return sample_stem_path
-        return None
-
     def _load_selected_samples(self) -> JobHandle | None:
         """Load the selected sample and add its layers to the viewer."""
         if (
@@ -346,85 +325,13 @@ class SamplesLoadingWidget(Container):
         ):
             return None
 
-        # Only one sample may be open at a time
-        loaded_sample = self._loaded_sample()
-        if loaded_sample:
-            QMessageBox.information(
-                None,
-                "Image already loaded",
-                f"The image \u00ab{loaded_sample}\u00bb is still open.\n\n"
-                "Please close it first (remove its layers) before loading "
-                "another image.",
-            )
-            return None
+        # One sample is open at a time: the open one is closed first,
+        # asking to save what would be lost
+        workspace = Workspace.of(self._viewer)
+        if workspace.sample is not None:
+            if not confirm_closing(self._viewer):
+                return None
+            workspace.close()
 
-        handle = start_loading(
-            self._viewer,
-            [
-                str(Path(self.project_directory) / sample)
-                for sample in self._sample_select_widget.value
-            ],
-            self.project_directory,
-        )
-        # Then the CWT visualization of the samples, if any
-        handle.connect(
-            on_finished=lambda _handle: self._on_sample_loading_finished()
-        )
-        return handle
-
-    def _on_sample_loading_finished(self):
-        """Check for and load any existing .cwt.json files for loaded samples."""
-        cwt_enabled = settings.get("cwt_visualization.enabled")
-        if cwt_enabled is None:
-            cwt_enabled = True
-        if not cwt_enabled:
-            return
-
-        if (
-            not hasattr(self, "_sample_select_widget")
-            or not self._sample_select_widget.value
-        ):
-            return
-
-        for sample in self._sample_select_widget.value:
-            sample_path = Path(self.project_directory) / sample
-            candidate_paths = [
-                Path(f"{sample_path}.cwt.json"),
-                sample_path.parent / f"{sample_path.name}.cwt.json",
-                sample_path.with_suffix(".cwt.json"),
-            ]
-            cwt_path = next((p for p in candidate_paths if p.exists()), None)
-
-            if cwt_path is not None:
-                try:
-                    cwt_data = load_cwt_visualization_json(cwt_path)
-                    sample_name = sample_path.name
-                    cells_layer = next(
-                        (
-                            layer
-                            for layer in self._viewer.layers
-                            if layer.name.endswith(".cells")
-                            and (
-                                layer.metadata.get("sample_name") == sample_name
-                                or layer.name.startswith(sample_name)
-                            )
-                        ),
-                        None,
-                    )
-                    scale = (
-                        getattr(cells_layer, "scale", None)
-                        if cells_layer is not None
-                        else None
-                    )
-                    create_or_update_cwt_circles_layer(
-                        viewer=self._viewer,
-                        sample_name=sample_name,
-                        cwt_vis_data=cwt_data,
-                        scale=scale,
-                        file_path=str(cwt_path),
-                    )
-                    show_info(f"Loaded CWT visualization from {cwt_path.name}")
-                except Exception as e:
-                    print(
-                        f"[Loader] Failed to load CWT circles from {cwt_path}: {e}"
-                    )
+        (sample,) = self._sample_select_widget.value
+        return workspace.open(SamplePaths(sample))

@@ -26,9 +26,9 @@ from napari_roxas_ai._assets_files import (
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 from napari_roxas_ai._settings import SettingsManager
+from napari_roxas_ai._workspace.file_names import SCAN_SUFFIX, Suffix
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
-from .._utils._fix_sample_stem_path import fix_sample_stem_paths_in_project
 from .._utils._project_files_events import (
     add_project_files_listener,
     is_same_directory,
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 # The file list is at least this many rows high and otherwise grows with
 # its content, one row per file, up to MAX_VISIBLE_IMAGE_ROWS
 MIN_VISIBLE_IMAGE_ROWS = 5
-MAX_VISIBLE_IMAGE_ROWS = 7
+MAX_VISIBLE_IMAGE_ROWS = 5
 
 # Gap between a row's label and its box. Set explicitly because the style's
 # default depends on the widget pair (on macOS label-to-button is wider than
@@ -130,7 +130,7 @@ class BatchSampleSegmentationWidget(Container):
         self._process_processed_checkbox = CheckBox(
             value=True,
             label="Include Previously Segmented Images",
-            tooltip="Also include images for which a .rings.tif or .cells.png file already exists.",
+            tooltip="Also include images for which a rings or cells file already exists.",
         )
         self._process_processed_checkbox.changed.connect(
             self._refresh_file_list
@@ -347,9 +347,7 @@ class BatchSampleSegmentationWidget(Container):
         self.source_files = []
 
         if self.input_directory_path and Path(self.input_directory_path).exists():
-            scan_content_ext = settings.get(
-                "file_extensions.scan_file_extension"
-            )[0]
+            scan_content_ext = SCAN_SUFFIX
             # Gather all files containing scan content extension
             raw_scan_files = glob.glob(
                 str(
@@ -361,8 +359,8 @@ class BatchSampleSegmentationWidget(Container):
             )
 
             # Filter out non-scan files and output files
-            cells_ext = "".join(settings.get("file_extensions.cells_file_extension"))
-            rings_ext = "".join(settings.get("file_extensions.rings_file_extension"))
+            cells_ext = Suffix.CELLS.value
+            rings_ext = Suffix.RINGS.value
 
             valid_scan_files = []
             for file_path in raw_scan_files:
@@ -373,7 +371,7 @@ class BatchSampleSegmentationWidget(Container):
                 valid_scan_files.append(file_path)
 
             if not self._process_processed_checkbox.value:
-                # Exclude files that already have corresponding .rings.tif or .cells.png
+                # Exclude files that already have a rings or cells file
                 unprocessed_files = []
                 for file_path in valid_scan_files:
                     p = Path(file_path)
@@ -609,10 +607,6 @@ class BatchSampleSegmentationWidget(Container):
             show_warning("No files found or selected to process.")
             return
 
-        # --- FIX OUTDATED METADATA STEMS (silent, filesystem-truth based) ---
-        if self.input_directory_path:
-            fix_sample_stem_paths_in_project(self.input_directory_path)
-
         default_rings_year = [
             field["default"]
             for field in settings.get("samples_metadata.fields")
@@ -643,10 +637,7 @@ class BatchSampleSegmentationWidget(Container):
                         else None
                     ),
                     settings.get("processing.try_to_use_gpu"),
-                    settings.get("file_extensions.cells_file_extension")[0],
-                    settings.get("file_extensions.rings_file_extension")[0],
                     default_rings_year,
-                    settings.get("project_directory"),
                     (
                         DECAY_MODELS.directory / self.decay_model_file
                         if self.decay_model_file

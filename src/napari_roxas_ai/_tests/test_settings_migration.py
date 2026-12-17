@@ -19,7 +19,6 @@ from napari_roxas_ai._settings._settings_manager import (
     SettingsManager,
     upgrade_settings,
 )
-from napari_roxas_ai._utils._metadata_keys import migrate_legacy_metadata_keys
 
 
 def _field_ids(settings):
@@ -91,12 +90,19 @@ def test_user_values_are_kept():
     assert upgraded["measurements"]["cells_smoothing_kernel_size"] == 5
 
 
+def test_the_file_extensions_are_no_longer_settings():
+    """File names are fixed: a stored section of them is dropped."""
+    stored = deepcopy(DEFAULT_SETTINGS)
+    stored["file_extensions"] = {"scan_file_extension": [".scan", ".jpg"]}
+
+    assert "file_extensions" not in upgrade_settings(stored)
+
+
 def test_missing_settings_are_filled_in():
     """Settings added by a newer version must appear with their default."""
     upgraded = upgrade_settings(_legacy_settings())
 
     # Whole blocks that the legacy file did not have at all
-    assert upgraded["file_extensions"] == DEFAULT_SETTINGS["file_extensions"]
     assert upgraded["rasterization"] == DEFAULT_SETTINGS["rasterization"]
 
     # Single keys added to an existing block
@@ -227,51 +233,6 @@ def test_legacy_file_on_disk_is_upgraded_and_rewritten(tmp_path, monkeypatch):
     # The repaired settings are written back to disk
     on_disk = json.loads(settings_file.read_text(encoding="utf-8"))
     assert _field_ids(on_disk) == _field_ids(DEFAULT_SETTINGS)
-
-
-def test_legacy_sample_metadata_keys_are_migrated():
-    """Samples prepared with an older version must stay readable."""
-    legacy_metadata = {
-        "sample_name": "NF_522A_1_2",
-        "sample_type": "conifer",
-        "sample_geometry": "linear",
-        "sample_scale": 2.2675,
-        "rings_outmost_complete_year": 1983,
-        "scan_format": "JPEG",
-    }
-
-    migrated = migrate_legacy_metadata_keys(legacy_metadata)
-
-    assert migrated["meas_geometry"] == "linear"
-    assert migrated["spatial_resolution"] == 2.2675
-    assert "sample_geometry" not in migrated
-    assert "sample_scale" not in migrated
-
-    # The renamed keys keep their position, so a migrated file looks like a
-    # freshly written one
-    assert list(migrated) == [
-        "sample_name",
-        "sample_type",
-        "meas_geometry",
-        "spatial_resolution",
-        "rings_outmost_complete_year",
-        "scan_format",
-    ]
-
-
-def test_current_sample_metadata_wins_over_legacy_key():
-    metadata = {
-        "sample_scale": 1.0,
-        "spatial_resolution": 2.2675,
-    }
-    assert migrate_legacy_metadata_keys(metadata) == {
-        "spatial_resolution": 2.2675
-    }
-
-
-def test_current_sample_metadata_is_untouched():
-    metadata = {"sample_name": "x", "spatial_resolution": 2.2675}
-    assert migrate_legacy_metadata_keys(metadata) == metadata
 
 
 def _edited_settings():

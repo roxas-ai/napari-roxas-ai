@@ -12,7 +12,7 @@ GUI thread in the callbacks.
 
 from ._enums import JobStatus, JobTag, as_tags
 from ._events import Message, Partial, Progress
-from ._job import Event, Job, JobOutcome, run_job_sync
+from ._job import Event, Job, JobOutcome, run_job_sync, run_to_end
 
 __all__ = [
     "Event",
@@ -25,4 +25,5 @@ __all__ = [
     "Progress",
     "as_tags",
     "run_job_sync",
+    "run_to_end",
 ]

@@ -74,6 +74,16 @@ class JobOutcome:
         return [e.payload for e in self.events if isinstance(e, Partial)]
 
 
+def run_to_end(generator: Generator[Any, None, Any]) -> Any:
+    """The return value of an operation run inside another: its events
+    are left out (the outer operation reports its own)."""
+    while True:
+        try:
+            next(generator)
+        except StopIteration as stop:
+            return stop.value
+
+
 def run_job_sync(
     job: Job,
     *,

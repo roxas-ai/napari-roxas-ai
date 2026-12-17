@@ -1,7 +1,15 @@
 import numpy as np
 import pandas as pd
 import pytest
-from napari_roxas_ai._reader import read_cells_file, read_rings_file
+from napari_roxas_ai._workspace import (
+    CELLS,
+    CELLS_TABLE,
+    METADATA,
+    RINGS,
+    RINGS_TABLE,
+    Key,
+    SamplePaths,
+)
 from napari_roxas_ai._measurements._sample_measurer import SampleAnalyzer
 from napari_roxas_ai._settings import SettingsManager
 
@@ -26,27 +34,27 @@ def default_config():
 
 def test_sample_analyzer_conifer_end_to_end(default_config, sample_data_dir):
     sample_dir = sample_data_dir / "conifer_sample"
-    cells_path = sample_dir / "conifer_sample.cells.png"
-    rings_path = sample_dir / "conifer_sample.rings.tif"
-
-    cells_data, cells_meta, _ = read_cells_file(str(cells_path))
-    rings_data, rings_meta, _ = read_rings_file(str(rings_path))
+    paths = SamplePaths((sample_dir / "conifer_sample").as_posix())
+    metadata = METADATA.read(paths)
+    cells_data = CELLS.read(paths)
+    _, rings_attributes, _ = RINGS.layer_from(RINGS.read(paths), metadata)
 
     config = default_config.copy()
-    config["pixels_per_um"] = cells_meta["metadata"]["spatial_resolution"]
-    config["sample_type"] = cells_meta["metadata"].get("sample_type", "conifer")
+    config["pixels_per_um"] = metadata[Key.SPATIAL_RESOLUTION]
+    config["sample_type"] = metadata.get(Key.SAMPLE_TYPE) or "conifer"
 
     analyzer = SampleAnalyzer(
         config=config,
         cells_array=cells_data.astype("uint8") * 255,
-        rings_table=rings_meta["features"].copy(),
+        rings_table=rings_attributes["features"].copy(),
     )
     cells_df, rings_df = analyzer.analyze_sample()
 
     assert isinstance(cells_df, pd.DataFrame)
     assert isinstance(rings_df, pd.DataFrame)
-    assert len(cells_df) == 244
-    assert len(rings_df) == 3
+    # As many cells as the sample data measured
+    assert len(cells_df) == len(CELLS_TABLE.read(paths))
+    assert len(rings_df) == len(RINGS_TABLE.read(paths))
 
     # Check key columns in cells_df
     expected_cell_cols = [
@@ -57,9 +65,11 @@ def test_sample_analyzer_conifer_end_to_end(default_config, sample_data_dir):
     for col in expected_cell_cols:
         assert col in cells_df.columns, f"Missing column {col} in cells_df"
 
-    # Check key columns in rings_df
+    # Check key columns in rings_df (the ring id is its index; the width is
+    # named MRW only when the rings table is saved)
+    assert rings_df.index.name == "id"
     expected_ring_cols = [
-        "id", "MRW", "CWA", "CWTTAN", "CWTRAD", "CWTALL", "RWD", "CNO", "CD", "CTA", "RCTA", "MLA", "MINLA", "MAXLA", "KH", "KS"
+        "ring_angle_width", "CWA", "CWTTAN", "CWTRAD", "CWTALL", "RWD", "CNO", "CD", "CTA", "RCTA", "MLA", "MINLA", "MAXLA", "KH", "KS"
     ]
     for col in expected_ring_cols:
         assert col in rings_df.columns, f"Missing column {col} in rings_df"

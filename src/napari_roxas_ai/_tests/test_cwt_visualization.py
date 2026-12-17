@@ -1,14 +1,27 @@
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
+from PIL import Image
 
-from napari_roxas_ai._reader import read_cells_file, read_rings_file
-from napari_roxas_ai._measurements._sample_measurer import (
-    SampleAnalyzer,
-    save_cwt_visualization_json,
-    load_cwt_visualization_json,
-)
+from napari_roxas_ai._workspace.file_names import Suffix
+from napari_roxas_ai._tests._sample_state import show
+from napari_roxas_ai._jobs import run_to_end
+from napari_roxas_ai._measurements._sample_measurer import SampleAnalyzer
 from napari_roxas_ai._settings import SettingsManager
+from napari_roxas_ai._workspace import (
+    CELLS,
+    CWT,
+    METADATA,
+    RINGS,
+    Key,
+    Kind,
+    Rings,
+    Sample,
+    SamplePaths,
+    Workspace,
+)
 
 
 @pytest.fixture
@@ -35,21 +48,20 @@ def test_cwt_sampling_and_geometry_conifer_end_to_end(
     default_config, sample_data_dir
 ):
     sample_dir = sample_data_dir / "conifer_sample"
-    cells_path = sample_dir / "conifer_sample.cells.png"
-    rings_path = sample_dir / "conifer_sample.rings.tif"
-
-    cells_data, cells_meta, _ = read_cells_file(str(cells_path))
-    rings_data, rings_meta, _ = read_rings_file(str(rings_path))
+    paths = SamplePaths((sample_dir / "conifer_sample").as_posix())
+    metadata = METADATA.read(paths)
+    cells_data = CELLS.read(paths)
+    _, rings_attributes, _ = RINGS.layer_from(RINGS.read(paths), metadata)
 
     config = default_config.copy()
-    config["pixels_per_um"] = cells_meta["metadata"]["spatial_resolution"]
-    config["sample_type"] = cells_meta["metadata"].get("sample_type", "conifer")
+    config["pixels_per_um"] = metadata[Key.SPATIAL_RESOLUTION]
+    config["sample_type"] = metadata.get(Key.SAMPLE_TYPE) or "conifer"
     config["sample_interval"] = 25
 
     analyzer = SampleAnalyzer(
         config=config,
         cells_array=cells_data.astype("uint8") * 255,
-        rings_table=rings_meta["features"].copy(),
+        rings_table=rings_attributes["features"].copy(),
     )
     cells_df, rings_df = analyzer.analyze_sample()
 
@@ -203,11 +215,11 @@ def test_cwt_json_save_load_roundtrip(tmp_path):
         ],
     }
 
-    file_path = tmp_path / "Sample_01.cwt.json"
-    save_cwt_visualization_json(file_path, test_data)
-    assert file_path.exists()
+    paths = SamplePaths((tmp_path / "Sample_01").as_posix())
+    CWT.write(paths, test_data)
+    assert paths.cwt.exists()
 
-    loaded_data = load_cwt_visualization_json(file_path)
+    loaded_data = CWT.read(paths)
     assert loaded_data == test_data
 
     # Test float precision sanitization on save
@@ -224,21 +236,20 @@ def test_cwt_json_save_load_roundtrip(tmp_path):
             }
         ],
     }
-    dirty_path = tmp_path / "dirty.cwt.json"
-    save_cwt_visualization_json(dirty_path, dirty_data)
-    loaded_clean = load_cwt_visualization_json(dirty_path)
+    dirty = SamplePaths((tmp_path / "dirty").as_posix())
+    CWT.write(dirty, dirty_data)
+    loaded_clean = CWT.read(dirty)
     assert loaded_clean["circles"][0]["center_yx"] == [1240.5, 830.2]
     assert loaded_clean["circles"][0]["radius_px"] == 5.4
     assert loaded_clean["circles"][0]["radius_um"] == 2.16
 
-    with pytest.raises(FileNotFoundError):
-        load_cwt_visualization_json(tmp_path / "non_existent.cwt.json")
+    assert CWT.read(SamplePaths((tmp_path / "non_existent").as_posix())) is None
 
 
 def _measure_cells_with(viewer, monkeypatch, cells_table, cwt_vis_data):
     """
     Measure the cells of the viewer through the widget's button, with the
-    given measurement result; the layers' files are not written.
+    given measurement result.
     """
     from copy import deepcopy
 
@@ -250,11 +261,7 @@ def _measure_cells_with(viewer, monkeypatch, cells_table, cwt_vis_data):
     def fake_measure_sample(config, measurement, cells_array, rings_table=None):
         return cells_table, pd.DataFrame(), None, deepcopy(cwt_vis_data)
 
-    def fake_save_layers(snapshots, project_dir):
-        yield from ()
-
     monkeypatch.setattr(_operations, "measure_sample", fake_measure_sample)
-    monkeypatch.setattr(_operations, "save_layers", fake_save_layers)
     widget = SingleSampleMeasurementsWidget(viewer)
     widget._measure_rings_checkbox.value = False
     widget._run_analysis_button.press()
@@ -266,9 +273,7 @@ def test_single_sample_measurements_cwt_layer_and_json(
 ):
     from copy import deepcopy
     from napari_roxas_ai._measurements import _single_sample_measurements as single_module
-    from napari_roxas_ai._measurements._single_sample_measurements import (
-        on_cwt_mouse_move,
-    )
+    from napari_roxas_ai._workspace.cwt_tooltips import on_cwt_mouse_move
     from napari_roxas_ai._settings import DEFAULT_SETTINGS
     import napari.layers
 
@@ -294,19 +299,14 @@ def test_single_sample_measurements_cwt_layer_and_json(
 
     monkeypatch.setattr(single_module.SettingsManager, "get", mock_get)
 
-    cells_file = tmp_path / "tree1.cells.png"
-    cells_file.touch()
-
-    viewer.add_labels(
-        np.zeros((50, 50), dtype=np.uint8),
-        name="tree1.cells",
-        metadata={
-            "file_path": str(cells_file),
-            "sample_name": "tree1",
-            "spatial_resolution": 1.0,
-            "sample_type": "conifer",
-        },
+    cells_file = tmp_path / f"tree1{Suffix.CELLS.value}"
+    Image.fromarray(np.zeros((50, 50), dtype=np.uint8)).save(cells_file)
+    (tmp_path / f"tree1{Suffix.METADATA.value}").write_text(
+        '{"spatial_resolution": 1.0, "sample_type": "conifer"}'
     )
+    Workspace.of(viewer).show(run_to_end(Sample.read(SamplePaths("tree1"))))
+
+    show(viewer, CELLS, np.zeros((50, 50), dtype=np.uint8))
 
     cells_table = pd.DataFrame({
         "id": [1, 2],
@@ -345,12 +345,11 @@ def test_single_sample_measurements_cwt_layer_and_json(
 
     widget = _measure_cells_with(viewer, monkeypatch, cells_table, cwt_vis_data)
 
-    # Verify JSON was saved
-    cwt_json_path = tmp_path / "tree1.cwt.json"
-    assert cwt_json_path.exists()
-    loaded_data = load_cwt_visualization_json(cwt_json_path)
-    assert loaded_data["sample_name"] == "tree1"
-    assert len(loaded_data["circles"]) == 2
+    # Kept by the sample until it is saved
+    assert not (tmp_path / f"tree1{Suffix.CWT.value}").exists()
+    cwt = Workspace.of(viewer).sample.content(CWT)
+    assert cwt["sample_name"] == "tree1"
+    assert len(cwt["circles"]) == 2
 
     # Verify Shapes layer was added to viewer
     layer_name = "tree1.cwt_circles"
@@ -408,19 +407,14 @@ def test_single_sample_measurements_cwt_layer_disabled(
 
     monkeypatch.setattr(single_module.SettingsManager, "get", mock_get)
 
-    cells_file = tmp_path / "tree2.cells.png"
-    cells_file.touch()
-
-    viewer.add_labels(
-        np.zeros((50, 50), dtype=np.uint8),
-        name="tree2.cells",
-        metadata={
-            "file_path": str(cells_file),
-            "sample_name": "tree2",
-            "spatial_resolution": 1.0,
-            "sample_type": "conifer",
-        },
+    cells_file = tmp_path / f"tree2{Suffix.CELLS.value}"
+    Image.fromarray(np.zeros((50, 50), dtype=np.uint8)).save(cells_file)
+    (tmp_path / f"tree2{Suffix.METADATA.value}").write_text(
+        '{"spatial_resolution": 1.0, "sample_type": "conifer"}'
     )
+    Workspace.of(viewer).show(run_to_end(Sample.read(SamplePaths("tree2"))))
+
+    show(viewer, CELLS, np.zeros((50, 50), dtype=np.uint8))
 
     cwt_vis_data = {
         "sample_name": "tree2",
@@ -444,45 +438,35 @@ def test_single_sample_measurements_cwt_layer_disabled(
         viewer, monkeypatch, pd.DataFrame({"id": [0]}), cwt_vis_data
     )
 
-    # JSON should still be saved
-    assert (tmp_path / "tree2.cwt.json").exists()
+    # The sample still has the circles
+    assert Workspace.of(viewer).sample.content(CWT) is not None
     # But shapes layer is not added
     assert "tree2.cwt_circles" not in viewer.layers
 
 
 def test_batch_sample_measurements_cwt_json_saved(tmp_path, monkeypatch):
     from napari_roxas_ai._measurements._batch_operations import measure_samples
-    from napari_roxas_ai._writer import write_single_layer
 
     sample_name = "batch_sample_01"
-    cells_file = tmp_path / f"{sample_name}.cells.png"
-    rings_file = tmp_path / f"{sample_name}.rings.tif"
+    cells_file = tmp_path / f"{sample_name}{Suffix.CELLS.value}"
+    rings_file = tmp_path / f"{sample_name}{Suffix.RINGS.value}"
 
     # Create synthetic cells mask (a small rectangle)
     cells_img = np.zeros((30, 30), dtype=np.uint8)
     cells_img[5:25, 5:25] = 1
 
-    cells_meta = {
-        "name": f"{sample_name}.cells",
-        "metadata": {
-            "spatial_resolution": 1.0,
-            "sample_name": sample_name,
-            "sample_type": "conifer",
-        },
-        "features": pd.DataFrame(),
-    }
-    rings_meta = {
-        "name": f"{sample_name}.rings",
-        "metadata": {
-            "spatial_resolution": 1.0,
-            "sample_name": sample_name,
-            "sample_type": "conifer",
-        },
-        "features": pd.DataFrame({"RBXY": [[[0, 0], [0, 29]]], "YEAR": [2020]}),
-    }
-
-    write_single_layer(str(cells_file), cells_img, cells_meta)
-    write_single_layer(str(rings_file), np.zeros((30, 30), dtype=np.uint8), rings_meta)
+    paths = SamplePaths((tmp_path / sample_name).as_posix())
+    paths.metadata.write_text(
+        json.dumps(
+            {
+                "spatial_resolution": 1.0,
+                "sample_name": sample_name,
+                "sample_type": "conifer",
+            }
+        )
+    )
+    CELLS.write(paths, cells_img)
+    RINGS.write(paths, Rings([[[0, 0], [0, 29]]], (30, 30)))
 
     config = {
         "cluster_dbl_cwt_threshold": 3.0,
@@ -499,22 +483,15 @@ def test_batch_sample_measurements_cwt_json_saved(tmp_path, monkeypatch):
 
     for _event in measure_samples(
         config,
-        {
-            str(tmp_path / sample_name): {
-                "cells": str(cells_file),
-                "rings": str(rings_file),
-            }
-        },
+        [str(tmp_path / sample_name)],
         measure_cells=True,
         measure_rings=True,
-        update_annotated_images=False,
-        update_reference_plots=False,
     ):
         pass
 
-    cwt_path = tmp_path / f"{sample_name}.cwt.json"
+    cwt_path = tmp_path / f"{sample_name}{Suffix.CWT.value}"
     assert cwt_path.exists()
-    loaded_data = load_cwt_visualization_json(cwt_path)
+    loaded_data = CWT.read(paths)
     assert loaded_data["sample_name"] == sample_name
     assert loaded_data["total_cells"] >= 1
     assert "circles" in loaded_data
@@ -537,9 +514,7 @@ def test_single_sample_measurement_returns_cwt_data(default_config):
 
 
 def test_format_cwt_tooltip():
-    from napari_roxas_ai._measurements._single_sample_measurements import (
-        format_cwt_tooltip,
-    )
+    from napari_roxas_ai._workspace.cwt_tooltips import format_cwt_tooltip
 
     # 1. Included circle
     inc_circle = {
@@ -579,7 +554,7 @@ def test_format_cwt_tooltip():
 
 def test_calculate_cwt_tooltip_pos():
     from qtpy.QtCore import QPoint
-    from napari_roxas_ai._measurements._single_sample_measurements import (
+    from napari_roxas_ai._workspace.cwt_tooltips import (
         calculate_cwt_tooltip_pos,
         format_cwt_tooltip,
     )
@@ -644,9 +619,7 @@ def test_on_cwt_mouse_move(make_napari_viewer):
     from unittest.mock import patch
     from qtpy.QtCore import QPoint
     from qtpy.QtWidgets import QToolTip
-    from napari_roxas_ai._measurements._single_sample_measurements import (
-        on_cwt_mouse_move,
-    )
+    from napari_roxas_ai._workspace.cwt_tooltips import on_cwt_mouse_move
 
     viewer = make_napari_viewer()
     cwt_data = {
@@ -664,12 +637,12 @@ def test_on_cwt_mouse_move(make_napari_viewer):
         ],
     }
 
-    shapes_layer = viewer.add_shapes(
-        [np.array([[90, 90], [90, 110], [110, 110], [110, 90]])],
-        shape_type="ellipse",
-        name="sample_01.cwt_circles",
-        metadata={"cwt_data": cwt_data},
-    )
+    # The circles are the sample's, drawn by the workspace
+    sample = run_to_end(Sample.read(SamplePaths("sample_01")))
+    Workspace.of(viewer).show(sample)
+    sample.set_content(CWT, cwt_data)
+    shapes_layer = Workspace.of(viewer).find(Kind.CWT_CIRCLES)
+    assert shapes_layer is not None
 
     class FakeEvent:
         def __init__(self, position):
@@ -715,24 +688,16 @@ def test_on_cwt_mouse_move(make_napari_viewer):
         assert not mock_show.called
 
 
-def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, monkeypatch):
+def test_a_shown_sample_shows_its_cwt_circles(
+    make_napari_viewer, tmp_path, monkeypatch
+):
     from copy import deepcopy
-    from napari_roxas_ai._loading import _samples_loading_widget as loader_module
-    from napari_roxas_ai._loading._samples_loading_widget import SamplesLoadingWidget
-    from napari_roxas_ai._measurements import save_cwt_visualization_json
     from napari_roxas_ai._settings import DEFAULT_SETTINGS
 
-    viewer = make_napari_viewer()
-    loader = SamplesLoadingWidget(viewer)
-    loader.project_directory = str(tmp_path)
-
     sample_name = "sample_test"
-    cwt_file = tmp_path / f"{sample_name}.cwt.json"
+    paths = SamplePaths((tmp_path / sample_name).as_posix())
     cwt_data = {
         "sample_name": sample_name,
-        "sample_interval": 50,
-        "total_cells": 10,
-        "sampled_cells_count": 1,
         "circles": [
             {
                 "cell_id": 1,
@@ -745,49 +710,40 @@ def test_samples_loading_widget_cwt_circles_layer(make_napari_viewer, tmp_path, 
             }
         ],
     }
-    save_cwt_visualization_json(cwt_file, cwt_data)
+    CELLS.write(paths, np.zeros((50, 50), dtype=np.uint8))
+    CWT.write(paths, cwt_data)
 
     settings_dict = deepcopy(DEFAULT_SETTINGS)
-    settings_dict["cwt_visualization"]["enabled"] = True
 
     def mock_get(self, key, default=None):
-        parts = key.split(".")
         val = settings_dict
-        for p in parts:
+        for p in key.split("."):
             if isinstance(val, dict) and p in val:
                 val = val[p]
             else:
                 return default
         return val
 
-    monkeypatch.setattr(loader_module.SettingsManager, "get", mock_get)
+    monkeypatch.setattr(SettingsManager, "get", mock_get)
 
-    # Add a cells layer to match
-    viewer.add_labels(
-        np.zeros((50, 50), dtype=np.uint8),
-        name=f"{sample_name}.cells",
-        metadata={"sample_name": sample_name},
-    )
+    # Shown with the sample, above its other layers
+    viewer = make_napari_viewer()
+    workspace = Workspace.of(viewer)
+    workspace.show(run_to_end(Sample.read(paths)))
+    assert [layer.name for layer in viewer.layers] == [
+        f"{sample_name}.cells",
+        f"{sample_name}.cwt_circles",
+    ]
+    assert len(viewer.layers[f"{sample_name}.cwt_circles"].data) == 1
 
-    class FakeSelect:
-        value = [sample_name]
+    # Gone with them
+    workspace.close()
+    assert len(viewer.layers) == 0
 
-    loader._sample_select_widget = FakeSelect()
-
-    # Trigger loading finished
-    loader._on_sample_loading_finished()
-
-    cwt_layer_name = f"{sample_name}.cwt_circles"
-    assert cwt_layer_name in viewer.layers
-    cwt_layer = viewer.layers[cwt_layer_name]
-    assert len(cwt_layer.data) == 1
-    assert cwt_layer.metadata["sample_name"] == sample_name
-
-    # Test when disabled in settings: layer should not be loaded
-    viewer.layers.remove(cwt_layer)
+    # Not shown when disabled in the settings
     settings_dict["cwt_visualization"]["enabled"] = False
-    loader._on_sample_loading_finished()
-    assert cwt_layer_name not in viewer.layers
+    workspace.show(run_to_end(Sample.read(paths)))
+    assert workspace.find(Kind.CWT_CIRCLES) is None
 
 
 def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
@@ -795,18 +751,14 @@ def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
 
     viewer = make_napari_viewer()
     sample_name = "sample_test"
+    ws = Workspace.of(viewer)
+    sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / sample_name))))
+    ws.show(sample)
 
-    cells_layer = viewer.add_labels(
-        np.zeros((50, 50), dtype=np.uint8),
-        name=f"{sample_name}.cells",
-        metadata={"sample_name": sample_name},
-    )
-    cwt_layer = viewer.add_shapes(
-        [np.array([[5, 5], [5, 15], [15, 15], [15, 5]])],
-        shape_type="ellipse",
-        name=f"{sample_name}.cwt_circles",
-        metadata={"sample_name": sample_name},
-    )
+    show(viewer, CELLS, np.zeros((50, 50), dtype=np.uint8))
+    circle = {"center_yx": [10.0, 10.0], "radius_px": 5.0}
+    sample.set_content(CWT, {"circles": [circle]})
+    cwt_layer = ws.find(Kind.CWT_CIRCLES)
 
     editor = CellsLayerEditorWidget(viewer)
     editor._edition_mode_choice.value = "Raster"
@@ -819,34 +771,28 @@ def test_cells_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     editor._cancel_cells_geometries()
     assert cwt_layer.visible
 
-    # 3. Edit again and Apply: CWT circles layer should be removed from viewer
+    # 3. Edit again and Apply: the circles are kept (out of date if the
+    # cells changed) and shown again
     editor._edit_cells_geometries()
     editor._apply_cells_geometries()
-    assert f"{sample_name}.cwt_circles" not in viewer.layers
+    assert sample.content(CWT) == {"circles": [circle]}
+    assert ws.find(Kind.CWT_CIRCLES) is cwt_layer
+    assert cwt_layer.visible
 
 
-def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer):
+def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer, tmp_path):
     from napari_roxas_ai._edition._rings_layer_editor import RingsLayerEditorWidget
 
     viewer = make_napari_viewer()
     sample_name = "sample_test"
+    sample = run_to_end(Sample.read(SamplePaths(str(tmp_path / sample_name))))
+    Workspace.of(viewer).show(sample)
 
-    rings_layer = viewer.add_labels(
-        np.zeros((50, 50), dtype=np.uint8),
-        name=f"{sample_name}.rings",
-        metadata={"sample_name": sample_name, "rings_outmost_complete_year": 2020},
-        features=pd.DataFrame({
-            "RBXY": [[[0.0, 0.0], [0.0, 49.0]], [[25.0, 0.0], [25.0, 49.0]]],
-            "YEAR": [2019, 2020],
-            "enabled": [True, True],
-        }),
+    rings_layer = show(viewer, RINGS, Rings.of(pd.DataFrame({'RBXY': [[[0.0, 0.0], [0.0, 49.0]], [[25.0, 0.0], [25.0, 49.0]]], 'YEAR': [2019, 2020], 'enabled': [True, True]}), (50, 50)))
+    sample.set_content(
+        CWT, {"circles": [{"center_yx": [10.0, 10.0], "radius_px": 5.0}]}
     )
-    cwt_layer = viewer.add_shapes(
-        [np.array([[5, 5], [5, 15], [15, 15], [15, 5]])],
-        shape_type="ellipse",
-        name=f"{sample_name}.cwt_circles",
-        metadata={"sample_name": sample_name},
-    )
+    cwt_layer = Workspace.of(viewer).find(Kind.CWT_CIRCLES)
 
     editor = RingsLayerEditorWidget(viewer)
 
@@ -858,58 +804,3 @@ def test_rings_editor_cwt_circles_lifecycle(make_napari_viewer):
     editor._cancel_rings_geometries()
     editor._restore_original_visibility()
     assert cwt_layer.visible
-
-
-def test_write_cells_file_deletes_stale_cwt_json(tmp_path, monkeypatch):
-    from copy import deepcopy
-    from napari_roxas_ai._writer import _writer as writer_module
-    from napari_roxas_ai._writer._writer import write_cells_file
-    from napari_roxas_ai._measurements import save_cwt_visualization_json
-    from napari_roxas_ai._settings import DEFAULT_SETTINGS
-
-    settings_dict = deepcopy(DEFAULT_SETTINGS)
-    settings_dict["project_directory"] = str(tmp_path)
-
-    def mock_get(self, key, default=None):
-        parts = key.split(".")
-        val = settings_dict
-        for p in parts:
-            if isinstance(val, dict) and p in val:
-                val = val[p]
-            else:
-                return default
-        return val
-
-    monkeypatch.setattr(writer_module.SettingsManager, "get", mock_get)
-
-    sample_name = "sample_01"
-    sample_stem_path = sample_name
-    cwt_file = tmp_path / f"{sample_name}.cwt.json"
-    save_cwt_visualization_json(cwt_file, {"sample_name": sample_name, "circles": []})
-    assert cwt_file.exists()
-
-    data = np.zeros((20, 20), dtype=np.uint8)
-
-    # 1. Write cells with empty features (e.g. after manual editing without measurements) -> should delete stale .cwt.json
-    meta_empty = {
-        "metadata": {
-            "sample_name": sample_name,
-            "sample_stem_path": sample_stem_path,
-        },
-        "features": pd.DataFrame(),
-    }
-    write_cells_file(str(tmp_path / f"{sample_name}.cells.png"), data, meta_empty)
-    assert not cwt_file.exists()
-
-    # 2. Write cells with valid features -> should preserve .cwt.json if present
-    save_cwt_visualization_json(cwt_file, {"sample_name": sample_name, "circles": []})
-    assert cwt_file.exists()
-    meta_with_features = {
-        "metadata": {
-            "sample_name": sample_name,
-            "sample_stem_path": sample_stem_path,
-        },
-        "features": pd.DataFrame({"id": [1], "area": [10.0]}),
-    }
-    write_cells_file(str(tmp_path / f"{sample_name}.cells.png"), data, meta_with_features)
-    assert cwt_file.exists()

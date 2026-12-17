@@ -24,6 +24,7 @@ from qtpy.QtWidgets import (
 )
 
 from napari_roxas_ai._reader._crossdating_reader import read_crossdating_file
+from napari_roxas_ai._workspace.file_names import CROSSDATING
 
 
 def is_crossdating_file(file_path: str, allowed_extensions: Optional[List[str]] = None) -> bool:
@@ -78,8 +79,7 @@ def is_crossdating_output_file(file_path: str) -> bool:
     bool
         True if the file is a crossdating output file.
     """
-    file_name = Path(file_path).name.lower()
-    return "crossdating" in file_name
+    return Path(file_path).name.lower().endswith(CROSSDATING.lower())
 
 
 DEFAULT_CROSSDATING_TEXT_EXTENSIONS = [".rwl", ".tuc", ".txt"]
@@ -95,7 +95,6 @@ class CrossdatingSelectionDialog(QDialog):
         project_directory: str,
         text_file_extensions: Optional[List[str]] = None,
         project_file_path: str = "",
-        crossdating_file_extension: str = ".crossdating.txt",
         parent=None,
     ):
         """
@@ -109,14 +108,11 @@ class CrossdatingSelectionDialog(QDialog):
             List of file extensions to consider as crossdating text files (defaults to .rwl, .tuc, .txt)
         project_file_path : str
             Path to the project crossdating file (to exclude from selection)
-        crossdating_file_extension : str
-            The file extension for crossdating files (defaults to .crossdating.txt)
         parent : QWidget, optional
             Parent widget
         """
         super().__init__(parent)
         self.project_directory = project_directory
-        self.crossdating_file_extension = crossdating_file_extension
         if text_file_extensions is None:
             self.text_file_extensions = DEFAULT_CROSSDATING_TEXT_EXTENSIONS
         else:
@@ -180,7 +176,7 @@ class CrossdatingSelectionDialog(QDialog):
         self.prefix_input.setToolTip(
             'Add a project-specific prefix, otherwise "rings_series" will be used'
         )
-        self.extension_label = QLabel(self.crossdating_file_extension)
+        self.extension_label = QLabel(CROSSDATING)
         prefix_layout.addWidget(prefix_label)
         prefix_layout.addWidget(self.prefix_input)
         prefix_layout.addWidget(self.extension_label)
@@ -274,8 +270,8 @@ class CrossdatingSelectionDialog(QDialog):
         if not raw_prefix:
             raw_prefix = "rings_series"
         # If user accidentally included extension in the prefix input, strip it
-        if raw_prefix.endswith(self.crossdating_file_extension):
-            raw_prefix = raw_prefix[:-len(self.crossdating_file_extension)]
+        if raw_prefix.endswith(CROSSDATING):
+            raw_prefix = raw_prefix[:-len(CROSSDATING)]
         elif raw_prefix.endswith(".txt") or raw_prefix.endswith(".rwl") or raw_prefix.endswith(".tuc"):
             raw_prefix = Path(raw_prefix).stem
 
@@ -297,13 +293,12 @@ class CrossdatingSelectionDialog(QDialog):
 
     def get_output_filename(self) -> str:
         """Return the full output filename with extension."""
-        return f"{self.selected_prefix}{self.crossdating_file_extension}"
+        return f"{self.selected_prefix}{CROSSDATING}"
 
 
 def process_crossdating_files(
     project_directory: str,
-    crossdating_file_extension: str,
-    text_file_extensions: List[str],
+    text_file_extensions: Optional[List[str]] = None,
 ) -> Optional[pd.DataFrame]:
     """
     Process crossdating files by creating or updating a project crossdating file.
@@ -312,9 +307,7 @@ def process_crossdating_files(
     ----------
     project_directory : str
         The project directory
-    crossdating_file_extension : str
-        The file extension for crossdating files
-    text_file_extensions : List[str]
+    text_file_extensions : List[str], optional
         List of file extensions to consider as text files
 
     Returns
@@ -326,7 +319,6 @@ def process_crossdating_files(
     dialog = CrossdatingSelectionDialog(
         project_directory=project_directory,
         text_file_extensions=text_file_extensions,
-        crossdating_file_extension=crossdating_file_extension,
     )
 
     result = dialog.exec_()
@@ -395,7 +387,7 @@ def merge_crossdating_files(
     """
     Read and merge multiple crossdating files to replace or update the existing target.
 
-    Existing crossdating output files (e.g., *.crossdating.txt) are assumed to be
+    Existing crossdating output files (``*<CROSSDATING>``) are assumed to be
     already scaled in micrometers (scaling factor 1.0). Raw input files (.rwl, .tuc,
     standard .txt) are scaled using the provided `scaling_factor`.
 

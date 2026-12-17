@@ -177,16 +177,25 @@ SAMPLE_DATA = Asset(
     label="Sample data",
     archive="sample_data",
     directory=PACKAGE_PATH / "_sample_data" / "sample_data",
-    required=tuple(
-        f"conifer_sample/conifer_sample.{suffix}"
-        for suffix in (
-            "scan.jpg",
-            "cells.png",
-            "cells_table.txt",
-            "rings.tif",
-            "rings_table.txt",
-            "metadata.json",
-        )
+    # Today's names (see _workspace.file_names, not imported: it loads the
+    # workspace; test_sample_data checks they match)
+    required=(
+        *(
+            f"conifer_sample/conifer_sample{suffix}"
+            for suffix in (
+                ".rxs.jpg",
+                ".cells.png",
+                ".cells_data.csv",
+                ".rings.svg",
+                ".rings_data.csv",
+                ".cwt.json",
+                ".metadata.json",
+                ".annotated.jpg",
+                ".xdated_series.jpg",
+            )
+        ),
+        # The crossdating series the sample is dated against
+        "conifer_sample/conifer_series.xdating.txt",
     ),
 )
 

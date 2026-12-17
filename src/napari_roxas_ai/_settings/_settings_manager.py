@@ -84,59 +84,6 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
             },
         ]
     },
-    # File extension settings
-    "file_extensions": {
-        "scan_file_extension": [
-            ".scan",
-            ".jpg",
-        ],  # Parts of scan file extension
-        "metadata_file_extension": [
-            ".metadata",
-            ".json",
-        ],  # Parts of metadata file extension
-        "cells_file_extension": [
-            ".cells",
-            ".png",
-        ],  # Parts of cells file extension
-        "cells_table_file_extension": [
-            ".cells_table",
-            ".csv",
-        ],  # And those of the cells table
-        "rings_file_extension": [
-            ".rings",
-            ".tif",
-        ],  # Parts of rings file extension
-        "rings_table_file_extension": [
-            ".rings_table",
-            ".csv",
-        ],  # And those of the rings table
-        "crossdating_file_extension": [
-            ".crossdating",
-            ".txt",
-        ],  # Parts of tucson file extension
-        "roxas_file_extensions": [
-            ".scan",
-            ".cells",
-            ".rings",
-            ".metadata",
-        ],  # roxas file extensions
-        "image_file_extensions": [
-            ".jpg",
-            ".jpeg",
-            ".png",
-            ".tif",
-            ".tiff",
-            ".bmp",
-            ".jp2",
-        ],  # Supported image file extensions
-        "text_file_extensions": [
-            ".rwl",  # for tucson files
-            ".tuc",  # for tucson files
-            ".txt",
-            ".csv",
-            ".tsv",
-        ],  # Supported text file extensions
-    },
     "assets": {
         # Where the models and sample data are downloaded from; {version} is
         # the plugin version, {archive} the archive name (e.g. cells_models)
@@ -411,6 +358,9 @@ def _migrate_legacy_settings(stored: Dict[str, Any]) -> Dict[str, Any]:
     dictionary, carrying the user's values over to the current names.
     """
     migrated = deepcopy(stored)
+
+    # File names are fixed (``_workspace.file_names``): no longer settings
+    migrated.pop("file_extensions", None)
 
     measurements = migrated.get("measurements")
     if isinstance(measurements, dict):

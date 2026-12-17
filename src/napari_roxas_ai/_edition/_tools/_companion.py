@@ -1,5 +1,7 @@
 from qtpy.QtCore import QTimer
 
+from napari_roxas_ai._workspace import Kind, Workspace
+
 # Companion layer -> its owner (until released)
 _OWNERS: dict = {}
 # Owner -> its companions, bottom to top (until released)
@@ -125,7 +127,7 @@ class CompanionLayer:
         active = layers.selection.active
         anchor = self._anchor()
         index = layers.index(anchor) + 1 if anchor in layers else 0
-        layers.insert(index, self._layer)
+        Workspace.of(self._viewer).add(Kind.OVERLAY, self._layer, index=index)
         if active is not None and active in layers:
             layers.selection.active = active
 

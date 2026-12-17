@@ -3,7 +3,7 @@ Running background jobs from widgets (Qt).
 
 ex:
 handle = get_runner().submit(
-    Job("Saving", save_layers, args=(snapshots,), tags={JobTag.SAVING}),
+    Job("Saving", save_sample, args=(snapshot,), tags={JobTag.SAVING}),
     on_result=self._on_saved,
     on_finished=self._restore_ui,  # always runs
 )

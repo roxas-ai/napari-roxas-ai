@@ -4,18 +4,14 @@ Based on code by GitHub user triyan-b https://github.com/triyan-b
 Refactored and adapted to large images by github user tha-santacruz https://github.com/tha-santacruz
 """
 
-import ast
-import json
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 
 import cv2
 import numpy as np
 import pandas as pd
-from PIL import Image
 from rasterio import features
 
-from napari_roxas_ai._utils._metadata_keys import sanitize_metadata_floats
+from napari_roxas_ai._utils._rounding import round_floats
 
 
 class SampleAnalyzer:
@@ -921,9 +917,7 @@ class SampleAnalyzer:
             "sampled_cells_count": sampled_cells_count,
             "circles": circles,
         }
-        self.cwt_visualization_data = sanitize_metadata_floats(
-            data, default_decimals=2
-        )
+        self.cwt_visualization_data = round_floats(data, 2)
         return self.cwt_visualization_data
 
     def get_cwt_visualization_data(
@@ -1600,80 +1594,3 @@ class SampleAnalyzer:
         self.analyze_rings()
 
         return self.cells_table, self.rings_table
-
-
-def save_cwt_visualization_json(
-    path: Union[str, Path], data: Dict[str, Any]
-) -> None:
-    """Save CWT circle visualization metadata to a JSON file."""
-    file_path = Path(path)
-    file_path.parent.mkdir(parents=True, exist_ok=True)
-    sanitized_data = sanitize_metadata_floats(data, default_decimals=2)
-    with open(file_path, "w", encoding="utf-8") as f:
-        json.dump(sanitized_data, f, indent=2)
-
-
-def load_cwt_visualization_json(
-    path: Union[str, Path]
-) -> Dict[str, Any]:
-    """Load CWT circle visualization metadata from a JSON file."""
-    file_path = Path(path)
-    if not file_path.exists():
-        raise FileNotFoundError(
-            f"CWT visualization file not found: {file_path}"
-        )
-    with open(file_path, "r", encoding="utf-8") as f:
-        return json.load(f)
-
-
-if __name__ == "__main__":
-    # Example configuration with updated high-precision pixels_per_um factor
-    # for improved year resolution and scaling accuracy.
-    CONFIG = {
-        "pixels_per_um": 2.267574,
-        "cluster_dbl_cwt_threshold": 3,  # µm
-        "smoothing_kernel_size": 1,
-        "relwidth_cwt_integration": 0.75,
-        "tangential_angle": 0,  # Assuming vertical orientation
-        "lower_limit_cwt_iqr_multiplier": 1.5,
-        "upper_limit_cwt_iqr_multiplier": 3.0,
-        "opposite_cwt_ratio_limit": 1.5,
-        "opposite_cwt_percentile_exception": 0.6,
-        "adjacent_cwt_ratio_limit": 3.0,
-    }
-
-    import argparse
-
-    parser = argparse.ArgumentParser(
-        description="Analyze wood cell segmentation images"
-    )
-    parser.add_argument(
-        "input",
-        type=Path,
-        help="Stem path to the sample image (without suffixes)",
-    )
-    args = parser.parse_args()
-
-    sample_path = Path(args.input)
-
-    with Image.open(
-        sample_path.with_suffix("".join(sample_path.suffixes) + ".cells.png")
-    ) as img:
-        cells_array = np.array(img).astype("uint8")
-
-    rings_table = pd.read_csv(
-        sample_path.with_suffix(
-            "".join(sample_path.suffixes) + ".rings_table.txt"
-        ),
-        sep="\t",
-        index_col=0,
-        converters={"RBXY": ast.literal_eval},
-    )
-
-    # Initialize the analyzer
-    analyzer = SampleAnalyzer(CONFIG, cells_array, rings_table)
-    # Perform analysis
-    cells_table, rings_table = analyzer.analyze_sample()
-
-    print(cells_table.head())
-    print(rings_table.head())

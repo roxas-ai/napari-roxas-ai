@@ -3,12 +3,15 @@ import pandas as pd
 import pytest
 from napari.layers import Shapes
 
+from napari_roxas_ai._workspace import RINGS, Rings, SCAN
+from napari_roxas_ai._jobs import run_to_end
+from napari_roxas_ai._tests._sample_state import as_saved, show
 from napari_roxas_ai._edition import _rings_layer_editor
 from napari_roxas_ai._edition._rings_layer_editor import (
     UNDO_HISTORY_LIMIT,
     RingsLayerEditorWidget,
-    rearrange_coordinates,
 )
+from napari_roxas_ai._utils._rings_geometry import rearrange_coordinates
 from napari_roxas_ai._edition._tools import (
     DELETE,
     UNDO,
@@ -19,7 +22,26 @@ from napari_roxas_ai._edition._tools import (
 
 
 def _add_rings_layer(viewer):
-    """Add a rings layer with three horizontal ring boundaries."""
+    """Add a rings layer with three horizontal ring boundaries, of the open
+    sample (opened with the outmost year 2002 if none is), as if loaded: the
+    sample is saved."""
+    from napari_roxas_ai._workspace import (
+        Key,
+        Kind,
+        Sample,
+        SampleMetadata,
+        SamplePaths,
+        Workspace,
+    )
+
+    workspace = Workspace.of(viewer)
+    if workspace.sample is None:
+        workspace.show(
+            Sample(
+                SamplePaths("sample"),
+                SampleMetadata({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2002}),
+            )
+        )
     shape = (60, 50)
     features = pd.DataFrame(
         {
@@ -32,12 +54,10 @@ def _add_rings_layer(viewer):
             "enabled": [False, True, True],
         }
     )
-    return viewer.add_labels(
-        np.zeros(shape, dtype=np.int32),
-        name="sample.rings",
-        features=features,
-        metadata={"rings_outmost_complete_year": 2002},
-    )
+    layer = show(viewer, RINGS, Rings.of(features, shape))
+    # As loaded: saved
+    as_saved(workspace.sample)
+    return layer
 
 
 def _toolbar(widget):
@@ -100,7 +120,6 @@ def test_ui_visibility_idle_and_editing(make_napari_viewer):
     # Idle mode
     assert widget._edit_rings_geometries_button.visible
     assert widget._last_year_row.visible
-    assert widget._save_all_layers_button.visible
     assert widget._visual_crossdating_button.visible
     assert not widget._apply_rings_geometries_button.visible
     assert not widget._edit_tools.visible
@@ -108,7 +127,6 @@ def test_ui_visibility_idle_and_editing(make_napari_viewer):
     # Editing mode
     widget._edit_rings_geometries()
     assert not widget._edit_rings_geometries_button.visible
-    assert not widget._save_all_layers_button.visible
     assert not widget._visual_crossdating_button.visible
     assert widget._cancel_rings_geometries_button.visible
     assert widget._apply_rings_geometries_button.visible
@@ -119,7 +137,6 @@ def test_ui_visibility_idle_and_editing(make_napari_viewer):
 
     # Back to idle mode
     widget._cancel_rings_geometries()
-    assert widget._save_all_layers_button.visible
     assert widget._visual_crossdating_button.visible
     assert not widget._edit_tools.visible
 
@@ -456,85 +473,24 @@ def test_open_visual_crossdating_again_shows_the_same_popup(
     assert [n for n in viewer.window.dock_widgets if n.startswith("7 - Visual crossdating")] == names
 
 
-def test_save_all_layers_without_layers_reenables_buttons(
-    make_napari_viewer, monkeypatch
-):
-    viewer = make_napari_viewer()
-    widget = RingsLayerEditorWidget(viewer)
+def test_update_layer_year_leaves_the_sample_unsaved(make_napari_viewer):
+    """The new year is saved by Save, which redraws the reference plot;
+    the ring boundaries are the same."""
+    from napari_roxas_ai._tests._sample_state import redrawn, unsaved
+    from napari_roxas_ai._workspace import METADATA, Workspace
 
-    messages = []
-    monkeypatch.setattr(
-        "napari_roxas_ai._saving._actions.show_info", messages.append
-    )
-
-    widget._save_all_layers()
-
-    assert widget._save_all_layers_button.enabled
-    assert widget._edit_rings_geometries_button.enabled
-    assert messages == ["No rings or cells layers to save"]
-
-
-def test_save_all_layers_shows_hint_when_completed(
-    make_napari_viewer, qtbot, monkeypatch, tmp_path
-):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
+    workspace = Workspace.of(viewer)
+    sample = workspace.sample
     widget = RingsLayerEditorWidget(viewer)
-
-    written = []
-    monkeypatch.setattr(
-        "napari_roxas_ai._saving._operations.write_single_layer",
-        lambda path, data, kwargs, **options: written.append(path),
-    )
-    from napari_roxas_ai._saving import _actions
-
-    saving_settings = _actions.settings
-    original_get = saving_settings.get
-    monkeypatch.setattr(
-        saving_settings,
-        "get",
-        lambda key: (
-            str(tmp_path) if key == "project_directory" else original_get(key)
-        ),
-    )
-    messages = []
-    monkeypatch.setattr(_actions, "show_info", messages.append)
-
-    widget._save_all_layers_button._button.native.click()
-    qtbot.wait_until(
-        lambda: not widget._save_all_layers_button.is_busy, timeout=20000
-    )
-
-    assert len(written) == 1
-    assert messages == ["Saved rings layer."]
-
-    # Saved: nothing left to save
-    widget._save_all_layers()
-    assert len(written) == 1
-    assert messages == ["Saved rings layer.", "No unsaved changes in cells or rings layers."]
-
-
-def test_update_layer_year_redraws_annotated_image_and_marks_dirty(
-    make_napari_viewer, monkeypatch
-):
-    viewer = make_napari_viewer()
-    layer = _add_rings_layer(viewer)
-    layer.metadata["sample_stem_path"] = "sample"
-    layer.metadata["_is_dirty"] = False
-    widget = RingsLayerEditorWidget(viewer)
-
-    annotated_calls = []
-    monkeypatch.setattr(
-        _rings_layer_editor,
-        "save_layers_annotated_image",
-        lambda layers, stem: annotated_calls.append((layers, stem)),
-    )
 
     widget._last_year_spinbox.value = 2010
     widget._update_layer_year()
 
-    assert layer.metadata["_is_dirty"] is True
-    assert annotated_calls == [(viewer.layers, "sample")]
+    assert unsaved(sample) == {METADATA}
+    # Without a scan, no annotated image
+    assert redrawn(workspace) == {"reference_plot"}
 
 
 def test_undo_history_keeps_only_last_edits(make_napari_viewer, qtbot):
@@ -672,6 +628,32 @@ def test_removing_session_layer_cancels_edit_session(
     assert not widget._edit_tools.visible
 
 
+def test_the_rings_are_edited_with_their_layer_removed(
+    make_napari_viewer, qtbot
+):
+    """The layer only shows the rings: the sample still has them, and
+    applying shows them again."""
+    from napari_roxas_ai._workspace import Kind, Workspace
+
+    viewer = make_napari_viewer()
+    rings_layer = _add_rings_layer(viewer)
+    sample = Workspace.of(viewer).sample
+    image_shape = sample.content(RINGS).image_shape
+    show(viewer, SCAN, np.zeros(image_shape, dtype=np.uint8))
+    as_saved(sample)  # removing a layer asks nothing
+    viewer.layers.remove(rings_layer)
+    widget = RingsLayerEditorWidget(viewer)
+    widget.show()
+
+    widget._edit_rings_geometries()
+    assert widget._is_editing
+    assert len(Workspace.of(viewer).find(Kind.RINGS_EDIT).data) == 3
+    widget._apply_rings_geometries()
+
+    assert len(sample.content(RINGS).boundaries) == 3
+    assert Workspace.of(viewer).find(Kind.RINGS) is not None
+
+
 def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot):
     viewer = make_napari_viewer()
     _add_rings_layer(viewer)
@@ -686,6 +668,21 @@ def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot):
     assert "Rings Modification" not in viewer.layers
     assert not widget._is_editing
     assert widget._edit_rings_geometries_button.visible
+
+
+def test_a_closed_editor_ignores_a_new_sample(make_napari_viewer, qtbot):
+    from qtpy.QtCore import QCoreApplication, QEvent
+
+    from napari_roxas_ai._workspace import Workspace
+
+    viewer = make_napari_viewer()
+    widget = RingsLayerEditorWidget(viewer)
+    # Closed: its Qt objects are deleted, the Python widget lives on
+    widget.native.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    _add_rings_layer(viewer)  # a new sample: the workspace changes
+    Workspace.of(viewer).close()
 
 
 # -- The tools panel of the ring editor --
@@ -983,3 +980,67 @@ def test_deleted_rings_are_forgotten_once_changed_elsewhere(make_napari_viewer):
     _toolbar(widget)._buttons["vertex_insert"].click()
 
     assert edit_layer.selected_data == set()
+
+
+def test_update_layer_year_sets_the_year_on_the_sample(
+    make_napari_viewer, monkeypatch, tmp_path
+):
+    from napari_roxas_ai._workspace import Key, Sample, SamplePaths, Workspace
+
+    viewer = make_napari_viewer()
+    paths = SamplePaths(str(tmp_path / "sample"))
+    sample = run_to_end(Sample.read(paths))
+    Workspace.of(viewer).show(sample)
+    _add_rings_layer(viewer)
+    widget = RingsLayerEditorWidget(viewer)
+
+    widget._last_year_spinbox.value = 2010
+    widget._update_layer_year()
+
+    assert sample.metadata[Key.RINGS_OUTMOST_COMPLETE_YEAR] == 2010
+
+
+def test_year_spinbox_follows_the_sample(make_napari_viewer):
+    """A year set elsewhere (e.g. crossdating) shows in the editor."""
+    from napari_roxas_ai._workspace import Key, Workspace
+
+    viewer = make_napari_viewer()
+    _add_rings_layer(viewer)
+    widget = RingsLayerEditorWidget(viewer)
+    assert widget._last_year_spinbox.value == 2002
+
+    Workspace.of(viewer).sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 1990})
+
+    assert widget._last_year_spinbox.value == 1990
+
+
+def test_rings_drawn_from_scratch_are_made_from_the_scan(make_napari_viewer):
+    from napari_roxas_ai._workspace import (
+        SCAN,
+        Key,
+        Kind,
+        Sample,
+        SamplePaths,
+        Workspace,
+    )
+    from napari_roxas_ai._workspace.files import RINGS, Rings
+
+    viewer = make_napari_viewer()
+    workspace = Workspace.of(viewer)
+    workspace.show(run_to_end(Sample.read(SamplePaths("sample"))))
+    show(viewer, SCAN, np.zeros((60, 50), dtype=np.uint8))
+    widget = RingsLayerEditorWidget(viewer)
+    widget.show()
+    widget._edit_rings_geometries()
+    viewer.layers["Rings Modification"].data = [BENT_RINGS[0].copy()]
+
+    widget._apply_rings_geometries()
+
+    sample = workspace.sample
+    assert workspace.find(Kind.RINGS) is not None
+    assert sample.metadata[Key.BUILT_FROM]["rings"] == {
+        "scan": sample.fingerprint(SCAN)
+    }
+    assert sample.fingerprint(RINGS) == RINGS.fingerprint(
+        Rings.of(workspace.find(Kind.RINGS).features)
+    )

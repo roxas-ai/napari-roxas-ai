@@ -56,7 +56,17 @@ try:
 except ImportError:
     pass
 
-__version__ = "0.2.2"
+# napari fixes for the whole viewer (see _napari_patches); each is applied
+# only for the napari version it was written against
+from ._napari_patches import (
+    apply_labels_colormap_patch,
+    apply_shapes_patches,
+)
+
+apply_shapes_patches()
+apply_labels_colormap_patch()
+
+__version__ = "0.2.3"
 
 # Public attribute name -> submodule that defines it.
 # Mirrors the ``python_name`` references in napari.yaml and the previous
@@ -72,14 +82,11 @@ _LAZY_IMPORTS = {
     "open_project_directory_dialog": "._project_directory",
     "open_user_documentation": "._docs",
     "update_assets": "._assets_files",
-    "napari_get_reader": "._reader",
     "load_sample_data": "._sample_data",
     "SamplesSavingWidget": "._saving",
     "BatchSampleSegmentationWidget": "._segmentation",
     "SingleSampleSegmentationWidget": "._segmentation",
     "SettingsWidget": "._settings._settings_widget",
-    "write_multiple_layers": "._writer",
-    "write_single_layer": "._writer",
     "close_all_dock_widgets": ".shortcuts._shortcuts",
     "load_manual_editing_group": ".shortcuts._shortcuts",
     "load_batch_operations_group": ".shortcuts._shortcuts",
@@ -88,6 +95,24 @@ _LAZY_IMPORTS = {
 }
 
 __all__ = tuple(_LAZY_IMPORTS)
+
+
+def _convert_if_old(directory):
+    """Converts a project made by an older version once it is set as the
+    project directory (imported only then, so the package stays lazy).
+    Module level: the settings hold their listeners weakly."""
+    from ._legacy_projects import convert_if_old
+
+    convert_if_old(directory)
+
+
+def _register_project_conversion():
+    from ._settings import SettingsManager
+
+    SettingsManager().add_listener("project_directory", _convert_if_old)
+
+
+_register_project_conversion()
 
 
 def __getattr__(name):

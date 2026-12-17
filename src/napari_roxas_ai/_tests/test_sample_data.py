@@ -1,47 +1,42 @@
 import numpy as np
 
 from napari_roxas_ai._sample_data import load_sample_data
+from napari_roxas_ai._workspace import Workspace
 
 
-def test_load_sample_data(qapp):
-    # Downloads the sample data if missing, waiting in a Qt event loop
-    # Call the function to load sample data
-    sample_data = load_sample_data()
+def test_load_sample_data_opens_the_sample(
+    sample_data_dir, make_napari_viewer, sync_runner
+):
+    viewer = make_napari_viewer()
 
-    # Ensure we get a list with three elements
-    assert isinstance(sample_data, list), "Sample data should be a list"
-    assert len(sample_data) == 3, "Sample data should contain three elements"
+    # The workspace adds the layers, napari gets none
+    assert load_sample_data() == []
 
-    # Ensure each entry has the correct format: (data, metadata, layer_type)
-    for entry in sample_data:
-        assert (
-            isinstance(entry, tuple) and len(entry) == 3
-        ), "Each entry should be a tuple of (data, metadata, layer_type)"
+    sample = Workspace.of(viewer).sample
+    assert sample is not None and sample.name == "conifer_sample"
+    # From bottom to top: scan -> cells -> rings, then the CWT circles
+    assert [layer.name for layer in viewer.layers] == [
+        "conifer_sample.rxs",
+        "conifer_sample.cells",
+        "conifer_sample.rings",
+        "conifer_sample.cwt_circles",
+    ]
+    for layer in viewer.layers[:3]:
+        assert isinstance(layer.data, np.ndarray) and layer.data.size > 0
+    assert len(viewer.layers["conifer_sample.cwt_circles"].data) > 0
 
-        data, metadata, layer_type = entry
 
-        # Check data is a NumPy array and not empty
-        assert isinstance(
-            data, np.ndarray
-        ), "Image data should be a NumPy array"
-        assert data.size > 0, "Image data should not be empty"
+def test_load_sample_data_replaces_the_open_image(
+    sample_data_dir, make_napari_viewer, sync_runner
+):
+    viewer = make_napari_viewer()
+    load_sample_data()
+    sample = Workspace.of(viewer).sample
 
-        # Check metadata is a dictionary with a "name" key
-        assert isinstance(metadata, dict), "Metadata should be a dictionary"
-        assert "name" in metadata, "Metadata should contain a 'name' key"
+    assert load_sample_data() == []  # saved: a dialog would fail the test
 
-        # Ensure layer type is either "image" or "labels"
-        assert layer_type in {
-            "image",
-            "labels",
-        }, "Layer type should be 'image' or 'labels'"
-
-    # Ensure layer order from bottom to top: scan -> cells -> rings
-    assert sample_data[0][2] == "image" and "scan" in sample_data[0][1]["name"].lower()
-    assert sample_data[1][2] == "labels" and "cells" in sample_data[1][1]["name"].lower()
-    assert sample_data[2][2] == "labels" and "rings" in sample_data[2][1]["name"].lower()
-
-    print("All sample data tests passed!")
+    assert Workspace.of(viewer).sample is not sample
+    assert len(viewer.layers) == 4
 
 
 def test_load_sample_data_without_download_loads_nothing(monkeypatch):
@@ -54,3 +49,27 @@ def test_load_sample_data_without_download_loads_nothing(monkeypatch):
     )
 
     assert load_sample_data() == []
+
+
+def test_the_sample_data_has_todays_file_names():
+    # Written out in the registry (light to import): kept in step here
+    from napari_roxas_ai._assets_files import SAMPLE_DATA
+    from napari_roxas_ai._workspace.file_names import (
+        CROSSDATING,
+        SCAN_SUFFIX,
+        Suffix,
+    )
+
+    stem = "conifer_sample/conifer_sample"
+    assert set(SAMPLE_DATA.required) == {
+        f"{stem}{SCAN_SUFFIX}.jpg",
+        f"{stem}{Suffix.CELLS.value}",
+        f"{stem}{Suffix.CELLS_TABLE.value}",
+        f"{stem}{Suffix.RINGS.value}",
+        f"{stem}{Suffix.RINGS_TABLE.value}",
+        f"{stem}{Suffix.CWT.value}",
+        f"{stem}{Suffix.METADATA.value}",
+        f"{stem}{Suffix.ANNOTATED_IMAGE.value}",
+        f"{stem}{Suffix.REFERENCE_PLOT.value}",
+        f"conifer_sample/conifer_series{CROSSDATING}",
+    }

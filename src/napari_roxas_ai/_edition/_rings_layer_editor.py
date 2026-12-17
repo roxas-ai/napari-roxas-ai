@@ -10,18 +10,25 @@ from magicgui.widgets import Container, PushButton, SpinBox
 from napari.layers.base import ActionType
 from napari.utils.notifications import show_info, show_warning
 from qtpy.QtCore import QTimer
-from qtpy.QtWidgets import QMessageBox
 
-from napari_roxas_ai._job_runner import JobButton, JobHandle
-from napari_roxas_ai._saving import start_saving
 from napari_roxas_ai._settings import SettingsManager
-from napari_roxas_ai._utils import make_rings_colormap
-from napari_roxas_ai._writer._writer import save_layers_annotated_image
-from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
-from napari_roxas_ai._utils._callback_manager import (
-    register_layer_callback,
-    unregister_layer_callback,
+from napari_roxas_ai._workspace import (
+    RINGS,
+    SCAN,
+    Key,
+    Kind,
+    Rings,
+    Workspace,
+    built_from,
+    kind_of,
 )
+from napari_roxas_ai._utils._qt_alive import qt_alive
+from napari_roxas_ai._utils._rings_geometry import (
+    UNDATED_OUTMOST_YEAR,
+    rearrange_coordinates,
+    rings_features,
+)
+from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from ._tools import (
     DELETE,
@@ -62,22 +69,6 @@ RINGS_LAYOUT = [
         UNDO,
     ]
 ]
-
-
-def rearrange_coordinates(coords: list) -> list:
-    """
-    Rearrange coordinates from left to right if needed.
-    Args:
-        coords (list): List of coordinates.
-    Returns:
-        list: Rearranged coordinates.
-    """
-    if coords is None or len(coords) < 2:
-        return coords
-
-    if coords[0][1] > coords[-1][1]:
-        coords = coords[::-1]
-    return coords
 
 
 def _project_point_to_segment(
@@ -136,235 +127,6 @@ def _get_local_vertex_insertion_index(
     return insert_ind, dist
 
 
-def outside_rings_deletion(
-    rings_table: pd.DataFrame, shape: tuple
-) -> pd.DataFrame:
-    """
-    Delete rings that are outside the rings raster.
-    Args:
-        rings_table (pd.DataFrame): DataFrame containing the rings data.
-        shape (tuple): Shape of the image (height, width).
-    Returns:
-        pd.DataFrame: Updated rings table with only valid rings.
-    """
-
-    # Check if any point of the ring is inside the mask
-    for i, coords in rings_table["RBXY"].items():
-        coords = np.array(coords)
-        is_any_valid = np.any(
-            (coords[:, 0] >= 0)
-            & (coords[:, 0] <= shape[0])
-            & (coords[:, 1] >= 0)
-            & (coords[:, 1] <= shape[1])
-        )
-        if not is_any_valid:
-            rings_table.drop(i, inplace=True)
-    return rings_table
-
-
-def horizontal_rings_completion(coords: list, width: int) -> list:
-    """
-    This function takes a list of coordinates and a width, and ensures that the
-    coordinates start at (x, 0) and end at (x, width).
-    This allows to have complete rings across the entire width of the image.
-    Straight lines to the edges is not the best approximation, but it allows to avoid crossing rings resulting from other interpolations.
-    Args:
-        coords (list): List of coordinates.
-        width (int): Width of the image.
-    Returns:
-        list: Completed coordinates.
-    """
-    if hasattr(coords, "tolist"):
-        coords = coords.tolist()
-
-    if not coords:
-        return []
-
-    if coords[0][1] > 0:
-        coords = [[coords[0][0], 0]] + coords
-    if coords[-1][1] < width:
-        coords = coords + [[coords[-1][0], width]]
-    return coords
-
-
-def horizontal_rings_clipping(coords: list, shape: tuple) -> list:
-    """
-    Clip the coordinates of the rings to the image shape.
-    This ensures that all ring boundary vertices stay within the image boundaries.
-
-    Args:
-        coords (list): List of coordinates (y, x).
-        shape (tuple): Shape of the image (height, width).
-    Returns:
-        list: Clipped coordinates.
-    """
-    if not coords:
-        return []
-
-    coords = np.array(coords)
-
-    # Find the indices of points that are at or beyond the left (x<=0) and right (x>=width) boundaries
-    width = shape[1]
-    left_points = np.where(coords[:, 1] <= 0)[0]
-    right_points = np.where(coords[:, 1] >= width)[0]
-
-    # Safety check: if no points are at or beyond boundaries, use the full range.
-    # This can happen after a lasso-delete operation removes vertices near the image edges,
-    # leaving only internal points. We must avoid IndexError by checking if boundary indices exist.
-    start_idx = left_points[-1] if len(left_points) > 0 else 0
-    end_idx = right_points[0] + 1 if len(right_points) > 0 else len(coords)
-
-    # Slice the coordinates to only include the relevant range within the boundaries
-    coords = coords[start_idx:end_idx]
-
-    # Final safeguard: Ensure we don't operate on empty arrays and clip everything precisely to [0, shape]
-    if len(coords) > 0:
-        coords[:, 0] = np.clip(coords[:, 0], 0, shape[0])
-        coords[:, 1] = np.clip(coords[:, 1], 0, shape[1])
-
-    return coords.tolist()
-
-
-def calculate_polygon_area(coords: list, width: int) -> int:
-    """
-    This function calculates the number of pixels that would be drawn
-    for a polygon defined by the given coordinates using the Shoelace formula.
-    Args:
-        coords (list): List of coordinates.
-        width (int): Width of the canvas.
-    Returns:
-        int: Number of pixels that would be drawn for the polygon.
-    """
-    if hasattr(coords, "tolist"):
-        coords = coords.tolist()
-
-    if not coords:
-        return 0
-
-    coords = np.array([[0, 0]] + coords + [[0, width]])
-    x, y = coords[:, 0], coords[:, 1]
-    area = 0.5 * np.abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1)))
-    return int(area)
-
-
-def rasterize_rings(
-    rings_table: pd.DataFrame, image_shape: tuple
-) -> np.ndarray:
-    """
-    Rasterize the rings from the rings table into a 2D array.
-    Args:
-        rings_table (pd.DataFrame): DataFrame containing the rings data.
-        image_shape (tuple): Shape of the image (height, width).
-    Returns:
-        np.ndarray: Rasterized rings as a 2D array.
-    """
-
-    rings_raster = np.ones(image_shape) * settings.get(
-        "rasterization.uncomplete_ring_value"
-    )
-    previous_boundary = np.flip(
-        np.array([[0, 0], [0, image_shape[1]]]).round().astype("int32"), axis=1
-    )[::-1]
-
-    for _i, row in rings_table.iterrows():
-        coords = np.flip(
-            np.array(row["RBXY"]).round().astype("int32"),
-            axis=1,
-        )
-        value = (
-            row["YEAR"]
-            if row["enabled"]
-            else settings.get("rasterization.uncomplete_ring_value")
-        )
-        cv2.fillPoly(
-            rings_raster, [np.vstack([previous_boundary, coords])], value
-        )
-        previous_boundary = coords[::-1]
-    return rings_raster.astype("int32")
-
-
-def update_rings_geometries(
-    rings_table: pd.DataFrame, last_year: int, image_shape: tuple
-) -> tuple:
-    """
-    Update the rings table with the new geometries and rasterize the rings.
-    Args:
-        rings_table (pd.DataFrame): DataFrame containing the rings data.
-        last_year (int): Year of the last complete ring.
-        image_shape (tuple): Shape of the image (height, width).
-    Returns:
-        tuple: Updated rings table, rasterized rings, and colormap.
-    """
-
-    # Defensive check: if table is empty or missing RBXY, ensure it has the required structure
-    if rings_table is None or rings_table.empty or "RBXY" not in rings_table.columns:
-        # If RBXY is missing, we can't do much, so initialize with a dummy if totally empty
-        if rings_table is None or rings_table.empty:
-            rings_table = pd.DataFrame(
-                {"RBXY": [[[0, 0], [0, image_shape[1] - 1]]]}
-            )
-        else:
-            # Table has some data but not RBXY? Should not happen with new workers, but just in case
-            if "RBXY" not in rings_table.columns:
-                rings_table["RBXY"] = [
-                    [[0, 0], [0, image_shape[1] - 1]]
-                ] * len(rings_table)
-
-    # Rearrange coordinates from left to right if needed
-    rings_table["RBXY"] = rings_table["RBXY"].apply(rearrange_coordinates)
-
-    # Ensure rings are inside the image
-    rings_table = outside_rings_deletion(rings_table, image_shape)
-
-    # Ensure complete rings
-    rings_table["RBXY"] = rings_table["RBXY"].apply(
-        lambda x: horizontal_rings_completion(x, image_shape[1])
-    )
-
-    # Clip rings to the image dimensions
-    rings_table["RBXY"] = rings_table["RBXY"].apply(
-        lambda x: horizontal_rings_clipping(x, image_shape)
-    )
-
-    # Sort new rings chronologically by using the area of the polygon formed with the ring and the image top edge
-    rings_table["cells_above"] = rings_table["RBXY"].apply(
-        lambda x: calculate_polygon_area(x, image_shape[1])
-    )
-    rings_table = (
-        rings_table.sort_values(by="cells_above", ascending=True)
-        .reset_index(drop=True)
-        .rename_axis("id")
-    )
-
-    # Remove dummy boundary (at row 0) if other boundaries exist
-    if len(rings_table) > 1:
-        first_ring_coords = np.asarray(rings_table.iloc[0]["RBXY"])
-        # If all points in the first boundary are at row 0 (within a small tolerance)
-        if np.all(first_ring_coords[:, 0] <= 1e-3):
-            rings_table = (
-                rings_table.iloc[1:]
-                .reset_index(drop=True)
-                .rename_axis("id")
-            )
-
-    rings_table["YEAR"] = [
-        a + 1 for a in range(last_year - len(rings_table), last_year)
-    ]
-
-    # Disable rings (strictly enforce that ONLY the first ring is uncomplete/disabled)
-    rings_table["enabled"] = True
-    rings_table.loc[0, "enabled"] = False
-
-    # Rings_rasterization
-    rings_raster = rasterize_rings(rings_table, image_shape)
-
-    # Build a new colormap
-    unique_rings_raster_values = np.unique(rings_raster)
-    colormap = make_rings_colormap(unique_rings_raster_values)
-
-    return rings_table, rings_raster, colormap
-
-
 def interpolate_row_at_col(coords_rc: list, col_query: float) -> float:
     # used to place the YEAR label vertically centered *inside* a ring at the left margin:
     # take each ring boundary polyline, compute its row-position at a fixed column (near the left edge),
@@ -398,21 +160,33 @@ def interpolate_row_at_col(coords_rc: list, col_query: float) -> float:
 
 class RingsLayerEditorWidget(Container):
     @property
-    def _input_layer(self) -> Optional["napari.layers.Labels"]:
-        """Get the single valid ring layer currently in the viewer."""
-        valid_layers = self._get_valid_layers()
-        return valid_layers[0] if valid_layers else None
+    def _rings_layer(self) -> Optional["napari.layers.Labels"]:
+        """The rings layer in the viewer, if there is one."""
+        return self._workspace.find(Kind.RINGS)
 
     @property
-    def _scan_layer(self) -> Optional["napari.layers.Image"]:
-        """Get the single valid scan layer currently in the viewer."""
-        scan_extension = settings.get("file_extensions.scan_file_extension")[0]
-        for layer in self._viewer.layers:
-            if isinstance(layer, napari.layers.Image) and layer.name.endswith(
-                scan_extension
-            ):
-                return layer
-        return None
+    def _rings(self) -> Optional[Rings]:
+        """The open sample's rings, shown or not, if it has any."""
+        sample = self._sample
+        return None if sample is None else sample.content(RINGS)
+
+    def _image_shape(self) -> Optional[tuple[int, int]]:
+        """The size of the sample's image: from its rings, else its scan."""
+        rings = self._rings
+        if rings is not None:
+            return tuple(rings.image_shape)
+        sample = self._sample
+        scan = None if sample is None else sample.content(SCAN)
+        return None if scan is None else tuple(scan.shape[:2])
+
+    @property
+    def _workspace(self) -> Workspace:
+        return Workspace.of(self._viewer)
+
+    @property
+    def _years_layer(self) -> Optional["napari.layers.Points"]:
+        """The ring years layer, if there is one."""
+        return self._workspace.find(Kind.RINGS_YEARS)
 
     def _get_rings_data(self, source_layer: "napari.layers.Layer") -> pd.DataFrame:
         """
@@ -457,9 +231,7 @@ class RingsLayerEditorWidget(Container):
         # Handle YEAR assignment if missing
         if "YEAR" not in df.columns:
             n = len(df)
-            last_year = 9999
-            if source_layer.metadata and "rings_outmost_complete_year" in source_layer.metadata:
-                last_year = int(source_layer.metadata["rings_outmost_complete_year"])
+            last_year = self._outmost_year()
             df["YEAR"] = list(range(last_year - n + 1, last_year + 1))
 
         # Handle enabled status
@@ -473,7 +245,6 @@ class RingsLayerEditorWidget(Container):
         self._is_editing = editing
         self._edit_rings_geometries_button.visible = not editing
         self._last_year_row.visible = not editing
-        self._save_all_layers_button.visible = not editing
         self._visual_crossdating_button.visible = not editing
 
         self._cancel_rings_geometries_button.visible = editing
@@ -484,9 +255,9 @@ class RingsLayerEditorWidget(Container):
 
     def _update_edit_button_state(self, *args) -> None:
         """Update the enabled state and tooltip of the Edit Rings button."""
-        if self._is_editing or "Rings Modification" in self._viewer.layers:
+        if self._is_editing or self._get_edit_layer() is not None:
             return
-        if "Cells Modification" in self._viewer.layers:
+        if self._workspace.find(Kind.CELLS_EDIT) is not None:
             self._edit_rings_geometries_button.enabled = False
             self._edit_rings_geometries_button.tooltip = (
                 "Please apply or cancel active cell edits before editing rings."
@@ -512,7 +283,8 @@ class RingsLayerEditorWidget(Container):
         prevent_duplicate_dock_if_already_present(self, viewer, "6 - Edit rings")
         self.settings = SettingsManager()
 
-        self._layer_callback = None
+        # The sample whose changes are followed
+        self._followed = None
         self._is_editing = False
         self._is_updating = False  # Global lock for scenegraph modifications
         
@@ -535,9 +307,7 @@ class RingsLayerEditorWidget(Container):
         # --- UI WIDGETS ---
         # Create spinbox for the user-facing "Last Complete Ring Year".
         # We enforce a limit of -100,000 as requested, while internal buffers go further.
-        year_value = 9999
-        if self._input_layer and "rings_outmost_complete_year" in self._input_layer.metadata:
-            year_value = self._input_layer.metadata["rings_outmost_complete_year"]
+        year_value = self._outmost_year()
 
         self._last_year_spinbox = SpinBox(
             value=max(-100000, min(9999, int(year_value))),
@@ -574,11 +344,6 @@ class RingsLayerEditorWidget(Container):
         )
         self._apply_rings_geometries_button.changed.connect(
             self._apply_rings_geometries
-        )
-
-        # Create a button to save all layers (shows the save's progress)
-        self._save_all_layers_button = JobButton(
-            text="Save All Layers", start=self._save_all_layers
         )
 
         # Create a button to open the visual crossdating widget
@@ -636,7 +401,6 @@ class RingsLayerEditorWidget(Container):
             [
                 self._edit_rings_geometries_button,
                 self._last_year_row,
-                self._save_all_layers_button,
                 self._visual_crossdating_button,
                 # Session buttons above the tools: they stay in place when
                 # the tools panel changes size (tool options)
@@ -647,27 +411,17 @@ class RingsLayerEditorWidget(Container):
 
         self._viewer.layers.events.inserted.connect(self._on_layer_change)
         self._viewer.layers.events.removed.connect(self._on_layer_change)
+        # The open sample: followed as the workspace shows and closes it
+        self._workspace.state_changed.connect(self._on_workspace_changed)
 
         # --- INITIALIZATION ---
-        self._connect_layer_callback()
+        self._follow()
         self._update_edit_button_state()
         # Ensure 'Rings Years' layer is initialized if a rings layer already exists.
         # A small delay ensures that napari has finished its initial layer setup.
         # Use a slightly longer delay and immediate follow-up to ensure visibility.
         self._years_update_timer.start(500)
         QTimer.singleShot(1000, lambda: self._years_update_timer.start(10))
-
-    def _save_all_layers(self) -> JobHandle | None:
-        """Save the unsaved layers; editing is locked meanwhile."""
-        handle = start_saving(self._viewer.layers, only_unsaved=True)
-        if handle is None:
-            return None  # nothing to save (reported to the user)
-
-        self._edit_rings_geometries_button.enabled = False
-        handle.connect(
-            on_finished=lambda _: self._update_edit_button_state()
-        )
-        return handle
 
     def _open_visual_crossdating(self) -> None:
         """Open the visual crossdating widget, a popup window."""
@@ -693,10 +447,8 @@ class RingsLayerEditorWidget(Container):
     # --- UNDO ---
 
     def _get_edit_layer(self) -> Optional["napari.layers.Shapes"]:
-        """Get the 'Rings Modification' layer of the current edit session."""
-        if "Rings Modification" in self._viewer.layers:
-            return self._viewer.layers["Rings Modification"]
-        return None
+        """The working layer of the current edit session, if any."""
+        return self._workspace.find(Kind.RINGS_EDIT)
 
     def _snapshot_edit_layer(self, layer: "napari.layers.Shapes") -> dict:
         """Capture everything needed to restore the edit layer to its current state."""
@@ -844,8 +596,8 @@ class RingsLayerEditorWidget(Container):
         )
         # Lets the unsaved changes guard know whether the session has edits
         layer = self._get_edit_layer()
-        if layer is not None:
-            layer.metadata["_is_dirty"] = bool(self._undo_stack)
+        has_edits = self._is_editing and bool(self._undo_stack)
+        self._workspace.editing = layer if has_edits else None
 
     def _undo_last_change(self) -> None:
         """Restore the edit layer to the state before the last change."""
@@ -928,9 +680,11 @@ class RingsLayerEditorWidget(Container):
         """Called when layers are added/removed in the viewer.
         Ensures persistent 'Rings Years' labels stay in sync with the current layers.
         """
-        # Guard against recursive updates from "Rings Years" itself
+        if not qt_alive(self):  # closed: its Qt objects are deleted
+            return
+        # Guard against recursive updates from the years layer itself
         if event is not None and hasattr(event, "value") and event.value is not None:
-            if getattr(event.value, "name", "") == "Rings Years":
+            if kind_of(event.value) is Kind.RINGS_YEARS:
                 return
 
         self._update_edit_button_state()
@@ -938,39 +692,35 @@ class RingsLayerEditorWidget(Container):
         # Always trigger years update when layer list changes
         self._years_update_timer.start(50)
 
-        # Cancel the edit session when the layer it was started from or its
-        # working layer is removed (apply/cancel remove it while _is_updating)
+        # Cancel the edit session when its working layer or the sample goes
+        # (apply/cancel remove it while _is_updating). Removing the rings
+        # layer only hides the rings: the session edits the sample's.
         if (
             self._is_editing
             and not self._is_updating
             and getattr(event, "type", None) == "removed"
-            and (
-                event.value is getattr(self, "_current_input_layer", None)
-                or event.value.name == "Rings Modification"
-            )
         ):
             # Deferred: removing layers while napari is still removing the
             # selected ones makes napari fail on the already removed layers
-            QTimer.singleShot(0, self._cancel_if_editing)
+            QTimer.singleShot(0, self._cancel_if_orphaned)
+
+    def _on_workspace_changed(self) -> None:
+        """A sample was shown or closed (or changed state): follow the
+        open sample. An edit session ends with its sample."""
+        if not qt_alive(self):  # closed: its Qt objects are deleted
             return
+        if not self._is_editing and self._sample is not self._followed:
+            self._follow()
 
-        if self._is_editing:
-            return
-
-        if not self._get_valid_layers():
-            self._disconnect_layer_callback()
-            self._last_year_spinbox.value = 9999
-            return
-
-        self._connect_layer_callback()
-
-    def _cancel_if_editing(self) -> None:
-        if self._is_editing:
+    def _cancel_if_orphaned(self) -> None:
+        if self._is_editing and (
+            self._get_edit_layer() is None or self._sample is None
+        ):
             self._cancel_rings_geometries()
 
-    def _deferred_remove_layer(self, name: str) -> None:
+    def _deferred_remove_layer(self, layer) -> None:
         """
-        Safely remove a layer by name in the next event loop iteration.
+        Safely remove a layer in the next event loop iteration.
 
         Direct removal of layers during complex event emissions (like inside a button 
         click handler that also modifies layer data) can lead to Tracebacks in 
@@ -980,12 +730,12 @@ class RingsLayerEditorWidget(Container):
         processing cycle is complete and the GUI event loop is idle.
         """
         def _rm():
-            if name in self._viewer.layers:
+            if layer in self._viewer.layers:
                 try:
-                    # Before removing, we hide the layer to stop Vispy from 
+                    # Before removing, we hide the layer to stop Vispy from
                     # trying to draw it while it's being purged from the list.
-                    self._viewer.layers[name].visible = False
-                    self._viewer.layers.remove(name)
+                    layer.visible = False
+                    self._viewer.layers.remove(layer)
                 except Exception:
                     # Catch all to prevent crashes if the layer was already 
                     # removed by another concurrent event.
@@ -993,146 +743,105 @@ class RingsLayerEditorWidget(Container):
 
         QTimer.singleShot(50, _rm)
 
-    def _get_valid_layers(self, widget=None) -> list:
-        """Get layers that are both Labels type and match the rings file extension."""
-        rings_extension = settings.get("file_extensions.rings_file_extension")[
-            0
-        ]
-        valid_layers = []
+    @property
+    def _sample(self):
+        """The open sample, if any."""
+        return Workspace.of(self._viewer).sample
 
-        for layer in self._viewer.layers:
-            if isinstance(layer, napari.layers.Labels) and layer.name.endswith(
-                rings_extension
-            ):
-                valid_layers.append(layer)
+    def _outmost_year(self) -> int:
+        """The sample's outmost complete ring year (undated: 9999)."""
+        sample = self._sample
+        year = (
+            sample.metadata.get(Key.RINGS_OUTMOST_COMPLETE_YEAR)
+            if sample is not None
+            else None
+        )
+        return year if year is not None else UNDATED_OUTMOST_YEAR
 
-        return valid_layers
+    def _follow(self):
+        """Follow the sample: its rings and their year."""
+        sample = self._sample
+        if self._followed is not sample:
+            self._unfollow()
+            if sample is not None:
+                sample.changed.connect(self._on_sample_changed)
+            self._followed = sample
+        self._update_year_spinbox()
+        self._years_update_timer.start(50)
 
-    def _connect_layer_callback(self):
-        """Connect callback to the currently selected layer."""
-        # Clean up any previous callback first
-        self._disconnect_layer_callback()
+    def _unfollow(self):
+        if self._followed is not None:
+            self._followed.changed.disconnect(self._on_sample_changed)
+        self._followed = None
 
-        if self._input_layer is not None:
-            # Connect to the layer's events using the shared callback manager
-            self._layer_callback = register_layer_callback(
-                self._input_layer, self, self._on_layer_data_change
-            )
+    def _on_sample_changed(self, file, keys: frozenset):
+        if not qt_alive(self):  # closed: its Qt objects are deleted
+            return
+        if file is RINGS or Key.RINGS_OUTMOST_COMPLETE_YEAR in keys:
             self._update_year_spinbox()
+            # Deferred: updating the years layer during the event emission
+            # collides with the scenegraph
             self._years_update_timer.start(50)
-
-    def _disconnect_layer_callback(self):
-        """Disconnect callback from the previously selected layer."""
-        if (
-            self._input_layer is not None
-            and self._layer_callback is not None
-        ):
-            unregister_layer_callback(self._input_layer, self)
-            self._layer_callback = None
-
-    def _on_layer_data_change(self, event=None):
-        """Called when the data in the selected layer changes."""
-        # Only respond to data, metadata, or features changes
-        if (
-            event.type == "data"
-            or event.type == "metadata"
-            or event.type == "features"
-        ):
-
-            # Update the spinbox value
-            self._update_year_spinbox()
-            # Defer updating years layer to avoid scenegraph issues during event emission
-            self._years_update_timer.start(50)
-
 
     def _update_layer_year(self) -> None:
-        """Update the metadata and features year of the current layer."""
-        if self._input_layer:
-            layer = self._input_layer
-            new_outmost_year = self._last_year_spinbox.value
-
-            # ATOMIC-LIKE UPDATE WITH EVENT BLOCKER:
-            # We block events during the update to prevent feedback loops with other widgets
-            # (like the crossdating plotter) while the data is in an intermediate state.
-            with layer.events.blocker():
-                layer.metadata["rings_outmost_complete_year"] = new_outmost_year
-                new_rings_table, new_rings_raster, new_colormap = (
-                    update_rings_geometries(
-                        rings_table=layer.features,
-                        last_year=new_outmost_year,
-                        image_shape=layer.data.shape,
-                    )
-                )
-                layer.data = new_rings_raster
-                layer.features = new_rings_table
-                layer.colormap = new_colormap
-                layer.metadata["_is_dirty"] = True
-
-            # Manually trigger events after the update is complete and consistent
-            layer.events.metadata()
-            layer.events.features()
-            layer.events.data()
-
-            # Redraw the annotated image with the new ring years
-            save_layers_annotated_image(
-                self._viewer.layers, layer.metadata.get("sample_stem_path")
-            )
-            show_info(f"Year successfully updated to {new_outmost_year}")
+        """Set the sample's outmost year: its rings are dated from it."""
+        sample = self._sample
+        if sample is None:
+            show_warning("No image is open.")
+            return
+        if self._rings is None:
+            show_warning(f"{sample.name} has no rings to date.")
+            return
+        new_outmost_year = int(self._last_year_spinbox.value)
+        sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: new_outmost_year})
+        show_info(f"Year successfully updated to {new_outmost_year}")
 
     def _edit_rings_geometries(self) -> None:
         """Run the segmentation analysis in a separate thread."""
-        if "Cells Modification" in self._viewer.layers:
+        if self._workspace.find(Kind.CELLS_EDIT) is not None:
             show_warning("Please apply or cancel active cell edits before editing rings.")
             return
+        if self._sample is None:
+            show_warning("No image is open.")
+            return
 
-        # Get the selected input layer
-        input_layer = self._input_layer
-        
-        # If no rings layer exists, we need at least a scan layer to determine dimensions
-        scan_layer = None
-        if not input_layer:
-            scan_layer = self._scan_layer
-            if not scan_layer:
-                QMessageBox.warning(
-                    None, 
-                    "Error", 
-                    "No valid rings or scan layer found.\n"
-                    "Please load a .scan image first to add rings manually."
-                )
-                return
+        # The sample's rings; without them, rings are drawn from scratch on
+        # its scan
+        rings = self._rings
+        image_shape = self._image_shape()
+        if image_shape is None:
+            show_warning(
+                f"{self._sample.name} has no rings and no scan to draw "
+                "them on."
+            )
+            return
 
         # --- LAYER VISIBILITY MANAGEMENT ---
-        # Hide .cells, .rings, and .cwt_circles layers to reduce clutter during ring boundary editing.
-        # Store their original visibility state to restore it when editing is finished.
+        # Hide the cells, rings and CWT circles to reduce clutter during ring
+        # boundary editing. Their visibility is restored when editing is
+        # finished.
+        hidden = (Kind.CELLS, Kind.RINGS, Kind.CWT_CIRCLES)
         self._layer_visibility_states = {}
         for layer in self._viewer.layers:
-            if (
-                layer.name.endswith(".cells")
-                or layer.name.endswith(".rings")
-                or layer.name.endswith(".cwt_circles")
-            ):
-                self._layer_visibility_states[layer.name] = layer.visible
+            if kind_of(layer) in hidden:
+                self._layer_visibility_states[layer] = layer.visible
                 layer.visible = False
 
         # --- UI UPDATE ---
         self._set_ui_editing_mode(True)
 
-        # The layer the session is based on: the rings layer, or the scan
-        # layer when rings are drawn from scratch
-        self._current_input_layer = input_layer or scan_layer
-
         # If there is already an edit session open, remove old helper layers first
-        if "Rings Modification" in self._viewer.layers:
-            self._deferred_remove_layer("Rings Modification")
+        if self._get_edit_layer() is not None:
+            self._deferred_remove_layer(self._get_edit_layer())
 
         # Build a DF in the same logical order as the annotated export
-        if input_layer:
-            df = input_layer.features.copy()
+        if rings is not None:
+            df = rings.features(self._outmost_year())
         else:
             # No rings layer: create a dummy table to enable editing
             df = pd.DataFrame(
                 {
-                    "RBXY": [[ [0.0, 0.0], [0.0, scan_layer.data.shape[1]-1] ]],
+                    "RBXY": [[ [0.0, 0.0], [0.0, image_shape[1] - 1] ]],
                     "YEAR": [9999],
                     "enabled": [False],
                 }
@@ -1183,11 +892,11 @@ class RingsLayerEditorWidget(Container):
             self._abort_editing_mode("No valid rings to edit")
             return
 
-        # Determine scale
-        layer_scale = input_layer.scale if input_layer else scan_layer.scale
+        layer_scale = self._workspace.scale()
 
         # Create the editable Shapes layer
-        shapes_layer = self._viewer.add_shapes(
+        shapes_layer = Workspace.of(self._viewer).add_shapes(
+            Kind.RINGS_EDIT,
             simplified_boundary_lines,
             shape_type="path",
             edge_color=settings.get("vectorization.rings_edge_color"),
@@ -1269,18 +978,19 @@ class RingsLayerEditorWidget(Container):
         """
         try:
             # First, restore states from the saved dictionary
-            for layer_name, visible in self._layer_visibility_states.items():
-                if layer_name in self._viewer.layers:
-                    self._viewer.layers[layer_name].visible = visible
+            for layer, visible in self._layer_visibility_states.items():
+                if layer in self._viewer.layers:
+                    layer.visible = visible
             
             # Explicitly ensure the current input layer (.rings) is visible
             # since it was definitely hidden by _edit_rings_geometries
-            input_layer = self._input_layer
+            input_layer = self._rings_layer
             if input_layer is not None:
                 input_layer.visible = True
-                # Force events to ensure UI and Vispy are updated
+                # Force a redraw so the UI and Vispy are updated (its data
+                # didn't change: no data event)
                 input_layer.events.visible()
-                input_layer.events.data()
+                input_layer.refresh()
 
             self._layer_visibility_states = {}
             
@@ -1308,9 +1018,10 @@ class RingsLayerEditorWidget(Container):
                 # Cleanup temporary modification and selection layers
                 # We hide them first to stop Vispy rendering before they are removed.
                 self._edit_tools.end_editing()
-                if "Rings Modification" in self._viewer.layers:
-                    self._viewer.layers["Rings Modification"].visible = False
-                    self._viewer.layers.remove("Rings Modification")
+                edit_layer = self._get_edit_layer()
+                if edit_layer is not None:
+                    edit_layer.visible = False
+                    self._viewer.layers.remove(edit_layer)
                 self._reset_undo_history()
 
             # Reset UI widgets visibility and state (outside pause)
@@ -1335,11 +1046,11 @@ class RingsLayerEditorWidget(Container):
 
         try:
             with self._pause_rendering():
-                if "Rings Modification" not in self._viewer.layers:
+                layer = self._get_edit_layer()
+                if layer is None:
                     self._abort_editing_mode("No editing layer found")
                     return
 
-                layer = self._viewer.layers["Rings Modification"]
                 layer.visible = False # Hide immediately to stop rendering
 
                 # Prepare the new geometries for rasterization
@@ -1348,65 +1059,33 @@ class RingsLayerEditorWidget(Container):
 
                 # Cleanup temporary edit layers.
                 # Explicit hiding before removal prevents Vispy from drawing partially purged states.
-                self._viewer.layers.remove("Rings Modification")
+                self._viewer.layers.remove(layer)
                 self._reset_undo_history()
 
-                input_layer = self._input_layer
-                if input_layer is None:
-                    # If we don't have a rings layer, we must have a scan layer
-                    scan_layer = self._scan_layer
-                    if not scan_layer:
-                        self._abort_editing_mode(
-                            "No valid rings or scan layer found to apply changes"
-                        )
-                        return
+            # Outside the batch: its end makes napari run the queued GL
+            # commands right away, outside a paint (context.finish). The
+            # redraw of an existing rings layer (new image and colormap
+            # textures) crashes some Windows drivers there; outside the
+            # batch it reaches the GPU at the next paint, as any update.
+            created = self._rings is None  # drawn from scratch
+            image_shape = self._image_shape()
 
-                    # Initialize a new rings layer based on scan layer dimensions
-                    rings_extension = settings.get("file_extensions.rings_file_extension")[0]
-                    rings_layer_name = f"{scan_layer.name.split('.')[0]}{rings_extension}"
-                    
-                    # Create empty data and default metadata
-                    data_shape = scan_layer.data.shape[:2]
-                    empty_data = np.zeros(data_shape, dtype=np.int32)
-                    
-                    # Copy sample metadata from scan layer
-                    rings_metadata = {}
-                    if scan_layer.metadata:
-                        for k, v in scan_layer.metadata.items():
-                            if k.startswith(("sample_", "spatial_resolution", "meas_geometry")):
-                                rings_metadata[k] = v
-                    
-                    rings_metadata["rings_outmost_complete_year"] = self._last_year_spinbox.value
-                    
-                    # Add new Labels layer to viewer
-                    input_layer = self._viewer.add_labels(
-                        empty_data,
-                        name=rings_layer_name,
-                        scale=scan_layer.scale,
-                        metadata=rings_metadata,
-                        features=pd.DataFrame(),
-                    )
-                    
-                    # Connect callback and ensure it's selected
-                    self._connect_layer_callback()
-                    self._viewer.layers.selection.active = input_layer
+            # Normalized, as the rings file keeps them; the workspace
+            # draws them
+            features = rings_features(
+                rings_table, self._outmost_year(), image_shape
+            )
+            self._sample.set_content(RINGS, Rings.of(features, image_shape))
 
-                # Update the rings layer with the new geometries
-                new_rings_table, new_rings_raster, new_colormap = (
-                    update_rings_geometries(
-                        rings_table=rings_table,
-                        last_year=input_layer.metadata[
-                            "rings_outmost_complete_year"
-                        ],
-                        image_shape=input_layer.data.shape,
-                    )
+            if created:
+                # Drawn on the scan, as if segmented from it
+                scan = self._sample.fingerprint(SCAN)
+                if scan is not None:
+                    self._sample.built(built_from(RINGS, {SCAN: scan}))
+                # Ensure it's selected
+                self._viewer.layers.selection.active = (
+                    self._workspace.find(Kind.RINGS)
                 )
-
-                # Update the rings layer with the new geometries
-                input_layer.data = new_rings_raster
-                input_layer.features = new_rings_table
-                input_layer.colormap = new_colormap
-                input_layer.metadata["_is_dirty"] = True
 
             # UI Update (outside pause)
             self._set_ui_editing_mode(False)
@@ -1424,16 +1103,13 @@ class RingsLayerEditorWidget(Container):
             self._is_updating = False
 
     def _update_year_spinbox(self) -> None:
-        """Update the year spinbox value based on the selected layer."""
-        if self._input_layer:
-            layer = self._input_layer
-            if "rings_outmost_complete_year" in layer.metadata:
-                year = layer.metadata["rings_outmost_complete_year"]
-                # Clip value to spinbox range to prevent ValueError
-                self._last_year_spinbox.value = max(
-                    self._last_year_spinbox.min,
-                    min(self._last_year_spinbox.max, int(year)),
-                )
+        """Show the sample's outmost year in the year spinbox."""
+        if self._rings is not None:
+            # Clipped to the spinbox range to prevent a ValueError
+            self._last_year_spinbox.value = max(
+                self._last_year_spinbox.min,
+                min(self._last_year_spinbox.max, self._outmost_year()),
+            )
 
     def _update_rings_years_layer(self) -> None:
         """
@@ -1466,32 +1142,22 @@ class RingsLayerEditorWidget(Container):
             return
 
         # Determine the source of geometry data
-        source_layer = None
-        if "Rings Modification" in self._viewer.layers:
-            source_layer = self._viewer.layers["Rings Modification"]
-        else:
-            source_layer = self._input_layer
-
+        source_layer = self._get_edit_layer() or self._rings_layer
         if source_layer is None:
-            valid_layers = self._get_valid_layers()
-            if valid_layers:
-                source_layer = valid_layers[0]
-
-        if source_layer is None:
-            if "Rings Years" in self._viewer.layers:
-                self._deferred_remove_layer("Rings Years")
+            if self._years_layer is not None:
+                self._deferred_remove_layer(self._years_layer)
             return
 
         try:
             df = self._get_rings_data(source_layer)
             if df.empty:
-                if "Rings Years" in self._viewer.layers:
-                    self._deferred_remove_layer("Rings Years")
+                if self._years_layer is not None:
+                    self._deferred_remove_layer(self._years_layer)
                 return
 
             if "RBXY" not in df.columns:
-                if "Rings Years" in self._viewer.layers:
-                    self._deferred_remove_layer("Rings Years")
+                if self._years_layer is not None:
+                    self._deferred_remove_layer(self._years_layer)
                 return
 
             # Placement logic for labels
@@ -1517,9 +1183,9 @@ class RingsLayerEditorWidget(Container):
             # The geometry source may be the "Rings Modification" Shapes layer,
             # whose .data is a list of paths and therefore has no .shape.
             # Fall back to the rings (or scan) raster layer for the image height.
-            raster_layer = self._input_layer or self._scan_layer
-            if raster_layer is not None:
-                h = int(raster_layer.data.shape[0])
+            image_shape = self._image_shape()
+            if image_shape is not None:
+                h = int(image_shape[0])
                 centers_r = [max(0, min(h - 1, r)) for r in centers_r]
             else:
                 centers_r = [max(0, r) for r in centers_r]
@@ -1533,8 +1199,8 @@ class RingsLayerEditorWidget(Container):
             return
 
         # Check if we can update in-place to avoid flickering
-        if "Rings Years" in self._viewer.layers:
-            years_layer = self._viewer.layers["Rings Years"]
+        years_layer = self._years_layer
+        if years_layer is not None:
             # Only update in-place if the number of points is the same
             if len(years_layer.data) == len(points_rc):
                 years_layer.data = points_rc
@@ -1555,16 +1221,17 @@ class RingsLayerEditorWidget(Container):
         # The new layer would become the active one: the layer worked on (e.g.
         # the rings or their vertex mirror) is made active again.
         active = self._viewer.layers.selection.active
-        if "Rings Years" in self._viewer.layers:
-            self._viewer.layers.remove("Rings Years")
+        if self._years_layer is not None:
+            self._viewer.layers.remove(self._years_layer)
 
         # Defer the addition to ensure it happens in a clean event cycle
         def _add_years_layer():
             try:
-                if "Rings Years" in self._viewer.layers:
+                if self._years_layer is not None:
                     return
 
-                self._viewer.add_points(
+                years_layer = self._workspace.add_points(
+                    Kind.RINGS_YEARS,
                     points_rc,
                     name="Rings Years",
                     size=1,
@@ -1585,8 +1252,6 @@ class RingsLayerEditorWidget(Container):
                     },
                 )
 
-                years_layer = self._viewer.layers["Rings Years"]
-                years_layer.editable = False
                 years_layer.visible = True
 
                 # Position years layer: top-most, but below editing layers if they exist
@@ -1595,12 +1260,10 @@ class RingsLayerEditorWidget(Container):
                     years_index = layers.index(years_layer)
                     target_idx = len(layers) - 1
 
-                    editing_layers = ["Rings Modification"]
-                    for layer_name in editing_layers:
-                        if layer_name in layers:
-                            # If an editing layer exists, position years just below it
-                            target_idx = layers.index(layer_name) - 1
-                            break
+                    edit_layer = self._get_edit_layer()
+                    if edit_layer is not None:
+                        # If an editing layer exists, position years just below it
+                        target_idx = layers.index(edit_layer) - 1
 
                     if years_index != target_idx and target_idx >= 0:
                         layers.move(years_index, target_idx)

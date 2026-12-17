@@ -5,8 +5,27 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from napari_roxas_ai._workspace.file_names import Suffix
+from napari_roxas_ai._jobs import run_to_end
 from napari_roxas_ai._job_runner import _runner
-from napari_roxas_ai._jobs import Progress
+from napari_roxas_ai._tests._sample_state import (
+    as_saved,
+    show,
+    states,
+    unsaved,
+)
+from napari_roxas_ai._workspace import (
+    CELLS,
+    RINGS,
+    FileState,
+    Key,
+    Kind,
+    Rings,
+    Sample,
+    SamplePaths,
+    Workspace,
+    files,
+)
 from napari_roxas_ai._measurements import (
     SingleSampleMeasurementsWidget,
     _single_sample_measurements,
@@ -45,67 +64,15 @@ def test_single_sample_measurements_open_settings(make_napari_viewer):
     assert "ZZ – Settings" in viewer.window._dock_widgets or "ZZ – Settings" in getattr(viewer.window, "dock_widgets", {})
 
 
-def test_single_sample_measurements_layer_resolution(make_napari_viewer):
-    viewer = make_napari_viewer()
-    widget = SingleSampleMeasurementsWidget(viewer)
-
-    # Initially no layers
-    assert widget._cells_layer is None
-    assert widget._rings_layer is None
-    assert widget._scan_layer is None
-
-    # Add cells, rings, and scan layers
-    cells_data = np.zeros((20, 20), dtype=np.uint8)
-    rings_data = np.zeros((20, 20), dtype=np.uint8)
-    scan_data = np.zeros((20, 20), dtype=np.uint8)
-
-    cells_layer = viewer.add_labels(cells_data, name="sample_1.cells")
-    rings_layer = viewer.add_labels(rings_data, name="sample_1.rings")
-    scan_layer = viewer.add_image(scan_data, name="sample_1.scan")
-
-    assert widget._cells_layer == cells_layer
-    assert widget._rings_layer == rings_layer
-    assert widget._scan_layer == scan_layer
-
-
-def test_single_sample_measurements_run_analysis_missing_layers(make_napari_viewer):
+def test_nothing_is_measured_without_an_open_image(make_napari_viewer):
     viewer = make_napari_viewer()
     widget = SingleSampleMeasurementsWidget(viewer)
 
     with patch("napari_roxas_ai._measurements._single_sample_measurements.show_info") as mock_show_info:
-        widget._run_analysis()
+        assert widget._run_analysis() is None
         mock_show_info.assert_called_with(
-            "Cells layer not found in the viewer. Please load the cells layer first or uncheck 'Measure Cells'."
+            "No image is open. Please load one first."
         )
-
-
-def test_single_sample_measurements_asks_for_sample_if_several_loaded(
-    make_napari_viewer,
-):
-    viewer = make_napari_viewer()
-    widget = SingleSampleMeasurementsWidget(viewer)
-
-    viewer.add_labels(np.zeros((10, 10), dtype=np.uint8), name="sample_1.cells")
-    viewer.add_labels(np.zeros((10, 10), dtype=np.uint8), name="sample_1.rings")
-    cells_2 = viewer.add_labels(
-        np.zeros((10, 10), dtype=np.uint8), name="sample_2.cells"
-    )
-    rings_2 = viewer.add_labels(
-        np.zeros((10, 10), dtype=np.uint8), name="sample_2.rings"
-    )
-    scan_2 = viewer.add_image(np.zeros((10, 10)), name="sample_2.scan")
-
-    with patch(
-        "napari_roxas_ai._measurements._single_sample_measurements.QInputDialog.getItem",
-        return_value=("sample_2", True),
-    ) as mock_get_item:
-        assert widget._choose_sample()
-
-    assert mock_get_item.call_args[0][3] == ["sample_1", "sample_2"]
-    assert widget._cells_layer is cells_2
-    assert widget._rings_layer is rings_2
-    assert widget._scan_layer is scan_2
-
 
 
 # --- Measuring ---
@@ -114,6 +81,11 @@ OPERATIONS = "napari_roxas_ai._measurements._operations"
 WIDGET = "napari_roxas_ai._measurements._single_sample_measurements"
 RINGS_TABLE = pd.DataFrame({"RBXY": [[[0, 0], [0, 9]]], "YEAR": [2020]})
 CELLS_TABLE = pd.DataFrame({"CA": [12.0]})
+
+
+def kept(file, measured: pd.DataFrame) -> pd.DataFrame:
+    """A measured table as the sample keeps it: as its file does."""
+    return file.format(measured, "sample_1")
 CWT_DATA = {
     "circles": [
         {
@@ -144,155 +116,6 @@ def project(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def measuring(monkeypatch):
-    """Replace the analysis and the file writing; record what they get."""
-    calls = {"measure": [], "saved": [], "annotated": []}
-
-    def fake_measure_sample(config, measurement, cells_array, rings_table=None):
-        calls["measure"].append(measurement)
-        cells = CELLS_TABLE if measurement in ("both", "cells") else pd.DataFrame()
-        rings = RINGS_TABLE if measurement in ("both", "rings") else pd.DataFrame()
-        cleaned = cells_array if measurement != "rings" else None
-        cwt = dict(CWT_DATA) if measurement != "rings" else None
-        return cells, rings, cleaned, cwt
-
-    def fake_save_layers(snapshots, project_dir):
-        calls["saved"].extend(snapshot.name for snapshot in snapshots)
-        yield Progress(1, 1)
-
-    def fake_annotated(sample_path, rings_features):
-        calls["annotated"].append(sample_path)
-        return f"{sample_path}_annotated.jpg"
-
-    monkeypatch.setattr(f"{OPERATIONS}.measure_sample", fake_measure_sample)
-    monkeypatch.setattr(f"{OPERATIONS}.save_layers", fake_save_layers)
-    monkeypatch.setattr(f"{OPERATIONS}.save_sample_annotated_image", fake_annotated)
-    return calls
-
-
-def add_sample_layer(viewer, kind, **features):
-    layer = viewer.add_labels(
-        np.zeros((10, 10), dtype=np.uint8),
-        name=f"sample_1.{kind}",
-        metadata={
-            "sample_name": "sample_1",
-            "sample_stem_path": "sample_1",
-            "spatial_resolution": 1.0,
-            "sample_type": "conifer",
-        },
-    )
-    if features:
-        layer.features = pd.DataFrame(features)
-    return layer
-
-
-def test_measured_layers_are_written_and_marked_saved(
-    make_napari_viewer, sync_runner, project, measuring
-):
-    viewer = make_napari_viewer()
-    cells = add_sample_layer(viewer, "cells")
-    rings = add_sample_layer(viewer, "rings", RBXY=[[[0, 0], [0, 9]]], YEAR=[2019])
-    widget = SingleSampleMeasurementsWidget(viewer)
-
-    widget._run_analysis_button.press()
-
-    assert measuring["saved"] == ["sample_1.cells", "sample_1.rings"]
-    pd.testing.assert_frame_equal(cells.features, CELLS_TABLE)
-    pd.testing.assert_frame_equal(rings.features, RINGS_TABLE)
-    assert cells.metadata["_is_dirty"] is False
-    assert rings.metadata["_is_dirty"] is False
-    assert "meas_created_at" in rings.metadata
-    # One annotated image, next to the sample
-    assert len(measuring["annotated"]) == 1
-    assert widget._run_analysis_button.enabled
-
-
-def test_measured_cells_show_their_cwt_circles(
-    make_napari_viewer, sync_runner, project, measuring
-):
-    viewer = make_napari_viewer()
-    add_sample_layer(viewer, "cells")
-    widget = SingleSampleMeasurementsWidget(viewer)
-    widget._measure_rings_checkbox.value = False
-
-    widget._run_analysis_button.press()
-
-    # Written next to the cells file, and shown on the cells
-    cwt_file = project / "sample_1.cwt.json"
-    assert json.loads(cwt_file.read_text())["sample_name"] == "sample_1"
-    assert "sample_1.cwt_circles" in viewer.layers
-
-
-def test_no_annotated_image_without_rings(
-    make_napari_viewer, sync_runner, project, measuring
-):
-    viewer = make_napari_viewer()
-    add_sample_layer(viewer, "cells")
-    widget = SingleSampleMeasurementsWidget(viewer)
-    widget._measure_rings_checkbox.value = False
-
-    widget._run_analysis_button.press()
-
-    assert measuring["saved"] == ["sample_1.cells"]
-    assert measuring["annotated"] == []
-
-
-def test_cells_only_draws_the_annotated_image_with_the_loaded_rings(
-    make_napari_viewer, sync_runner, project, measuring
-):
-    viewer = make_napari_viewer()
-    add_sample_layer(viewer, "cells")
-    add_sample_layer(viewer, "rings", RBXY=[[[0, 0], [0, 9]]], YEAR=[2019])
-    widget = SingleSampleMeasurementsWidget(viewer)
-    widget._measure_rings_checkbox.value = False
-
-    widget._run_analysis_button.press()
-
-    assert measuring["measure"] == ["cells"]
-    # Only the cells are written, the annotated image still shows the rings
-    assert measuring["saved"] == ["sample_1.cells"]
-    assert len(measuring["annotated"]) == 1
-
-
-def test_failed_measurement_reports_and_leaves_the_widget_usable(
-    make_napari_viewer, sync_runner, project, monkeypatch
-):
-    viewer = make_napari_viewer()
-    cells = add_sample_layer(viewer, "cells")
-    add_sample_layer(viewer, "rings", RBXY=[[[0, 0], [0, 9]]], YEAR=[2019])
-    widget = SingleSampleMeasurementsWidget(viewer)
-
-    def failing_measure_sample(*args):
-        raise ValueError("no rings found")
-
-    monkeypatch.setattr(f"{OPERATIONS}.measure_sample", failing_measure_sample)
-    errors = []
-    monkeypatch.setattr(_runner, "show_error", errors.append)
-
-    widget._run_analysis_button.press()
-
-    assert errors == ["Measuring failed: no rings found"]
-    assert cells.metadata.get("_is_dirty", True)  # nothing was written
-    assert widget._run_analysis_button.enabled
-
-
-def test_cancelled_sample_choice_does_nothing(make_napari_viewer):
-    viewer = make_napari_viewer()
-    widget = SingleSampleMeasurementsWidget(viewer)
-
-    viewer.add_labels(np.zeros((10, 10), dtype=np.uint8), name="sample_1.cells")
-    viewer.add_labels(np.zeros((10, 10), dtype=np.uint8), name="sample_2.cells")
-
-    with patch(
-        f"{WIDGET}.QInputDialog.getItem", return_value=("", False)
-    ), patch(f"{WIDGET}.start_measuring") as mock_start:
-        widget._run_analysis_button.press()
-
-    mock_start.assert_not_called()
-    assert widget._run_analysis_button.enabled
-
-
-@pytest.fixture
 def no_project(monkeypatch):
     """No project directory in the settings."""
     settings = _single_sample_measurements.settings
@@ -306,27 +129,230 @@ def no_project(monkeypatch):
     )
 
 
-def test_without_project_directory_writes_next_to_the_layer_files(
-    make_napari_viewer, sync_runner, no_project, measuring, tmp_path
+@pytest.fixture
+def measuring(monkeypatch):
+    """Replace the analysis; record what it gets."""
+    calls = {"measure": [], "config": []}
+
+    def fake_measure_sample(config, measurement, cells_array, rings_table=None):
+        calls["measure"].append(measurement)
+        calls["config"].append(config)
+        cells = CELLS_TABLE if measurement in ("both", "cells") else pd.DataFrame()
+        rings = RINGS_TABLE if measurement in ("both", "rings") else pd.DataFrame()
+        cleaned = cells_array if measurement != "rings" else None
+        cwt = dict(CWT_DATA) if measurement != "rings" else None
+        return cells, rings, cleaned, cwt
+
+    monkeypatch.setattr(f"{OPERATIONS}.measure_sample", fake_measure_sample)
+    return calls
+
+
+SEGMENTED = {"cells": {"scan": "scan"}, "rings": {"scan": "scan"}}
+
+
+def add_sample_layer(viewer, directory, kind, **features):
+    """A layer of the sample "sample_1" in ``directory``, with its metadata
+    file (its cells and rings as segmentation records them); the sample is
+    open."""
+    metadata = {
+        "sample_name": "sample_1",
+        "spatial_resolution": 1.0,
+        "sample_type": "conifer",
+    }
+    (directory / f"sample_1{Suffix.METADATA.value}").write_text(
+        json.dumps({**metadata, "built_from": SEGMENTED})
+    )
+    workspace = Workspace.of(viewer)
+    if workspace.sample is None:
+        workspace.show(run_to_end(Sample.read(SamplePaths(str(directory / "sample_1")))))
+    if kind == "cells":
+        return show(viewer, CELLS, np.zeros((10, 10), dtype=np.uint8))
+    return show(viewer, RINGS, Rings.of(pd.DataFrame(features), (10, 10)))
+
+
+def test_measuring_writes_nothing_the_results_are_unsaved(
+    make_napari_viewer, sync_runner, project, measuring
 ):
     viewer = make_napari_viewer()
-    rings = add_sample_layer(viewer, "rings", RBXY=[[[0, 0], [0, 9]]], YEAR=[2019])
-    rings.metadata["file_path"] = str(tmp_path / "sample_1.rings.tif")
+    add_sample_layer(viewer, project, "cells")
+    rings = add_sample_layer(
+        viewer, project, "rings", RBXY=[[[0, 0], [0, 9]]], YEAR=[2019]
+    )
+    sample = Workspace.of(viewer).sample
+    as_saved(sample)
     widget = SingleSampleMeasurementsWidget(viewer)
-    widget._measure_cells_checkbox.value = False
 
     widget._run_analysis_button.press()
 
-    assert measuring["saved"] == ["sample_1.rings"]
-    assert rings.metadata["_is_dirty"] is False
-    assert len(measuring["annotated"]) == 1
+    assert sorted(p.name for p in project.iterdir()) == [
+        f"sample_1{Suffix.METADATA.value}"
+    ]
+    assert sample.content(files.CELLS_TABLE).equals(kept(files.CELLS_TABLE, CELLS_TABLE))
+    assert sample.content(files.RINGS_TABLE).equals(kept(files.RINGS_TABLE, RINGS_TABLE))
+    # The layers keep their geometry only
+    assert set(rings.features.columns) == {
+        "RBXY", "cells_above", "YEAR", "enabled"
+    }
+    # The measurements and the run's values; the cleaning changed no cell
+    assert unsaved(sample) == {
+        files.CELLS_TABLE,
+        files.RINGS_TABLE,
+        files.CWT,
+        files.METADATA,
+    }
+    # What they were measured from
+    measured_from = {
+        "cells": sample.fingerprint(files.CELLS),
+        "rings": sample.fingerprint(files.RINGS),
+        "spatial_resolution": sample.fingerprint(Key.SPATIAL_RESOLUTION),
+        "sample_type": sample.fingerprint(Key.SAMPLE_TYPE),
+    }
+    assert sample.metadata[Key.BUILT_FROM] == {
+        **SEGMENTED,
+        "cells_table": measured_from,
+        "cwt": measured_from,
+        "rings_table": measured_from,
+    }
+    assert sample.metadata[Key.MEAS_CREATED_AT]
+    assert isinstance(sample.metadata[Key.CLUSTER_DBL_CWT_THRESHOLD], float)
+    assert widget._run_analysis_button.enabled
 
 
-def test_without_project_directory_nor_file_paths_nothing_is_measured(
-    make_napari_viewer, no_project
+def test_measured_cells_show_their_cwt_circles(
+    make_napari_viewer, sync_runner, project, measuring
 ):
     viewer = make_napari_viewer()
-    add_sample_layer(viewer, "cells")
+    add_sample_layer(viewer, project, "cells")
+    widget = SingleSampleMeasurementsWidget(viewer)
+    widget._measure_rings_checkbox.value = False
+
+    widget._run_analysis_button.press()
+
+    sample = Workspace.of(viewer).sample
+    cwt = sample.content(files.CWT)
+    assert cwt["circles"] == CWT_DATA["circles"]
+    assert cwt["sample_name"] == "sample_1"
+    circles = Workspace.of(viewer).find(Kind.CWT_CIRCLES)
+    assert circles is not None and "cwt_data" not in circles.metadata
+
+    workspace = Workspace.of(viewer)
+    assert states(workspace)["cells_table"] is FileState.UNSAVED
+
+    # New cells: the circles stay, out of date with the cells table
+    sample.set_content(files.CELLS, np.ones((10, 10), dtype=np.uint8))
+    assert workspace.find(Kind.CWT_CIRCLES) is circles
+    assert states(workspace)["cells_table"] is FileState.OUTDATED
+    assert states(workspace)["cwt"] is FileState.OUTDATED
+
+
+def test_the_cells_are_measured_with_their_layer_removed(
+    make_napari_viewer, sync_runner, project, measuring
+):
+    """Removing a layer hides it: the sample still holds what it shows."""
+    viewer = make_napari_viewer()
+    cells = add_sample_layer(viewer, project, "cells")
+    add_sample_layer(viewer, project, "rings", RBXY=[[[0, 0], [0, 9]]])
+    viewer.layers.remove(cells)
+    widget = SingleSampleMeasurementsWidget(viewer)
+
+    widget._run_analysis_button.press()
+
+    assert measuring["measure"] == ["both"]
+    assert Workspace.of(viewer).sample.content(files.CELLS_TABLE) is not None
+
+
+def test_measuring_the_cells_keeps_the_rings_table(
+    make_napari_viewer, sync_runner, project, measuring
+):
+    viewer = make_napari_viewer()
+    add_sample_layer(viewer, project, "cells")
+    add_sample_layer(
+        viewer, project, "rings", RBXY=[[[0, 0], [0, 9]]], YEAR=[2019]
+    )
+    sample = Workspace.of(viewer).sample
+    rings_table = pd.DataFrame({"YEAR": [2019], "MRW": [1.0]})
+    sample.set_content(files.RINGS_TABLE, rings_table)
+    widget = SingleSampleMeasurementsWidget(viewer)
+    widget._measure_rings_checkbox.value = False
+
+    widget._run_analysis_button.press()
+
+    assert measuring["measure"] == ["cells"]
+    assert sample.content(files.CELLS_TABLE).equals(kept(files.CELLS_TABLE, CELLS_TABLE))
+    assert sample.content(files.RINGS_TABLE) is rings_table
+
+
+def test_measuring_needs_no_project_directory(
+    make_napari_viewer, sync_runner, no_project, measuring, tmp_path
+):
+    viewer = make_napari_viewer()
+    add_sample_layer(viewer, tmp_path, "cells")
+    widget = SingleSampleMeasurementsWidget(viewer)
+    widget._measure_rings_checkbox.value = False
+
+    widget._run_analysis_button.press()
+
+    assert Workspace.of(viewer).sample.content(files.CELLS_TABLE).equals(
+        kept(files.CELLS_TABLE, CELLS_TABLE)
+    )
+
+
+def test_failed_measurement_reports_and_leaves_the_widget_usable(
+    make_napari_viewer, sync_runner, project, monkeypatch
+):
+    viewer = make_napari_viewer()
+    cells = add_sample_layer(viewer, project, "cells")
+    add_sample_layer(
+        viewer, project, "rings", RBXY=[[[0, 0], [0, 9]]], YEAR=[2019]
+    )
+    widget = SingleSampleMeasurementsWidget(viewer)
+
+    def failing_measure_sample(*args):
+        raise ValueError("no rings found")
+
+    monkeypatch.setattr(f"{OPERATIONS}.measure_sample", failing_measure_sample)
+    errors = []
+    monkeypatch.setattr(_runner, "show_error", errors.append)
+
+    sample = Workspace.of(viewer).sample
+    held = dict(sample.current)
+
+    widget._run_analysis_button.press()
+
+    assert errors == ["Measuring failed: no rings found"]
+    assert sample.current == held
+    assert widget._run_analysis_button.enabled
+
+
+def test_scale_and_sample_type_come_from_the_sample_metadata(
+    make_napari_viewer, sync_runner, project, measuring
+):
+    viewer = make_napari_viewer()
+    add_sample_layer(viewer, project, "cells")
+    Workspace.of(viewer).sample.set(
+        {Key.SPATIAL_RESOLUTION: 2.5, Key.SAMPLE_TYPE: "angiosperm"}
+    )
+    widget = SingleSampleMeasurementsWidget(viewer)
+    widget._measure_rings_checkbox.value = False
+
+    widget._run_analysis_button.press()
+
+    config = measuring["config"][0]
+    assert config["pixels_per_um"] == 2.5
+    assert config["sample_type"] == "angiosperm"
+
+
+def test_no_measurement_without_a_spatial_resolution(
+    make_napari_viewer, project
+):
+    viewer = make_napari_viewer()
+    (project / f"sample_1{Suffix.METADATA.value}").write_text(
+        json.dumps({"sample_type": "conifer"})
+    )
+    Workspace.of(viewer).show(
+        run_to_end(Sample.read(SamplePaths(str(project / "sample_1"))))
+    )
+    show(viewer, CELLS, np.zeros((10, 10), dtype=np.uint8))
     widget = SingleSampleMeasurementsWidget(viewer)
     widget._measure_rings_checkbox.value = False
 
@@ -336,7 +362,4 @@ def test_without_project_directory_nor_file_paths_nothing_is_measured(
         widget._run_analysis_button.press()
 
     mock_start.assert_not_called()
-    assert "Project directory is not configured" in (
-        mock_show_info.call_args[0][0]
-    )
-    assert widget._run_analysis_button.enabled
+    assert "no spatial resolution" in mock_show_info.call_args[0][0]

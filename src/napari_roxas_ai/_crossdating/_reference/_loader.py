@@ -1,3 +1,4 @@
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional, Union
 
@@ -5,12 +6,9 @@ import pandas as pd
 from rapidfuzz.distance import Levenshtein
 
 from napari_roxas_ai._reader._crossdating_reader import read_crossdating_file
-from napari_roxas_ai._settings import SettingsManager
-from napari_roxas_ai._utils._metadata_keys import NO_REFERENCE_SERIES
+from napari_roxas_ai._workspace.file_names import CROSSDATING
 
 from .._analysis._series import build_crossdating_plot_df
-
-settings = SettingsManager()
 
 
 def simplify_string(string: str) -> str:
@@ -40,7 +38,7 @@ def find_crossdating_files(start_dir: Union[str, Path]) -> list[Path]:
     The crossdating files of the closest directory having any: `start_dir` or
     one of its parents.
     """
-    pattern = f"*{''.join(settings.get('file_extensions.crossdating_file_extension'))}"
+    pattern = f"*{CROSSDATING}"
     current_path = Path(start_dir)
     while True:
         files = sorted(current_path.glob(pattern))
@@ -49,28 +47,19 @@ def find_crossdating_files(start_dir: Union[str, Path]) -> list[Path]:
         current_path = current_path.parent
 
 
-def sample_directory(
-    metadata: dict, layer_name: str, project_dir: Optional[str]
-) -> Path:
-    """
-    Directory of a sample, resolved against its layer file's directory, else
-    the project directory.
-    """
-    stem = Path(metadata.get("sample_stem_path", layer_name))
+def read_reference_file(path: Union[str, Path]) -> "ReferenceFile":
+    """A crossdating file, read again only once it changed: the samples of
+    a project share one (batch runs, saving)."""
+    path = Path(path)
+    stat = path.stat()
+    return _read_reference_file(path, stat.st_mtime_ns, stat.st_size)
 
-    base_dir = None
-    layer_file = metadata.get("path")
-    if isinstance(layer_file, str) and layer_file:
-        base_dir = Path(layer_file).parent
-    if base_dir is None and isinstance(project_dir, str) and project_dir:
-        base_dir = Path(project_dir)
 
-    if base_dir is not None and not stem.is_absolute():
-        stem = base_dir / stem
-
-    if stem.parent != Path("."):
-        return stem.parent
-    return base_dir or Path.cwd()
+@lru_cache(maxsize=8)
+def _read_reference_file(
+    path: Path, mtime_ns: int, size: int
+) -> "ReferenceFile":
+    return ReferenceFile(path)
 
 
 class ReferenceFile:
@@ -117,15 +106,12 @@ class ReferenceFile:
         names: Optional[list[str]] = None,
     ) -> Optional[str]:
         """
-        The series to compare a sample with: the one stored for it, else the
-        first matching its name, else the one with the closest name. `names`:
-        series_names_for(sample_name), if already known.
+        The series to compare a sample with: the one stored for it (if it is
+        one of this file's), else the first matching its name, else the one
+        with the closest name. `names`: series_names_for(sample_name), if
+        already known.
         """
-        if (
-            isinstance(stored, str)
-            and stored != NO_REFERENCE_SERIES
-            and stored in self.series_names
-        ):
+        if isinstance(stored, str) and stored in self.series_names:
             return stored
         if names is None:
             names = self.series_names_for(sample_name)

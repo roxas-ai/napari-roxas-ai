@@ -136,24 +136,6 @@ def _list_editor_style() -> str:
 # in step when adding a setting or changing what one does. A setting that is
 # not listed here simply gets no hint.
 SETTING_HINTS: Dict[str, str] = {
-    "file_extensions.scan_file_extension": "Parts of scan file extension",
-    "file_extensions.metadata_file_extension": (
-        "Parts of metadata file extension"
-    ),
-    "file_extensions.cells_file_extension": "Parts of cells file extension",
-    "file_extensions.cells_table_file_extension": (
-        "And those of the cells table"
-    ),
-    "file_extensions.rings_file_extension": "Parts of rings file extension",
-    "file_extensions.rings_table_file_extension": (
-        "And those of the rings table"
-    ),
-    "file_extensions.crossdating_file_extension": (
-        "Parts of tucson file extension"
-    ),
-    "file_extensions.roxas_file_extensions": "roxas file extensions",
-    "file_extensions.image_file_extensions": "Supported image file extensions",
-    "file_extensions.text_file_extensions": "Supported text file extensions",
     "assets.download_url": (
         "Where the models and sample data are downloaded from; {version} is "
         "the plugin version, {archive} the archive name (e.g. cells_models)"
@@ -417,24 +399,6 @@ def _make_editor(
     label = QLabel(str(value))
     label.setEnabled(False)
     return label, lambda: value
-
-
-def _emptied_file_extensions(settings: Dict[str, Any]) -> str:
-    """
-    Name of the first file extension setting left empty, or "" if all are set.
-
-    The extensions are consumed as `[0]` when loading and saving samples, so an
-    empty list is not a harmless setting but an IndexError the next time a
-    sample is touched.
-    """
-    extensions = settings.get("file_extensions")
-    if not isinstance(extensions, dict):
-        return ""
-
-    for key, value in extensions.items():
-        if isinstance(value, list) and not value:
-            return key
-    return ""
 
 
 def _is_list_of_dicts(value: Any) -> bool:
@@ -998,22 +962,6 @@ class SettingsWidget(Container):
         """Store what the form holds, in the file and in the running session."""
         new_settings = self._form.collect()
 
-        emptied = _emptied_file_extensions(new_settings)
-        if emptied:
-            QMessageBox.warning(
-                None,
-                "Settings not applied",
-                f"The file extension setting '{emptied}' is empty.\n\n"
-                "Loading and saving samples reads the first entry of each of "
-                "these lists, so an empty one would break both. Enter at "
-                "least one entry.",
-            )
-            return
-
-        extensions_changed = new_settings.get(
-            "file_extensions"
-        ) != self._settings_manager.get("file_extensions")
-
         self._settings_manager.replace(new_settings)
         self._refresh_open_widgets()
 
@@ -1021,15 +969,6 @@ class SettingsWidget(Container):
             "Settings applied and saved to "
             f"{self._settings_manager.settings_file}"
         )
-
-        if extensions_changed:
-            # Layer names are built from the extensions when a sample is loaded,
-            # but looked up again from the current settings afterwards, so
-            # samples loaded under the old extensions no longer match
-            show_info(
-                "File extensions changed: close and reload your samples so "
-                "that their layer names match the new extensions."
-            )
 
     def _reload(self) -> None:
         """Drop unapplied edits and show what the file currently holds."""

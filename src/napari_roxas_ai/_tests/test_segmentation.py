@@ -2,17 +2,36 @@
 Tests for the segmentation module functionality.
 """
 
+import json
 import importlib
 import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 from PIL import Image
 
+from napari_roxas_ai._workspace.file_names import SCAN_SUFFIX, Suffix
 from napari_roxas_ai._jobs import Job, JobStatus, Message, run_job_sync
+from napari_roxas_ai._tests._sample_state import show, unsaved
+from napari_roxas_ai._workspace import (
+    CELLS,
+    METADATA,
+    RINGS,
+    SCAN,
+    AnnotatedImageFile,
+    CellsFile,
+    Key,
+    Kind,
+    Rings,
+    RingsFile,
+    SamplePaths,
+    ScanFile,
+    Workspace,
+)
 
 
 # Helper function to create a test image
@@ -79,12 +98,7 @@ def mock_settings():
     mock_settings = MagicMock()
 
     # Configure mock settings
-    mock_settings.get.side_effect = lambda key, default=None: {
-        "file_extensions.scan_file_extension": [".scan"],
-        "file_extensions.cells_file_extension": [".cells"],
-        "file_extensions.rings_file_extension": [".rings"],
-        "file_extensions.image_file_extensions": [".tif", ".jpg", ".png"],
-    }.get(key, default)
+    mock_settings.get.side_effect = lambda key, default=None: default
 
     return mock_settings
 
@@ -118,7 +132,7 @@ def sample_image_dir(temp_dir):
     for i in range(3):
         image = create_test_image()
         img = Image.fromarray(image.astype(np.uint8))
-        img.save(temp_dir / f"sample_{i}.scan.tif")
+        img.save(temp_dir / f"sample_{i}{SCAN_SUFFIX}.tif")
 
     return temp_dir
 
@@ -126,41 +140,48 @@ def sample_image_dir(temp_dir):
 class TestSingleSampleSegmentation:
     """Tests for single sample segmentation functionality."""
 
-    def test_add_result_layers_marks_dirty_and_writes_annotated_image(
-        self, make_napari_viewer
+    def test_applied_segmentation_is_unsaved_and_shown(
+        self, make_napari_viewer, tmp_path
     ):
-        """New segmentation layers are unsaved; the annotated image is drawn at once."""
-        from napari_roxas_ai._segmentation import _single_sample_segmentation
-        from napari_roxas_ai._segmentation._single_sample_segmentation import (
-            SingleSampleSegmentationWidget,
+        """The segmentation is the sample's, unsaved, recorded as segmented
+        from the scan; the workspace shows it; nothing is written."""
+        from napari_roxas_ai._segmentation._operations import (
+            Segmentation,
+            apply_segmentation,
+        )
+        from napari_roxas_ai._tests._sample_state import unsaved
+        from napari_roxas_ai._workspace import (
+            Key,
+            Sample,
+            SampleMetadata,
+            SamplePaths,
+            Workspace,
         )
 
         viewer = make_napari_viewer()
-        scan_layer = viewer.add_image(
-            create_test_image(),
-            name="sample_01.scan",
-            metadata={"sample_name": "sample_01", "sample_stem_path": "sample_01"},
+        sample = Sample(
+            SamplePaths((tmp_path / "sample_01").as_posix()), SampleMetadata()
         )
-        dummy_self = MagicMock()
-        dummy_self._viewer = viewer
-        dummy_self.input_layer = scan_layer
-        dummy_self.settings = _single_sample_segmentation.SettingsManager()
-        dummy_self.cells_model_file = "TEST_FAKE_CELLS.pth"
-        dummy_self.rings_model_file = None
+        Workspace.of(viewer).show(sample)
+        show(viewer, SCAN, create_test_image())
+        segmentation = Segmentation(
+            image_shape=(100, 100),
+            cells=np.ones((100, 100), dtype=np.uint8),
+            cells_model="TEST_FAKE_CELLS.pth",
+        )
 
-        results = {
-            "cells": {
-                "data": np.ones((100, 100), dtype=np.uint8),
-                "name": "sample_01.cells",
-            }
+        tasks = apply_segmentation(sample, segmentation, 2020)
+
+        assert tasks == ["Cells (TEST_FAKE_CELLS.pth)"]
+        assert unsaved(sample) == {CELLS, METADATA}
+        assert Workspace.of(viewer).find(Kind.CELLS).data.all()
+        assert sample.metadata[Key.BUILT_FROM] == {
+            "cells": {"scan": sample.fingerprint(SCAN)}
         }
-        with patch.object(
-            _single_sample_segmentation, "save_layers_annotated_image"
-        ) as mock_annotate:
-            SingleSampleSegmentationWidget._add_result_layers(dummy_self, results)
-
-        assert viewer.layers["sample_01.cells"].metadata["_is_dirty"] is True
-        mock_annotate.assert_called_once_with(viewer.layers, "sample_01")
+        assert list(tmp_path.iterdir()) == []
+        # The run's values are the sample's
+        assert sample.metadata[Key.CELLS_SEGMENTATION_MODEL] == "TEST_FAKE_CELLS.pth"
+        assert sample.metadata[Key.CELLS_SEGMENTATION_DATETIME]
 
     def test_default_rings_model_preselected(self, mock_settings):
         """A version of the default is preselected, not the first one listed."""
@@ -177,8 +198,6 @@ class TestSingleSampleSegmentation:
         ), patch(
             "napari_roxas_ai._segmentation._single_sample_segmentation.SettingsManager",
             return_value=mock_settings,
-        ), patch(
-            "napari_roxas_ai._segmentation._single_sample_segmentation.install_unsaved_changes_guard"
         ):
             viewer = MagicMock()
             viewer.layers = []
@@ -189,40 +208,15 @@ class TestSingleSampleSegmentation:
             == "TEST_FAKE_DEFAULT_v2.0.pt"
         )
 
-    def test_extract_base_name(self, mock_settings):
-        """Test extracting base name from layer name."""
-        from napari_roxas_ai._segmentation._single_sample_segmentation import (
-            SingleSampleSegmentationWidget,
-        )
-
-        # Configure settings
-        mock_settings.get.return_value = [".scan"]
-
-        # Pass static method a mock self
-        mock_self = MagicMock()
-        mock_self.settings = mock_settings
-
-        # Test the method directly
-        base_name = SingleSampleSegmentationWidget._extract_base_name(
-            mock_self, "sample1.scan"
-        )
-        assert base_name == "sample1"
-
-        # Test without scan extension
-        base_name = SingleSampleSegmentationWidget._extract_base_name(
-            mock_self, "other_name"
-        )
-        assert base_name == "other_name"
-
-    def test_widget_structure_and_valid_layers(self, mock_settings):
-        """Test SingleSampleSegmentationWidget elements and layer detection."""
+    def test_widget_structure(self, mock_settings):
+        """Test SingleSampleSegmentationWidget elements."""
         from napari_roxas_ai._segmentation._single_sample_segmentation import (
             SingleSampleSegmentationWidget,
         )
 
         viewer = MagicMock()
         image_layer = MagicMock()
-        image_layer.name = "sample1.scan"
+        image_layer.name = "sample1.rxs"
         type(image_layer).__name__ = "Image"
         # Mock isinstance check
         with patch(
@@ -233,8 +227,6 @@ class TestSingleSampleSegmentation:
             return_value=mock_settings,
         ), patch(
             "napari.layers.Image", (type(image_layer),)
-        ), patch(
-            "napari_roxas_ai._segmentation._single_sample_segmentation.install_unsaved_changes_guard"
         ):
             viewer.layers = [image_layer]
             widget = SingleSampleSegmentationWidget(viewer)
@@ -273,9 +265,6 @@ class TestSingleSampleSegmentation:
             widget._segment_cells_checkbox.value = False
             widget._segment_rings_checkbox.value = True
             assert widget._run_segmentation_button.enabled is True
-
-            valid = widget._get_valid_layers()
-            assert valid == [image_layer]
 
 
 class FakeCellsModel:
@@ -336,25 +325,18 @@ class TestSingleSegmentationOperation:
     def test_cells_and_rings_are_segmented(self, test_image, fake_models):
         from napari_roxas_ai._segmentation._operations import segment_sample
 
-        _, results = _run(
+        _, segmentation = _run(
             segment_sample(
-                test_image,
-                Path("cells.pth"),
-                Path("rings.pth"),
-                False,
-                "s.cells",
-                "s.rings",
+                test_image, Path("cells.pth"), Path("rings.pth"), False
             )
         )
 
-        cells = results["cells"]
-        assert cells["name"] == "s.cells"
-        assert set(np.unique(cells["data"])) == {0, 1}
-        rings = results["rings"]
-        assert rings["name"] == "s.rings"
-        assert rings["data"].dtype == np.int32
+        assert segmentation.image_shape == (100, 100)
+        assert set(np.unique(segmentation.cells)) == {0, 1}
+        assert segmentation.cells_model == "cells.pth"
+        assert segmentation.rings_model == "rings.pth"
         # The dummy top boundary first, then the found ones as lists
-        assert rings["features"]["RBXY"].tolist() == [
+        assert segmentation.rings["RBXY"].tolist() == [
             [[0, 0], [0, 99]],
             [[30, 0], [30, 99]],
             [[60, 0], [60, 99]],
@@ -365,17 +347,11 @@ class TestSingleSegmentationOperation:
     ):
         from napari_roxas_ai._segmentation._operations import segment_sample
 
-        _, results = _run(
-            segment_sample(
-                test_image,
-                None,
-                Path("rings.pth"),
-                False,
-                "s.cells",
-                "s.rings",
-            )
+        _, segmentation = _run(
+            segment_sample(test_image, None, Path("rings.pth"), False)
         )
-        assert list(results) == ["rings"]
+        assert segmentation.cells is None
+        assert segmentation.rings is not None
 
 
 class FakeDecayModel:
@@ -430,18 +406,13 @@ class TestDecayAnalysis:
             "load_decay_model",
             lambda path, try_gpu: FakeDecayModel(),
         )
-        _, results = _run(
+        _, segmentation = _run(
             _operations.segment_sample(
-                test_image,
-                Path("cells.pth"),
-                None,
-                False,
-                "s.cells",
-                "s.rings",
-                Path("decay.pt"),
+                test_image, Path("cells.pth"), None, False, Path("decay.pt")
             )
         )
-        assert results["cells"]["data"].sum() == 0
+        assert segmentation.cells.sum() == 0
+        assert segmentation.decay_model == "decay.pt"
 
 
 SINGLE = "napari_roxas_ai._segmentation._single_sample_segmentation"
@@ -454,12 +425,22 @@ def single_widget(make_napari_viewer, sync_runner):
         SingleSampleSegmentationWidget,
     )
 
-    viewer = make_napari_viewer()
-    viewer.add_image(
-        create_test_image(),
-        name="sample_01.scan",
-        metadata={"sample_name": "sample_01"},
+    from napari_roxas_ai._workspace import (
+        Key,
+        Sample,
+        SampleMetadata,
+        SamplePaths,
+        Workspace,
     )
+
+    viewer = make_napari_viewer()
+    Workspace.of(viewer).show(
+        Sample(
+            SamplePaths("sample_01"),
+            SampleMetadata({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2015}),
+        )
+    )
+    show(viewer, SCAN, create_test_image())
     with (
         patch(
             "napari_roxas_ai._assets_files.AssetComboBox._files",
@@ -467,11 +448,7 @@ def single_widget(make_napari_viewer, sync_runner):
         ),
     ):
         widget = SingleSampleSegmentationWidget(viewer)
-    with (
-        patch(f"{SINGLE}.fix_sample_stem_paths_in_project"),
-        patch(f"{SINGLE}.save_layers_annotated_image"),
-    ):
-        yield viewer, widget
+    yield viewer, widget
 
 
 class TestSingleSegmentationWidget:
@@ -480,12 +457,16 @@ class TestSingleSegmentationWidget:
 
         widget._run_segmentation_button.press()
 
-        assert viewer.layers["sample_01.cells"].metadata["_is_dirty"] is True
+        sample = Workspace.of(viewer).sample
+        assert {CELLS, RINGS} <= unsaved(sample)
         # Without the decay analysis
-        assert viewer.layers["sample_01.cells"].metadata["cells_decay_model"] is None
-        # The two found ring boundaries
+        assert Workspace.of(viewer).sample.metadata[Key.CELLS_DECAY_MODEL] is None
+        # The two found ring boundaries, dated from the sample's year
         rings = viewer.layers["sample_01.rings"]
         assert len(rings.features) == 2
+        assert rings.features["YEAR"].max() == 2015
+        sample = Workspace.of(viewer).sample
+        assert sample.metadata[Key.RINGS_SEGMENTATION_MODEL] == "TEST_FAKE_RINGS.pt"
         assert widget._run_segmentation_button.enabled
 
     def test_decay_analysis_removes_the_cells_in_decay(
@@ -511,7 +492,8 @@ class TestSingleSegmentationWidget:
 
         assert [p.name for p in loaded] == ["TEST_FAKE_DECAY.pt"]
         assert viewer.layers["sample_01.cells"].data.sum() == 0
-        assert viewer.layers["sample_01.cells"].metadata["cells_decay_model"] == "TEST_FAKE_DECAY.pt"
+        sample = Workspace.of(viewer).sample
+        assert sample.metadata[Key.CELLS_DECAY_MODEL] == "TEST_FAKE_DECAY.pt"
 
     def test_unchecking_the_cells_disables_the_decay_analysis(
         self, single_widget
@@ -584,7 +566,7 @@ class TestBatchSampleSegmentation:
             )
             assert (
                 widget._process_processed_checkbox.tooltip
-                == "Also include images for which a .rings.tif or .cells.png file already exists."
+                == "Also include images for which a rings or cells file already exists."
             )
             assert (
                 widget._handpick_files_checkbox.label
@@ -643,7 +625,7 @@ class TestBatchSampleSegmentation:
             assert widget.source_files == []
 
             # The project is prepared while the widget is open
-            scan = tmp_path / "sample1.scan.jpg"
+            scan = tmp_path / f"sample1{SCAN_SUFFIX}.jpg"
             scan.touch()
 
             segmented = []
@@ -668,12 +650,12 @@ class TestBatchSampleSegmentation:
             assert segmented == [str(scan)]
 
             # Ticking the manual selection lists it as well
-            scan2 = tmp_path / "sample2.scan.jpg"
+            scan2 = tmp_path / f"sample2{SCAN_SUFFIX}.jpg"
             scan2.touch()
             widget._handpick_files_checkbox.value = True
             assert set(widget._file_select_widget.choices) == {
-                "sample1.scan.jpg",
-                "sample2.scan.jpg",
+                f"sample1{SCAN_SUFFIX}.jpg",
+                f"sample2{SCAN_SUFFIX}.jpg",
             }
 
     def test_files_prepared_by_other_widgets_are_listed(self, tmp_path):
@@ -685,7 +667,7 @@ class TestBatchSampleSegmentation:
             notify_project_files_changed,
         )
 
-        (tmp_path / "sample1.scan.jpg").touch()
+        (tmp_path / f"sample1{SCAN_SUFFIX}.jpg").touch()
         with patch(
             "napari_roxas_ai._assets_files.AssetComboBox._files",
             return_value=("model1.pth", "model2.pth"),
@@ -693,22 +675,22 @@ class TestBatchSampleSegmentation:
             widget = BatchSampleSegmentationWidget(MagicMock())
             widget.input_directory_path = str(tmp_path)
             widget._refresh_file_list()
-            widget._file_select_widget.value = ["sample1.scan.jpg"]
+            widget._file_select_widget.value = [f"sample1{SCAN_SUFFIX}.jpg"]
 
-            (tmp_path / "sample2.scan.jpg").touch()
+            (tmp_path / f"sample2{SCAN_SUFFIX}.jpg").touch()
             notify_project_files_changed(tmp_path)
 
             assert set(widget._file_select_widget.choices) == {
-                "sample1.scan.jpg",
-                "sample2.scan.jpg",
+                f"sample1{SCAN_SUFFIX}.jpg",
+                f"sample2{SCAN_SUFFIX}.jpg",
             }
             # The manual selection is kept
-            assert widget._file_select_widget.value == ["sample1.scan.jpg"]
+            assert widget._file_select_widget.value == [f"sample1{SCAN_SUFFIX}.jpg"]
 
             # Files of another project are ignored
-            (tmp_path / "sample3.scan.jpg").touch()
+            (tmp_path / f"sample3{SCAN_SUFFIX}.jpg").touch()
             notify_project_files_changed(tmp_path / "other")
-            assert "sample3.scan.jpg" not in widget._file_select_widget.choices
+            assert f"sample3{SCAN_SUFFIX}.jpg" not in widget._file_select_widget.choices
 
     def test_failed_batch_tells_the_listeners_and_leaves_the_widget_usable(
         self, tmp_path, sync_runner, monkeypatch
@@ -719,7 +701,7 @@ class TestBatchSampleSegmentation:
             BatchSampleSegmentationWidget,
         )
 
-        (tmp_path / "sample1.scan.jpg").touch()
+        (tmp_path / f"sample1{SCAN_SUFFIX}.jpg").touch()
         with patch(
             "napari_roxas_ai._assets_files.AssetComboBox._files",
             return_value=("model1.pth", "model2.pth"),
@@ -761,12 +743,12 @@ class TestBatchSampleSegmentation:
         from napari_roxas_ai._settings import SettingsManager
 
         # Create dummy scan files and output files
-        scan1 = tmp_path / "sample1.scan.jpg"
+        scan1 = tmp_path / f"sample1{SCAN_SUFFIX}.jpg"
         scan1.touch()
-        scan2 = tmp_path / "sample2.scan.jpg"
+        scan2 = tmp_path / f"sample2{SCAN_SUFFIX}.jpg"
         scan2.touch()
-        # sample2 has an existing .rings.tif
-        rings2 = tmp_path / "sample2.rings.tif"
+        # sample2 has an existing rings file
+        rings2 = tmp_path / f"sample2{Suffix.RINGS.value}"
         rings2.touch()
 
         with patch(
@@ -782,7 +764,7 @@ class TestBatchSampleSegmentation:
             assert str(scan2) in widget.source_files
             assert len(widget.source_files) == 2
 
-            # When unchecked, scan2 is excluded because sample2.rings.tif exists
+            # When unchecked, scan2 is excluded because its rings file exists
             widget._process_processed_checkbox.value = False
             widget._refresh_file_list()
             assert str(scan1) in widget.source_files
@@ -825,49 +807,35 @@ class TestBatchSegmentationOperation:
 
     @pytest.fixture
     def scans(self, sample_image_dir, fake_models):
-        from napari_roxas_ai._segmentation import _operations
-
         written = []
-        read = MagicMock(
+        # The scan of each sample, with its fingerprint
+        load = MagicMock(
             side_effect=[
-                (
-                    create_test_image(),
-                    {
-                        "metadata": {
-                            "sample_name": "sample_01",
-                            "sample_stem_path": "sample_01",
-                        },
-                        "scale": (1.0, 1.0),
-                    },
-                    "image",
-                ),
+                (create_test_image(), "scan-1"),
                 OSError("broken"),
-                (
-                    create_test_image(),
-                    {
-                        "metadata": {"sample_name": "sample_03"},
-                        "scale": (1, 1),
-                    },
-                    "image",
-                ),
+                (create_test_image(), "scan-3"),
             ]
         )
         with (
-            patch.object(_operations, "read_scan_file", read),
+            patch.object(ScanFile, "load", autospec=True, side_effect=load),
             patch.object(
-                _operations,
-                "write_single_layer",
-                side_effect=lambda path, data, meta, **kw: written.append(
-                    meta["name"]
+                CellsFile,
+                "write",
+                autospec=True,
+                side_effect=lambda file, paths, *a: written.append(
+                    f"{paths.name}.cells"
                 ),
             ),
             patch.object(
-                _operations,
-                "get_metadata_from_file",
-                return_value={"rings_outmost_complete_year": 2020},
+                RingsFile,
+                "write",
+                autospec=True,
+                side_effect=lambda file, paths, *a: written.append(
+                    f"{paths.name}.rings"
+                ),
             ),
             patch.object(
-                _operations, "save_sample_annotated_image"
+                AnnotatedImageFile, "draw", autospec=True
             ) as annotate,
         ):
             yield written, annotate
@@ -877,16 +845,13 @@ class TestBatchSegmentationOperation:
 
         return segment_samples(
             [
-                str(sample_image_dir / f"sample_0{i}.scan.tif")
+                str(sample_image_dir / f"sample_0{i}{SCAN_SUFFIX}.tif")
                 for i in (1, 2, 3)
             ],
             Path("/m/TEST_FAKE_CELLS.pth") if cells else None,
             Path("/m/TEST_FAKE_RINGS.pt") if rings else None,
             False,
-            ".cells",
-            ".rings",
             2020,
-            str(sample_image_dir),
         )
 
     def test_samples_are_written_and_failures_skipped(
@@ -903,13 +868,20 @@ class TestBatchSegmentationOperation:
             "sample_03.rings",
         ]
         assert annotate.call_count == 2
+        # The run is recorded in the sample's metadata file
+        metadata = json.loads(
+            (sample_image_dir / f"sample_01{Suffix.METADATA.value}").read_text()
+        )
+        assert metadata["cells_segmentation_model"] == "TEST_FAKE_CELLS.pth"
+        assert metadata["rings_segmentation_model"] == "TEST_FAKE_RINGS.pt"
+        assert metadata["rings_outmost_complete_year"] == 2020
         out = capsys.readouterr().out
         assert (
-            "[Batch Segmentation] [1/3] sample_01.scan.tif: "
+            f"[Batch Segmentation] [1/3] sample_01{SCAN_SUFFIX}.tif: "
             "Cells (TEST_FAKE_CELLS.pth), Rings (TEST_FAKE_RINGS.pt)"
         ) in out
         assert (
-            "[Batch Segmentation] [2/3] Error processing sample_02.scan.tif: "
+            f"[Batch Segmentation] [2/3] Error processing sample_02{SCAN_SUFFIX}.tif: "
             "broken"
         ) in out
         # Only the summary is shown
@@ -918,18 +890,27 @@ class TestBatchSegmentationOperation:
             "[Batch Segmentation] Completed 2 of 3 file(s) successfully."
         ]
 
-    def test_cells_only_writes_the_annotated_image(
+    def test_segmenting_the_cells_keeps_the_rings_on_disk(
         self, sample_image_dir, scans
     ):
+        """The sample is saved whole, as Save does: the annotated image is
+        drawn from the new cells and the rings the sample already has."""
         written, annotate = scans
+        paths = SamplePaths(str(sample_image_dir / "sample_01"))
+        rings = Rings.of(
+            pd.DataFrame({"RBXY": [[[30.0, 0.0], [30.0, 99.0]]]}), (100, 100)
+        )
+        paths.rings.write_bytes(RINGS.encode(rings, paths))
 
         _run(self._segment(sample_image_dir, rings=False))
 
         assert written == ["sample_01.cells", "sample_03.cells"]
-        args, kwargs = annotate.call_args_list[0]
-        assert args[0] == (sample_image_dir / "sample_01").resolve()
-        assert args[1].empty
-        assert kwargs["cells_data"] is not None
+        drawn_from = annotate.call_args_list[0].args[1]
+        assert drawn_from.paths.base.resolve() == paths.base.resolve()
+        assert drawn_from.content(CELLS) is not None
+        assert RINGS.fingerprint(drawn_from.content(RINGS)) == (
+            RINGS.fingerprint(rings)
+        )
 
     def test_cancelling_stops_between_samples(self, sample_image_dir, scans):
         written, _ = scans
@@ -985,8 +966,7 @@ def test_run_is_enabled_once_the_models_are_listed(
     monkeypatch.setattr(widget_module, "CELLS_MODELS", cells)
     monkeypatch.setattr(widget_module, "RINGS_MODELS", rings)
     monkeypatch.setattr(widget_module, "DECAY_MODELS", decay)
-    with patch.object(widget_module, "install_unsaved_changes_guard", create=True):
-        widget = getattr(widget_module, widget_class)(make_napari_viewer())
+    widget = getattr(widget_module, widget_class)(make_napari_viewer())
     assert not widget._run_segmentation_button.enabled
 
     # The models are downloaded

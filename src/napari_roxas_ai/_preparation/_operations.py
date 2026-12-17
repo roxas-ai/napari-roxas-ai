@@ -1,6 +1,5 @@
 import errno
 import glob
-import json
 import os
 import shutil
 from datetime import datetime
@@ -13,12 +12,19 @@ from PIL import ExifTags, Image
 
 from napari_roxas_ai._jobs import Progress
 
-from .._edition import update_rings_geometries
-from .._settings._settings_manager import SettingsManager
-from .._utils._metadata_keys import (
+from napari_roxas_ai._utils._rings_geometry import update_rings_geometries
+from .._workspace import (
+    CELLS,
+    METADATA,
     NO_REFERENCE_SERIES,
-    sanitize_metadata_floats,
+    RINGS,
+    Key,
+    Rings,
+    SampleMetadata,
+    SamplePaths,
+    record_files,
 )
+from .._workspace.file_names import Suffix
 from .._utils._ringtraces_utils import (
     get_instance_labels_linear,
     ring_labels_from_roxas,
@@ -27,7 +33,6 @@ from .._utils._scl_utils import read_scl
 from .._utils._segmentation_postprocess import (
     remove_border_touching_components,
 )
-from .._writer import write_single_layer
 
 # Output files of ROXAS Classic that may sit next to the input images
 ROXAS_CLASSIC_OUTPUT_SUFFIXES = (
@@ -46,9 +51,9 @@ Answer = tuple[dict, bool, dict]
 
 def is_roxas_ai_output_file(file_path: str) -> bool:
     """
-    Tell whether a file is an output of ROXAS AI (cells/rings rasters, the
-    annotated rings image or the exported crossdating plot) rather than an
-    input image to prepare.
+    Tell whether a file is an output of ROXAS AI (the cells image, the
+    annotated image or the crossdating plot) rather than an input image to
+    prepare.
 
     Parameters
     ----------
@@ -60,12 +65,10 @@ def is_roxas_ai_output_file(file_path: str) -> bool:
     bool
         True if the file was written by ROXAS AI.
     """
-    settings = SettingsManager()
     output_suffixes = (
-        "".join(settings.get("file_extensions.cells_file_extension")),
-        "".join(settings.get("file_extensions.rings_file_extension")),
-        "_annotated.jpg",
-        "_ReferenceSeries.jpg",
+        Suffix.CELLS.value,
+        Suffix.ANNOTATED_IMAGE.value,
+        Suffix.REFERENCE_PLOT.value,
     )
     name = Path(file_path).name.lower()
     return name.endswith(tuple(suffix.lower() for suffix in output_suffixes))
@@ -140,9 +143,6 @@ def prepare_files(
     answers: list[Answer],
     project_directory: str,
     scan_content_extension: str,
-    metadata_file_extension: str,
-    cells_extension: list[str],
-    rings_extension: list[str],
 ):
     """
     Prepare the image files, in order, with the answers of the metadata
@@ -170,9 +170,6 @@ def prepare_files(
             dir_path = Path(file_path).parent
             base_name = Path(file_name).stem
             file_ext = Path(file_name).suffix
-            sample_stem_path = _sample_stem_path(
-                file_path, scan_content_extension, project_directory
-            )
 
             # Check if base_name already has the scan extension and remove it
             # to avoid duplication
@@ -192,27 +189,23 @@ def prepare_files(
                     / f"{clean_base_name}{scan_content_extension}{file_ext}"
                 )
 
-            # Metadata path - always the clean base name without scan extension
-            metadata_path = (
-                dir_path / f"{clean_base_name}{metadata_file_extension}"
-            )
+            # The sample: always the clean base name without scan extension
+            paths = SamplePaths((dir_path / clean_base_name).as_posix())
 
             # Extract image metadata BEFORE renaming
             img_metadata = extract_image_metadata(file_path)
-            img_metadata["sample_stem_path"] = sample_stem_path
 
             if apply_to_all and default_metadata:
                 # The metadata of the file answered for all, for this file
                 metadata = default_metadata.copy()
-                metadata["sample_name"] = clean_base_name
-                metadata["sample_stem_path"] = sample_stem_path
+                metadata[Key.SAMPLE_NAME.value] = clean_base_name
                 loading_params = default_loading_params
                 add_image_metadata(metadata, img_metadata)
-                save_metadata(metadata, metadata_path)
+                save_metadata(metadata, paths)
             else:
                 metadata, apply_to_all, loading_params = answers[index]
                 add_image_metadata(metadata, img_metadata)
-                save_metadata(metadata, metadata_path)
+                save_metadata(metadata, paths)
                 if apply_to_all:
                     # The complete metadata, for the remaining files
                     default_metadata = metadata.copy()
@@ -221,28 +214,29 @@ def prepare_files(
             tasks = ["Metadata"]
 
             # Load data from old roxas file formats if needed
+            imported = []
             if loading_params.get("load_cells_from_roxas", False):
-                tasks.append(
-                    _cells_task(
-                        load_cells_from_roxas_scl(
-                            file_path, metadata, cells_extension
-                        )
-                    )
-                )
+                loaded = load_cells_from_roxas_scl(file_path, paths)
+                tasks.append(_cells_task(loaded))
+                if loaded:
+                    imported.append(CELLS)
             if loading_params.get("load_rings_from_roxas", False):
-                tasks.append(
-                    _rings_task(
-                        load_rings_from_roxas_ringtraces(
-                            file_path, metadata, rings_extension
-                        )
-                    )
+                loaded = load_rings_from_roxas_ringtraces(
+                    file_path, metadata, paths
                 )
+                tasks.append(_rings_task(loaded))
+                if loaded:
+                    imported.append(RINGS)
 
             # Rename or copy file if needed AFTER metadata and data extraction
             if not original_has_scan_ext and file_path != str(new_image_path):
                 tasks.append(
                     _rename_or_copy(file_path, new_image_path, loading_params)
                 )
+
+            # Once the scan has its name: the imported files are recorded as
+            # made from it (as if segmented from it), as files of the sample
+            record_files(paths, imported)
 
             print(
                 f"[Preparation] [{index + 1}/{total}] "
@@ -258,31 +252,6 @@ def prepare_files(
     else:
         print(f"[Preparation] Stopped after {count} of {total} file(s).")
     return count == total
-
-
-def _sample_stem_path(
-    file_path: str, scan_content_extension: str, project_directory: str
-) -> str:
-    """
-    The sample stem (directory / name without extensions), relative to the
-    project root if the file is in it.
-    """
-    file_path_obj = Path(file_path)
-    parent_dir = file_path_obj.parent
-    stem_name = file_path_obj.stem
-    # Remove all suffixes to get the pure stem name if we are processing scan
-    # files again
-    if stem_name.endswith(scan_content_extension):
-        stem_name = Path(stem_name).stem
-
-    sample_stem_abs = (parent_dir / stem_name).resolve()
-    project_root = Path(project_directory).resolve()
-    try:
-        # Stored with portable separators
-        return sample_stem_abs.relative_to(project_root).as_posix()
-    except ValueError:
-        # If file isn't under project root, store as POSIX absolute
-        return sample_stem_abs.as_posix()
 
 
 def _rename_or_copy(
@@ -375,14 +344,11 @@ def safe_rename_or_copy_delete(src: Path, dst: Path) -> Path:
         return dst
 
 
-def load_cells_from_roxas_scl(
-    file_path: str, metadata: dict, cells_extension: list[str]
-) -> bool:
+def load_cells_from_roxas_scl(file_path: str, paths: SamplePaths) -> bool:
     """
     Load cells from a .scl file generated by ROXAS and write them as the
-    cells file of the image. Returns whether the cells were loaded.
+    cells file of the sample. Returns whether the cells were loaded.
     """
-    cells_content_ext, cells_ext = cells_extension[0], cells_extension[1]
     print(f"Attempting to load cells from ROXAS SCL for {file_path}")
     try:
         if os.path.exists(
@@ -394,36 +360,16 @@ def load_cells_from_roxas_scl(
             cells_binary = (loaded_cells > 0).astype("uint8")
             cells_binary = remove_border_touching_components(cells_binary)
             cells_data = (cells_binary * 255).astype("uint8")
-            cells_layer_name = f"{metadata['sample_name']}{cells_content_ext}"
-            # Ensure spatial_resolution is a float and present in metadata.
-            # We harmonize spatial_resolution and sample_scale keys for
-            # cross-plotter compatibility.
-            spatial_resolution = float(
-                metadata.get("spatial_resolution")
-                or metadata.get("sample_scale", 1.0)
-            )
-            metadata["spatial_resolution"] = spatial_resolution
-            metadata["sample_scale"] = spatial_resolution
-
-            cells_add_kwargs = {
-                "name": cells_layer_name,
-                # Scale factor is 1/resolution (e.g. pixels to micrometers)
-                "scale": [1 / spatial_resolution, 1 / spatial_resolution],
-                "features": pd.DataFrame(),
-                "metadata": {
-                    **metadata,
-                    "cells_segmentation_model": "ROXAS SCL",
-                    "cells_decay_model": None,
-                    "cells_segmentation_datetime": datetime.now().isoformat(),
+            CELLS.write(paths, cells_data)
+            _save_values(
+                paths,
+                {
+                    Key.CELLS_SEGMENTATION_MODEL: "ROXAS SCL",
+                    Key.CELLS_DECAY_MODEL: None,
+                    Key.CELLS_SEGMENTATION_DATETIME: (
+                        datetime.now().isoformat()
+                    ),
                 },
-            }
-
-            cell_path = (
-                Path(file_path).parent
-                / f"{Path(file_path).stem}{cells_content_ext}{cells_ext}"
-            )
-            write_single_layer(
-                path=cell_path, data=cells_data, meta=cells_add_kwargs
             )
             print(f"Successfully loaded cells from ROXAS SCL for {file_path}")
             return True
@@ -439,23 +385,22 @@ def load_cells_from_roxas_scl(
 
 
 def load_rings_from_roxas_ringtraces(
-    file_path: str, metadata: dict, rings_extension: list[str]
+    file_path: str, metadata: dict, paths: SamplePaths
 ) -> bool:
     """
     Load rings from a .ringtraces file generated by ROXAS and write them as
-    the rings file of the image. Returns whether the rings were loaded.
+    the rings table of the sample. Returns whether the rings were loaded.
     """
-    rings_content_ext, rings_ext = rings_extension[0], rings_extension[1]
     print(f"Attempting to load rings from ROXAS RingTraces for {file_path}")
     try:
         rings_boundaries = ring_labels_from_roxas(
             file_path,
-            image_shape=metadata["scan_size"][::-1],
+            image_shape=metadata[Key.SCAN_SIZE.value][::-1],
             return_img_coordinates=True,
         )
         rings_labels = get_instance_labels_linear(
             rings_boundaries,
-            image_shape=metadata["scan_size"][::-1],
+            image_shape=metadata[Key.SCAN_SIZE.value][::-1],
             draw_lines=False,
         )
         boundary_data = []
@@ -466,50 +411,32 @@ def load_rings_from_roxas_ringtraces(
 
         boundaries_df = pd.DataFrame(boundary_data)
 
-        rings_layer_name = f"{metadata['sample_name']}{rings_content_ext}"
-
         # Get ring years from the ROXAS output file and determine the last
         # complete year based on the maximum year found in the file.
-        last_year = max(
-            pd.read_csv(
-                file_path.replace(Path(file_path).suffix, "_Output_Rings.txt"),
-                sep="\t",
-            )["YEAR"]
+        last_year = int(
+            max(
+                pd.read_csv(
+                    file_path.replace(
+                        Path(file_path).suffix, "_Output_Rings.txt"
+                    ),
+                    sep="\t",
+                )["YEAR"]
+            )
         )
 
-        new_rings_table, rings_raster, _cmap = update_rings_geometries(
+        new_rings_table, _, _ = update_rings_geometries(
             rings_table=boundaries_df,
-            last_year=int(last_year),
+            last_year=last_year,
             image_shape=rings_labels.shape,
         )
-        # Ensure spatial_resolution is a float and present in metadata.
-        # We harmonize spatial_resolution and sample_scale keys for
-        # cross-plotter compatibility.
-        spatial_resolution = float(
-            metadata.get("spatial_resolution")
-            or metadata.get("sample_scale", 1.0)
-        )
-        metadata["spatial_resolution"] = spatial_resolution
-        metadata["sample_scale"] = spatial_resolution
-
-        rings_add_kwargs = {
-            "name": rings_layer_name,
-            # Scale factor is 1/resolution (e.g. pixels to micrometers)
-            "scale": [1 / spatial_resolution, 1 / spatial_resolution],
-            "features": new_rings_table,
-            "metadata": {
-                **metadata,
-                "rings_outmost_complete_year": int(last_year),
-                "rings_segmentation_model": "ROXAS RingTraces",
-                "rings_segmentation_datetime": datetime.now().isoformat(),
+        RINGS.write(paths, Rings.of(new_rings_table, rings_labels.shape))
+        _save_values(
+            paths,
+            {
+                Key.RINGS_OUTMOST_COMPLETE_YEAR: last_year,
+                Key.RINGS_SEGMENTATION_MODEL: "ROXAS RingTraces",
+                Key.RINGS_SEGMENTATION_DATETIME: datetime.now().isoformat(),
             },
-        }
-        ring_path = (
-            Path(file_path).parent
-            / f"{Path(file_path).stem}{rings_content_ext}{rings_ext}"
-        )
-        write_single_layer(
-            path=ring_path, data=rings_raster, meta=rings_add_kwargs
         )
         print(
             f"Successfully loaded rings from ROXAS RingTraces for {file_path}"
@@ -539,10 +466,10 @@ def extract_image_metadata(image_path: str) -> dict:
             # scan without re-encoding it, so this holds for the resulting
             # scan file too.
             img_metadata = {
-                "scan_format": img.format,
-                "scan_size": [img.width, img.height],
-                "scan_mode": img.mode,
-                "img_size": (
+                Key.SCAN_FORMAT.value: img.format,
+                Key.SCAN_SIZE.value: [img.width, img.height],
+                Key.SCAN_MODE.value: img.mode,
+                Key.IMG_SIZE.value: (
                     f"{Path(image_path).stat().st_size / 1_000_000:.2f} MB"
                 ),
             }
@@ -570,9 +497,9 @@ def extract_image_metadata(image_path: str) -> dict:
                         # Skip non-serializable types
                         exif_dict[tag_name] = str(value)
 
-                img_metadata["scan_exif"] = exif_dict
+                img_metadata[Key.SCAN_EXIF.value] = exif_dict
             else:
-                img_metadata["scan_exif"] = None
+                img_metadata[Key.SCAN_EXIF.value] = None
 
             # Extract other image info (excluding binary data)
             scan_info = {}
@@ -586,7 +513,7 @@ def extract_image_metadata(image_path: str) -> dict:
                 ):
                     scan_info[key] = value
 
-            img_metadata["scan_info"] = scan_info
+            img_metadata[Key.SCAN_INFO.value] = scan_info
 
             return img_metadata
 
@@ -595,22 +522,27 @@ def extract_image_metadata(image_path: str) -> dict:
         return {}  # Return empty dict on error
 
 
-def save_metadata(metadata: dict, metadata_path) -> None:
-    """Save metadata to a JSON file."""
+def save_metadata(metadata: dict, paths: SamplePaths) -> None:
+    """Merge metadata (as answered and read from the image) into the
+    sample's metadata file."""
     try:
+        existing = METADATA.read(paths)
+        new = SampleMetadata.from_json(
+            {**existing.to_json(), **_sanitize_for_json(metadata)}
+        )
         # A sample has no reference series until one is picked in the
         # crossdating widget, but the key is written from the start so that
         # every prepared sample carries it
-        metadata.setdefault("reference_series", NO_REFERENCE_SERIES)
-
-        # Ensure all data is JSON serializable
-        sanitized_metadata = _sanitize_for_json(metadata)
-        sanitized_metadata = sanitize_metadata_floats(sanitized_metadata)
-
-        with open(metadata_path, "w") as f:
-            json.dump(sanitized_metadata, f, indent=4)
+        if Key.REFERENCE_SERIES not in new:
+            new = new.with_values({Key.REFERENCE_SERIES: NO_REFERENCE_SERIES})
+        METADATA.write(paths, new)
     except (OSError, TypeError) as e:
-        print(f"Error saving metadata to {metadata_path}: {e}")
+        print(f"Error saving metadata to {paths.metadata}: {e}")
+
+
+def _save_values(paths: SamplePaths, values: dict) -> None:
+    """Set metadata values in the sample's metadata file."""
+    METADATA.write(paths, METADATA.read(paths).with_values(values))
 
 
 def _sanitize_for_json(obj):

@@ -81,44 +81,9 @@ contributions:
       python_name: napari_roxas_ai:open_user_documentation
       title: Open User Documentation
 
-    # Readers contributions
-    - id: napari-roxas-ai.napari_get_reader
-      python_name: napari_roxas_ai:napari_get_reader
-      title: ROXAS AI File Reader
-
-    # Writers contributions
-    - id: napari-roxas-ai.write_multiple_layers
-      python_name: napari_roxas_ai._writer:write_multiple_layers
-      title: Save multi-layer data with ROXAS AI
-
-    - id: napari-roxas-ai.write_single_layer
-      python_name: napari_roxas_ai._writer:write_single_layer
-      title: Save layer data with ROXAS AI
-
   menus:
     napari/file/io_utilities:
       - command: napari-roxas-ai.update_assets
-
-  readers:
-    - command: napari-roxas-ai.napari_get_reader
-      accepts_directories: true
-      filename_patterns: ["*.cells*", "*.scan*", "*.rings*"] # Can't be read from the settings file, so hardcoded here
-
-  writers:
-    - command: napari-roxas-ai.write_single_layer
-      layer_types: ["image"]
-      filename_extensions: []
-      display_name: Save File with Basename
-
-    - command: napari-roxas-ai.write_single_layer
-      layer_types: ["labels"]
-      filename_extensions: []
-      display_name: Save File with Basename
-
-    - command: napari-roxas-ai.write_multiple_layers
-      layer_types: ["image*","labels*"]
-      filename_extensions: []
-      display_name: Save Multiple Files with Basename
 
   sample_data:
     - command: napari-roxas-ai.load_sample_data

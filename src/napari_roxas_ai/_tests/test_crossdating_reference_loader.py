@@ -3,12 +3,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from napari_roxas_ai._workspace.file_names import CROSSDATING
 from napari_roxas_ai._crossdating._reference._loader import (
     ReferenceFile,
     find_crossdating_files,
     name_distance,
 )
-from napari_roxas_ai._utils._metadata_keys import NO_REFERENCE_SERIES
+from napari_roxas_ai._workspace import NO_REFERENCE_SERIES
 
 
 def _write_crossdating_file(path: Path, columns: dict) -> Path:
@@ -22,12 +23,12 @@ def _write_crossdating_file(path: Path, columns: dict) -> Path:
 def test_closest_crossdating_files_win(tmp_path):
     """A sample's own folder wins over the project root."""
     root_file = _write_crossdating_file(
-        tmp_path / "root.crossdating.txt", {"A": np.ones(10)}
+        tmp_path / f"root{CROSSDATING}", {"A": np.ones(10)}
     )
     site = tmp_path / "site"
     site.mkdir()
     site_file = _write_crossdating_file(
-        site / "site.crossdating.txt", {"B": np.ones(10)}
+        site / f"site{CROSSDATING}", {"B": np.ones(10)}
     )
     sample_dir = site / "sample"
     sample_dir.mkdir()
@@ -38,7 +39,7 @@ def test_closest_crossdating_files_win(tmp_path):
 
 def test_default_series_prefers_the_stored_one(tmp_path):
     path = _write_crossdating_file(
-        tmp_path / "ref.crossdating.txt",
+        tmp_path / f"ref{CROSSDATING}",
         {"OTHER": np.ones(10), "RAL16A": np.ones(10)},
     )
     reference_file = ReferenceFile(path)
@@ -61,7 +62,7 @@ def test_default_series_prefers_the_stored_one(tmp_path):
 def test_without_a_matching_name_the_closest_series_is_chosen(tmp_path):
     """A typo at the end of a name counts less than one at the start."""
     path = _write_crossdating_file(
-        tmp_path / "ref.crossdating.txt",
+        tmp_path / f"ref{CROSSDATING}",
         {"PHXS.12-K": np.ones(10), "PHYS.12-D": np.ones(10)},
     )
     reference_file = ReferenceFile(path)

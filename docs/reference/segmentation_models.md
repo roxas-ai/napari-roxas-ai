@@ -81,10 +81,6 @@ Once boundary polyline trajectories are predicted:
 3. **Dummy Top Boundary**: A horizontal reference line is prepended at $y = 0$ (row index `0`) to mark the outer, incomplete growth ring (assigned `enabled = False`).
 4. **Rasterization & Ring Colormap**: The enclosed polygonal areas between consecutive boundaries are rasterized into integer labels, rendered using a high-contrast categorical ring colormap.
 
-### Targeted Re-Segmentation Below a Given Year
-
-In the **Edit Rings** widget (`6 - Edit rings`), users can re-run the deep-learning model starting from any selected calendar year. The model re-segments all boundaries below that anchor year while preserving manually validated boundaries above it, eliminating the need to re-process the entire image when correcting early-stage errors.
-
 ---
 
 ## Model Weights & Automatic Management

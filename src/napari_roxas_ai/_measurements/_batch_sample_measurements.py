@@ -17,6 +17,8 @@ from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._jobs import Job, JobTag
 from napari_roxas_ai._settings import SettingsManager
 from napari_roxas_ai._settings._settings_widget import SettingsWidget
+from napari_roxas_ai._workspace import SamplePaths
+from napari_roxas_ai._workspace.file_names import Suffix
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from .._utils._project_files_events import (
@@ -31,7 +33,7 @@ if TYPE_CHECKING:
 # The file list is at least this many rows high and otherwise grows with
 # its content, one row per file, up to MAX_VISIBLE_IMAGE_ROWS
 MIN_VISIBLE_IMAGE_ROWS = 5
-MAX_VISIBLE_IMAGE_ROWS = 7
+MAX_VISIBLE_IMAGE_ROWS = 5
 
 # Gap between a row's label and its box. Set explicitly because the style's
 # default depends on the widget pair (on macOS label-to-button is wider than
@@ -67,25 +69,26 @@ settings = SettingsManager()
 
 def find_samples(directory: str) -> Dict[str, Dict[str, Optional[str]]]:
     """
-    Find the samples of a project that have a cells or a rings file.
+    Find the samples of a project that have a cells file or a rings file.
 
     Returns
     -------
     dict
         Sample stem (sample directory / sample name, without extensions) ->
-        {"cells": cells file path or None, "rings": rings file path or None}.
+        {"cells": cells file path or None, "rings": rings table path or None}.
     """
     samples: Dict[str, Dict[str, Optional[str]]] = {}
     if not directory or not Path(directory).exists():
         return samples
 
-    for kind in ("cells", "rings"):
-        content_ext = settings.get(f"file_extensions.{kind}_file_extension")[0]
+    for kind, suffix in (
+        ("cells", Suffix.CELLS.value),
+        ("rings", Suffix.RINGS.value),
+    ):
         for file_path in glob.glob(
-            str(Path(directory) / "**" / f"*{content_ext}.*"), recursive=True
+            str(Path(directory) / "**" / f"*{suffix}"), recursive=True
         ):
-            # "<sample>.rings.tif" -> "<sample>"
-            stem = str(Path(file_path).parent / Path(Path(file_path).stem).stem)
+            stem = str(SamplePaths.of_file(file_path).base)
             samples.setdefault(stem, {"cells": None, "rings": None})[kind] = (
                 file_path
             )
@@ -153,34 +156,16 @@ class BatchSampleMeasurementsWidget(Container):
         self._measure_rings_checkbox = CheckBox(
             value=True, label="Measure Rings"
         )
-
-        # Update checkboxes. Measuring keeps both outputs in line with the
-        # measurements, so they are locked on while a measurement is selected.
-        self._update_annotated_checkbox = CheckBox(
-            value=True,
-            label="Update Annotated image",
-            tooltip="Redraw and save the annotated images from the rings tables",
+        # Always done, shown so it is known: each sample is saved as Save
+        # saves it
+        self._sync_checkbox = CheckBox(
+            value=True, label="Sync from metadata", enabled=False
         )
-        self._update_reference_checkbox = CheckBox(
-            value=True,
-            label="Update Crossdating Reference Files",
-            tooltip=(
-                "Redraw and save the crossdating reference plots, using the "
-                "reference series and outmost complete ring year of each "
-                "sample's metadata (the best-matching series if none is "
-                "stored; samples without a crossdating file are skipped)"
-            ),
+        self._sync_checkbox.tooltip = (
+            "Always on: when a sample is saved, it is forced to be synced."
+            "If the metadata information (year, reference series name)"
+            " changed, output files will update."
         )
-        for checkbox in (
-            self._measure_cells_checkbox,
-            self._measure_rings_checkbox,
-        ):
-            checkbox.changed.connect(self._sync_update_checkboxes)
-        for checkbox in (
-            self._update_annotated_checkbox,
-            self._update_reference_checkbox,
-        ):
-            checkbox.changed.connect(self._update_run_button_state)
 
         # File selection controls
         self._handpick_files_checkbox = CheckBox(
@@ -240,8 +225,7 @@ class BatchSampleMeasurementsWidget(Container):
                 self._reverse_selection_button,
                 self._measure_cells_checkbox,
                 self._measure_rings_checkbox,
-                self._update_annotated_checkbox,
-                self._update_reference_checkbox,
+                self._sync_checkbox,
                 self._check_settings_button,
                 self._run_analysis_button,
             ]
@@ -252,7 +236,6 @@ class BatchSampleMeasurementsWidget(Container):
                 self._file_selection_container.native, Qt.AlignTop
             )
 
-        self._sync_update_checkboxes()
         self._refresh_file_list()
 
     def _update_project_dialog_button(self):
@@ -290,37 +273,6 @@ class BatchSampleMeasurementsWidget(Container):
     def _open_settings(self):
         """Open SettingsWidget as a floating window centered on the active screen with measurements expanded."""
         SettingsWidget.open_floating(self._viewer, section_name="measurements")
-
-    def _sync_update_checkboxes(self):
-        """
-        Lock the update checkboxes on while a measurement is selected, so the
-        annotated images and reference plots stay in line with the
-        measurements. Without a measurement they can be chosen freely.
-        """
-        measuring = (
-            self._measure_cells_checkbox.value
-            or self._measure_rings_checkbox.value
-        )
-        for checkbox in (
-            self._update_annotated_checkbox,
-            self._update_reference_checkbox,
-        ):
-            if measuring:
-                checkbox.value = True
-            checkbox.enabled = not measuring
-        self._update_run_button_state()
-
-    def _update_run_button_state(self):
-        """Enable the run button only if there is something to do."""
-        self._run_analysis_button.enabled = any(
-            checkbox.value
-            for checkbox in (
-                self._measure_cells_checkbox,
-                self._measure_rings_checkbox,
-                self._update_annotated_checkbox,
-                self._update_reference_checkbox,
-            )
-        )
 
     def _on_project_files_changed(self, directory):
         """Rescan the sample list after another widget wrote files to the project."""
@@ -479,16 +431,10 @@ class BatchSampleMeasurementsWidget(Container):
             Job(
                 "Batch measuring",
                 measure_samples,
-                args=(config, dict(samples)),
+                args=(config, list(samples)),
                 kwargs={
                     "measure_cells": self._measure_cells_checkbox.value,
                     "measure_rings": self._measure_rings_checkbox.value,
-                    "update_annotated_images": (
-                        self._update_annotated_checkbox.value
-                    ),
-                    "update_reference_plots": (
-                        self._update_reference_checkbox.value
-                    ),
                 },
                 tags={JobTag.MEASUREMENTS},
             ),

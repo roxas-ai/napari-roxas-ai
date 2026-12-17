@@ -6,6 +6,8 @@ import numpy as np
 import pandas as pd
 from napari.layers import Shapes, Labels
 
+from napari_roxas_ai._tests._sample_state import as_saved, show
+from napari_roxas_ai._jobs import run_to_end
 from napari_roxas_ai._edition import CellsLayerEditorWidget, RingsLayerEditorWidget
 from napari.components._viewer_mouse_bindings import dims_scroll
 
@@ -15,14 +17,22 @@ from napari_roxas_ai._edition._cells_layer_editor import (
     MAX_BRUSH_SIZE,
     UNDO_HISTORY_LIMIT,
 )
-from napari_roxas_ai._job_runner import JobHandle
-from napari_roxas_ai._jobs import Job
 from napari_roxas_ai._edition._tools import (
     DELETE,
     LASSO,
     LINE_SELECT,
     VECTOR,
     LassoSelectTool,
+)
+from napari_roxas_ai._workspace import (
+    CELLS,
+    RINGS,
+    SCAN,
+    Kind,
+    Rings,
+    Sample,
+    SamplePaths,
+    Workspace,
 )
 
 
@@ -33,7 +43,7 @@ def test_cells_layer_editor_lasso_selection_and_deletion(make_napari_viewer, qtb
     data = np.zeros((50, 50), dtype=np.uint8)
     data[5:15, 5:15] = 1   # Cell 1 (top-left)
     data[30:40, 30:40] = 1 # Cell 2 (bottom-right)
-    cells_layer = viewer.add_labels(data, name="sample.cells")
+    cells_layer = show(viewer, CELLS, data)
 
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
@@ -69,11 +79,11 @@ def test_layer_visibility_management_on_edit_and_cancel(make_napari_viewer, qtbo
     viewer = make_napari_viewer()
     data = np.zeros((50, 50), dtype=np.uint8)
     data[5:15, 5:15] = 1
-    viewer.add_labels(data, name="sample.cells")
+    show(viewer, CELLS, data)
 
     rings_data = np.zeros((50, 50), dtype=np.uint8)
-    rings_layer = viewer.add_labels(rings_data, name="sample.rings", visible=True)
-    rings_years_layer = viewer.add_points([[10, 10]], name="Rings Years", visible=True)
+    rings_layer = show(viewer, RINGS, Rings([], np.shape(rings_data)), visible=True)
+    rings_years_layer = Workspace.of(viewer).add_points(Kind.RINGS_YEARS, [[10, 10]], name="Rings Years", visible=True)
     other_layer = viewer.add_labels(data.copy(), name="sample.other", visible=True)
 
     widget = CellsLayerEditorWidget(viewer)
@@ -104,12 +114,12 @@ def test_layer_visibility_management_on_apply_and_initially_hidden(make_napari_v
     viewer = make_napari_viewer()
     data = np.zeros((50, 50), dtype=np.uint8)
     data[5:15, 5:15] = 1
-    viewer.add_labels(data, name="sample.cells")
+    show(viewer, CELLS, data)
 
     rings_data = np.zeros((50, 50), dtype=np.uint8)
-    rings_layer = viewer.add_labels(rings_data, name="sample.rings", visible=True)
+    rings_layer = show(viewer, RINGS, Rings([], np.shape(rings_data)), visible=True)
     # rings years layer is initially hidden
-    rings_years_layer = viewer.add_points([[10, 10]], name="Rings Years", visible=False)
+    rings_years_layer = Workspace.of(viewer).add_points(Kind.RINGS_YEARS, [[10, 10]], name="Rings Years", visible=False)
 
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
@@ -131,84 +141,47 @@ def test_layer_visibility_management_on_apply_and_initially_hidden(make_napari_v
     assert not rings_years_layer.visible
 
 
-def test_save_all_layers_button_lifecycle_and_callback(make_napari_viewer, qtbot, monkeypatch):
+def test_layout_and_edit_lifecycle(make_napari_viewer, qtbot):
     viewer = make_napari_viewer()
     data = np.zeros((50, 50), dtype=np.uint8)
     data[5:15, 5:15] = 1
-    viewer.add_labels(data, name="sample.cells")
+    show(viewer, CELLS, data)
 
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
 
-    # 1. Start view checks
-    assert hasattr(widget, "_save_all_layers_button")
-    assert widget._save_all_layers_button.text == "Save All Layers"
-    assert widget._save_all_layers_button.visible
+    # No save button: saving is the saving widget's
+    assert not hasattr(widget, "_save_all_layers_button")
     assert tuple(widget._edition_mode_choice.choices) == ("Vector", "Raster")
     assert widget._edition_mode_choice.value == "Vector"
 
-    # Layout order: the mode, then the edit button, then the save button
+    # Layout order: the mode, then the edit button
     widget_list = list(widget)
     mode_idx = widget_list.index(widget._edition_mode_row)
     edit_btn_idx = widget_list.index(widget._edit_cells_geometries_button)
-    save_btn_idx = widget_list.index(widget._save_all_layers_button)
-    assert mode_idx < edit_btn_idx < save_btn_idx
+    assert mode_idx < edit_btn_idx
 
-    # 2. Check delegate callback when clicked and disabled controls
-    assert widget._save_all_layers_button.enabled
-    assert widget._edit_cells_geometries_button.enabled
-    assert widget._edition_mode_choice.enabled
-    assert widget._edition_mode_row.enabled
-
-    # A running save, finished by hand below
-    save = JobHandle(Job("Saving", lambda: None))
-    saved = []
-
-    def fake_start_saving(layers, only_unsaved):
-        saved.append(only_unsaved)
-        return save
-
-    monkeypatch.setattr(_cells_layer_editor, "start_saving", fake_start_saving)
-    widget._save_all_layers_button._button.native.click()
-    assert saved == [True]  # only the unsaved layers
-    assert not widget._save_all_layers_button.enabled
-    assert not widget._edit_cells_geometries_button.enabled
-    assert not widget._edition_mode_choice.enabled
-    assert not widget._edition_mode_row.enabled
-
-    # Save done: the controls are enabled again
-    save._on_succeeded(1)
-    save._on_finished()
-    assert widget._save_all_layers_button.enabled
-    assert widget._edit_cells_geometries_button.enabled
-    assert widget._edition_mode_choice.enabled
-    assert widget._edition_mode_row.enabled
-
-    # 3. Enter raster edit mode -> button should be hidden
+    # Raster editing hides the edit button, cancel shows it again
     widget._edition_mode_choice.value = "Raster"
     widget._edit_cells_geometries()
-    assert not widget._save_all_layers_button.visible
-
-    # Cancel -> button visible again
+    assert not widget._edit_cells_geometries_button.visible
     widget._cancel_cells_geometries()
-    assert widget._save_all_layers_button.visible
+    assert widget._edit_cells_geometries_button.visible
 
-    # 4. Enter vector edit mode -> button should be hidden
+    # Vector editing too, until applied
     widget._edition_mode_choice.value = "Vector"
     widget._edit_cells_geometries()
     qtbot.wait_until(
         lambda: "Cells Modification" in viewer.layers,
         timeout=5000,
     )
-    assert not widget._save_all_layers_button.visible
-
-    # Apply -> button visible again
+    assert not widget._edit_cells_geometries_button.visible
     widget._apply_cells_geometries()
-    assert widget._save_all_layers_button.visible
+    assert widget._edit_cells_geometries_button.visible
 
 
 def _start_vector_editing(viewer, qtbot, data):
-    viewer.add_labels(data, name="sample.cells")
+    show(viewer, CELLS, data)
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
     widget._edition_mode_choice.value = "Vector"
@@ -221,7 +194,7 @@ def _start_vector_editing(viewer, qtbot, data):
 
 
 def _start_raster_editing(viewer, data):
-    cells_layer = viewer.add_labels(data, name="sample.cells")
+    cells_layer = show(viewer, CELLS, data)
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
     widget._edition_mode_choice.value = "Raster"
@@ -434,13 +407,15 @@ def test_dims_scroll_disabled_during_raster_editing(make_napari_viewer):
     assert viewer.mouse_wheel_callbacks.count(dims_scroll) == 1
 
 
-def test_mutual_editing_exclusion_cells_and_rings(make_napari_viewer):
+def test_mutual_editing_exclusion_cells_and_rings(make_napari_viewer, tmp_path):
     viewer = make_napari_viewer()
+    # Editing the rings needs an open sample
+    Workspace.of(viewer).show(run_to_end(Sample.read(SamplePaths(str(tmp_path / "sample")))))
 
     # Add sample.cells layer
     cells_data = np.zeros((50, 50), dtype=np.uint8)
     cells_data[5:15, 5:15] = 1
-    viewer.add_labels(cells_data, name="sample.cells")
+    show(viewer, CELLS, cells_data)
 
     # Add sample.rings layer
     rings_data = np.zeros((50, 50), dtype=np.uint8)
@@ -450,7 +425,7 @@ def test_mutual_editing_exclusion_cells_and_rings(make_napari_viewer):
         "YEAR": [2020],
         "enabled": [True],
     })
-    viewer.add_labels(rings_data, name="sample.rings", features=rings_features)
+    show(viewer, RINGS, Rings.of(rings_features, np.shape(rings_data)))
 
     cells_widget = CellsLayerEditorWidget(viewer)
     rings_widget = RingsLayerEditorWidget(viewer)
@@ -501,10 +476,8 @@ def test_failed_vectorization_reports_and_leaves_the_editor_usable(
     from napari_roxas_ai._job_runner import _runner
 
     viewer = make_napari_viewer()
-    viewer.add_labels(np.zeros((20, 20), dtype=np.uint8), name="sample.cells")
-    rings = viewer.add_labels(
-        np.zeros((20, 20), dtype=np.uint8), name="sample.rings"
-    )
+    show(viewer, CELLS, np.zeros((20, 20), dtype=np.uint8))
+    rings = show(viewer, RINGS, Rings([], (20, 20)))
     widget = CellsLayerEditorWidget(viewer)
 
     def broken_vectorize_cells(layer_data, tolerance):
@@ -552,7 +525,7 @@ def test_apply_raster_edits_fills_cell_holes(make_napari_viewer):
     viewer = make_napari_viewer()
     data = np.zeros((40, 40), dtype=np.uint8)
     data[5:20, 5:20] = 1
-    cells_layer = viewer.add_labels(data, name="sample.cells")
+    cells_layer = show(viewer, CELLS, data)
 
     widget = CellsLayerEditorWidget(viewer)
     widget._edition_mode_choice.value = "Raster"
@@ -574,7 +547,7 @@ def test_apply_raster_edits_fills_cell_holes(make_napari_viewer):
 @pytest.mark.parametrize("removed", ["sample.cells", "Cells Modification"])
 def test_removing_session_layer_cancels_edit_session(make_napari_viewer, qtbot, removed):
     viewer = make_napari_viewer()
-    viewer.add_labels(np.zeros((20, 20), dtype=np.uint8), name="sample.cells")
+    show(viewer, CELLS, np.zeros((20, 20), dtype=np.uint8))
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
     widget._edition_mode_choice.value = "Raster"
@@ -591,9 +564,37 @@ def test_removing_session_layer_cancels_edit_session(make_napari_viewer, qtbot, 
     assert not widget._edit_tools.visible
 
 
+def test_the_cells_are_edited_with_their_layer_removed(
+    make_napari_viewer, qtbot
+):
+    """The layer only shows the cells: the sample still has them, and
+    applying shows the edited cells again."""
+    viewer = make_napari_viewer()
+    show(viewer, SCAN, np.zeros((20, 20), dtype=np.uint8))
+    cells = np.zeros((20, 20), dtype=np.uint8)
+    cells[5:10, 5:10] = 1
+    cells_layer = show(viewer, CELLS, cells)
+    sample = Workspace.of(viewer).sample
+    as_saved(sample)  # removing a layer asks nothing
+    viewer.layers.remove(cells_layer)
+    widget = CellsLayerEditorWidget(viewer)
+    widget.show()
+    widget._edition_mode_choice.value = "Raster"
+
+    widget._edit_cells_geometries()
+    work_layer = Workspace.of(viewer).find(Kind.CELLS_EDIT)
+    assert np.array_equal(work_layer.data, cells)
+    work_layer.data[0:3, 0:3] = 1
+    widget._apply_cells_geometries()
+
+    assert sample.content(CELLS)[0:3, 0:3].all()
+    assert Workspace.of(viewer).find(Kind.CELLS) is not None
+
+
 def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot):
     viewer = make_napari_viewer()
-    viewer.add_labels(np.zeros((20, 20), dtype=np.uint8), name="sample.cells")
+    show(viewer, CELLS, np.zeros((20, 20), dtype=np.uint8))
+    as_saved(Workspace.of(viewer).sample)  # closing asks nothing
     widget = CellsLayerEditorWidget(viewer)
     widget.show()
     widget._edition_mode_choice.value = "Raster"
@@ -604,6 +605,24 @@ def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot):
     qtbot.wait(50)
 
     assert len(viewer.layers) == 0
+    assert widget._edit_cells_geometries_button.visible
+    assert not widget._apply_cells_geometries_button.visible
+
+
+def test_closing_the_sample_ends_the_edit_session(make_napari_viewer, qtbot):
+    """Loading another image closes the open one, edits and all."""
+    viewer = make_napari_viewer()
+    show(viewer, CELLS, np.zeros((20, 20), dtype=np.uint8))
+    widget = CellsLayerEditorWidget(viewer)
+    widget.show()
+    widget._edition_mode_choice.value = "Raster"
+    widget._edit_cells_geometries()
+
+    Workspace.of(viewer).close()
+    qtbot.wait(50)
+
+    assert len(viewer.layers) == 0
+    assert Workspace.of(viewer).sample is None
     assert widget._edit_cells_geometries_button.visible
     assert not widget._apply_cells_geometries_button.visible
 

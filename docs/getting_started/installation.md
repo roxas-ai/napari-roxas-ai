@@ -203,9 +203,10 @@ napari-roxas
 
 1. In the napari menu, navigate to `File > Open Sample > ROXAS AI`.
 2. The sample scan and its associated annotation layers will load into the viewer:
-    - **`conifer_sample`** (`Image` layer): The raw high-resolution wood cross-section scan.
+    - **`conifer_sample.rxs`** (`Image` layer): The raw high-resolution wood cross-section scan.
     - **`conifer_sample.cells`** (`Labels` layer): Labeled individual cell lumen instances.
     - **`conifer_sample.rings`** (`Labels` layer): Labeled annual tree-ring boundaries and ring bands.
+    - **`conifer_sample.cwt_circles`** (`Shapes` layer): The cell wall thickness quality assurance circles.
     - **`Rings Years`** (`Points` layer): Calendar year text labels dynamically positioned along each ring boundary.
 
 !!! info "Automatic Model & Asset Downloads"
