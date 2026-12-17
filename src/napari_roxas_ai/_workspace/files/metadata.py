@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
+from napari_roxas_ai import __version__
+
 from ..keys import Key
 from ..metadata import SampleMetadata
 from .base import DataFile
@@ -33,8 +35,6 @@ class MetadataFile(DataFile):
 
     def encode(self, content: SampleMetadata, paths) -> bytes:
         """As JSON, stamped with the plugin version."""
-        from napari_roxas_ai import __version__
-
         data = content.to_json()
         data[Key.FILES_VERSION.value] = __version__
         return json.dumps(data, indent=4).encode("utf-8")

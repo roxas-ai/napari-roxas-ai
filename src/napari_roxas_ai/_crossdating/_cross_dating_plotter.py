@@ -96,8 +96,10 @@ class CrossDatingPlotterWidget(Container):
         # The arrow keys shift the sample series anywhere in this window
         self._arrow_keys = SeriesArrowKeys(self.native, self.timeline)
 
-        self._viewer.layers.events.inserted.connect(self._on_layer_change)
-        self._viewer.layers.events.removed.connect(self._on_layer_change)
+        # The open sample: followed as the workspace shows and closes it
+        Workspace.of(self._viewer).state_changed.connect(
+            self._on_workspace_changed
+        )
 
         self._on_new_sample()
         self._show_page()
@@ -204,8 +206,8 @@ class CrossDatingPlotterWidget(Container):
         )
         return year if year is not None else UNDATED_OUTMOST_YEAR
 
-    def _on_layer_change(self, event=None):
-        """Layers come and go as a sample opens and closes: follow it."""
+    def _on_workspace_changed(self):
+        """A sample was shown or closed: follow it."""
         if self._sample is not self._followed:
             self._on_new_sample()
 

@@ -410,6 +410,8 @@ class RingsLayerEditorWidget(Container):
 
         self._viewer.layers.events.inserted.connect(self._on_layer_change)
         self._viewer.layers.events.removed.connect(self._on_layer_change)
+        # The open sample: followed as the workspace shows and closes it
+        self._workspace.state_changed.connect(self._on_workspace_changed)
 
         # --- INITIALIZATION ---
         self._follow()
@@ -698,12 +700,12 @@ class RingsLayerEditorWidget(Container):
             # Deferred: removing layers while napari is still removing the
             # selected ones makes napari fail on the already removed layers
             QTimer.singleShot(0, self._cancel_if_orphaned)
-            return
 
-        if self._is_editing:
-            return
-
-        self._follow()
+    def _on_workspace_changed(self) -> None:
+        """A sample was shown or closed (or changed state): follow the
+        open sample. An edit session ends with its sample."""
+        if not self._is_editing and self._sample is not self._followed:
+            self._follow()
 
     def _cancel_if_orphaned(self) -> None:
         if self._is_editing and (

@@ -25,14 +25,14 @@ Saving takes a ``snapshot`` and, once written, ``saved(result)``
 records what was written: what changed meanwhile stays unsaved.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
 from psygnal import Signal
 
-from napari_roxas_ai._jobs import Progress
+from napari_roxas_ai._jobs import Progress, run_to_end
 from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
 
 from .files import (
@@ -44,7 +44,9 @@ from .files import (
     Input,
     InputFile,
     OutsideInput,
+    SampleFile,
     TableFile,
+    built_from,
     save_records,
 )
 from .keys import Key
@@ -316,6 +318,42 @@ class Sample:
 
     def __repr__(self) -> str:
         return f"Sample({self.paths.stem!r})"
+
+
+def record_files(paths: SamplePaths, files: Iterable[SampleFile]) -> list[str]:
+    """Record the ``files`` of the sample that exist as made from what the
+    sample has now, and as written: vouching that files made outside the
+    plugin's runs (an older version, ROXAS) belong to the sample. Returns
+    the names of the files recorded."""
+    files = list(files)
+    if not files:
+        return []
+    sample = run_to_end(Sample.read(paths))
+    records = {}
+    for file in files:
+        if not file.exists(sample):
+            continue
+        inputs = {
+            item: sample.fingerprint(item)
+            for item in file.made_from
+            if sample.fingerprint(item) is not None
+        }
+        records.update(built_from(file, inputs))
+    if not records:
+        return []
+    written = {
+        file: sample.on_disk[file]
+        for file in files
+        if file.name in records and file in sample.on_disk
+    }
+    metadata = sample.metadata
+    values = save_records(metadata, written=written)
+    values[Key.BUILT_FROM] = {
+        **(metadata.get(Key.BUILT_FROM) or {}),
+        **records,
+    }
+    METADATA.write(paths, metadata.with_values(values))
+    return sorted(records)
 
 
 def _changed_keys(old: SampleMetadata, new: SampleMetadata, keys) -> frozenset:

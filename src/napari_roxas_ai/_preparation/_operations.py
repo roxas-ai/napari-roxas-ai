@@ -22,6 +22,7 @@ from .._workspace import (
     Rings,
     SampleMetadata,
     SamplePaths,
+    record_files,
 )
 from .._workspace.file_names import Suffix
 from .._utils._ringtraces_utils import (
@@ -213,26 +214,29 @@ def prepare_files(
             tasks = ["Metadata"]
 
             # Load data from old roxas file formats if needed
+            imported = []
             if loading_params.get("load_cells_from_roxas", False):
-                tasks.append(
-                    _cells_task(
-                        load_cells_from_roxas_scl(file_path, paths)
-                    )
-                )
+                loaded = load_cells_from_roxas_scl(file_path, paths)
+                tasks.append(_cells_task(loaded))
+                if loaded:
+                    imported.append(CELLS)
             if loading_params.get("load_rings_from_roxas", False):
-                tasks.append(
-                    _rings_task(
-                        load_rings_from_roxas_ringtraces(
-                            file_path, metadata, paths
-                        )
-                    )
+                loaded = load_rings_from_roxas_ringtraces(
+                    file_path, metadata, paths
                 )
+                tasks.append(_rings_task(loaded))
+                if loaded:
+                    imported.append(RINGS)
 
             # Rename or copy file if needed AFTER metadata and data extraction
             if not original_has_scan_ext and file_path != str(new_image_path):
                 tasks.append(
                     _rename_or_copy(file_path, new_image_path, loading_params)
                 )
+
+            # Once the scan has its name: the imported files are recorded as
+            # made from it (as if segmented from it), as files of the sample
+            record_files(paths, imported)
 
             print(
                 f"[Preparation] [{index + 1}/{total}] "

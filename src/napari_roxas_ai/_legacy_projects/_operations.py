@@ -38,7 +38,7 @@ from pathlib import Path
 import pandas as pd
 from PIL import Image
 
-from napari_roxas_ai._jobs import Message, Progress, run_to_end
+from napari_roxas_ai._jobs import Message, Progress
 from napari_roxas_ai._utils._rings_geometry import (
     UNDATED_OUTMOST_YEAR,
     rings_features,
@@ -50,12 +50,10 @@ from napari_roxas_ai._workspace import (
     RINGS_TABLE,
     Key,
     Rings,
-    Sample,
     SampleMetadata,
     SamplePaths,
-    built_from,
     files,
-    save_records,
+    record_files,
 )
 from napari_roxas_ai._workspace.file_names import (
     CROSSDATING,
@@ -466,32 +464,8 @@ def _convert_rings(
 def _record(paths: SamplePaths) -> list[str]:
     """Record what each file was made from (and each data file holds):
     vouching that the files an older version made belong together."""
-    sample = run_to_end(Sample.read(paths))
-    records = {}
-    for file in RECORDED:
-        if not file.exists(sample):
-            continue
-        inputs = {
-            item: sample.fingerprint(item)
-            for item in file.made_from
-            if sample.fingerprint(item) is not None
-        }
-        records.update(built_from(file, inputs))
-    if not records:
-        return []
-    written = {
-        file: sample.on_disk[file]
-        for file in RECORDED
-        if file.name in records and file in sample.on_disk
-    }
-    metadata = sample.metadata
-    values = save_records(metadata, written=written)
-    values[Key.BUILT_FROM] = {
-        **(metadata.get(Key.BUILT_FROM) or {}),
-        **records,
-    }
-    METADATA.write(paths, metadata.with_values(values))
-    return [f"records ({', '.join(sorted(records))})"]
+    recorded = record_files(paths, RECORDED)
+    return [f"records ({', '.join(recorded)})"] if recorded else []
 
 
 def _old_reference_plot(

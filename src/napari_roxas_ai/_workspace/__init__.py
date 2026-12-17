@@ -60,7 +60,7 @@ from .keys import (
 )
 from .metadata import SampleMetadata
 from .paths import SamplePaths
-from .sample import Sample, SampleSnapshot, SaveResult
+from .sample import Sample, SampleSnapshot, SaveResult, record_files
 from .workspace import Workspace, kind_of
 
 __all__ = [
@@ -115,6 +115,7 @@ __all__ = [
     "SaveResult",
     "Workspace",
     "built_from",
+    "record_files",
     "file_changes",
     "file_states",
     "files_to_save",

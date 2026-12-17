@@ -87,8 +87,6 @@ _LAZY_IMPORTS = {
     "BatchSampleSegmentationWidget": "._segmentation",
     "SingleSampleSegmentationWidget": "._segmentation",
     "SettingsWidget": "._settings._settings_widget",
-    "write_multiple_layers": "._writer",
-    "write_single_layer": "._writer",
     "close_all_dock_widgets": ".shortcuts._shortcuts",
     "load_manual_editing_group": ".shortcuts._shortcuts",
     "load_batch_operations_group": ".shortcuts._shortcuts",

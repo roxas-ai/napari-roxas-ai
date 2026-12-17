@@ -384,6 +384,40 @@ class TestPrepareFiles:
         assert test_file.exists()
         assert (project_dir / f"sample_classic{SCAN_SUFFIX}.jpg").exists()
 
+    def test_imported_roxas_cells_are_recorded_as_made_from_the_scan(
+        self, temp_dirs
+    ):
+        """Imported cells open as saved, not as of unknown origin."""
+        from napari_roxas_ai._jobs import run_to_end
+        from napari_roxas_ai._workspace import (
+            CELLS,
+            FileState,
+            Sample,
+            SamplePaths,
+            file_states,
+        )
+
+        project_dir = Path(temp_dirs)
+        test_file = create_test_image(project_dir / "sample_classic.jpg")
+
+        def write_cells(file_path, paths):
+            CELLS.write(paths, np.zeros((100, 100), dtype=np.uint8))
+            return True
+
+        with patch.object(
+            operations, "load_cells_from_roxas_scl", side_effect=write_cells
+        ):
+            _prepare(
+                project_dir,
+                [test_file],
+                [_answer("sample_classic", roxas_cells=True)],
+            )
+
+        paths = SamplePaths((project_dir / "sample_classic").as_posix())
+        sample = run_to_end(Sample.read(paths))
+        states = dict(file_states(sample.snapshot()))
+        assert states[CELLS].state is FileState.SAVED
+
     def test_answer_for_all_prepares_the_remaining_files(self, temp_dirs):
         project_dir = Path(temp_dirs)
         files = [

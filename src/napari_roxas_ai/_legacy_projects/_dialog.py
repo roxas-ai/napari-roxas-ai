@@ -10,6 +10,7 @@ for conversion again once the project directory changes to it).
 
 from pathlib import Path
 
+import napari
 from qtpy.QtCore import Qt, QTimer
 from qtpy.QtWidgets import (
     QDialog,
@@ -26,6 +27,7 @@ from superqt import QCollapsible
 from napari_roxas_ai._job_runner import JobButton, JobHandle, get_runner
 from napari_roxas_ai._saving._samples_saving_widget import SAVE_BUTTON_STYLE
 from napari_roxas_ai._jobs import Job
+from napari_roxas_ai._project_directory import open_project_directory_dialog
 from napari_roxas_ai._utils._project_files_events import (
     notify_project_files_changed,
 )
@@ -60,8 +62,6 @@ def convert_if_old(directory) -> None:
 def _main_window():
     """The napari window, the parent of the dialog: it takes napari's style
     from it (None without viewer)."""
-    import napari
-
     viewer = napari.current_viewer()
     return viewer.window._qt_window if viewer is not None else None
 
@@ -220,10 +220,6 @@ class ConversionDialog(QDialog):
         super().reject()
         if not self._done:
             # Deferred: the directory dialog opens once this one is closed
-            from napari_roxas_ai._project_directory import (
-                open_project_directory_dialog,
-            )
-
             QTimer.singleShot(0, open_project_directory_dialog)
 
 
