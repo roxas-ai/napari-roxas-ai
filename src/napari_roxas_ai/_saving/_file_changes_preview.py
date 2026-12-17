@@ -9,8 +9,8 @@ from napari_roxas_ai._workspace import FileChange, SampleFile
 
 from ._lights import FileLights
 
-CHANGES = ("●", "#58a6ff")
-UNCHANGED = ("●", "#8b949e")
+CHANGES = ("⬤", "#58a6ff")
+UNCHANGED = ("⬤", "#8b949e")
 
 
 def sync_checkbox() -> CheckBox:

@@ -162,7 +162,7 @@ def test_rendered_files_are_drawn_from_the_snapshot(sample):
         patch.object(
             reference_plot,
             "render_reference_plot",
-            return_value=("RAL16A", "Reference plot (RAL16A, best match)"),
+            return_value=("RAL16A", "xDating Plot (RAL16A, best match)"),
         ) as plot,
     ):
         result = save(sample.snapshot())
@@ -306,15 +306,15 @@ def test_a_saved_sample_shows_its_files(viewer, tmp_path):
     widget = SamplesSavingWidget(viewer)
 
     assert widget.states == {
-        "Scan": FileState.MISSING,
-        "Cells": FileState.SAVED,
-        "Rings": FileState.MISSING,
+        "Input Image": FileState.MISSING,
+        "Cells Image": FileState.SAVED,
+        "Rings Image": FileState.MISSING,
         "Metadata": FileState.SAVED,
-        "Cells table": FileState.MISSING,
-        "CWT circles": FileState.MISSING,
-        "Rings table": FileState.MISSING,
-        "Annotated image": FileState.MISSING,
-        "Reference plot": FileState.MISSING,
+        "Cells Data": FileState.MISSING,
+        "CWT Circles": FileState.MISSING,
+        "Rings Data": FileState.MISSING,
+        "Annotated Image": FileState.MISSING,
+        "xDating Plot": FileState.MISSING,
     }
     assert widget._lights.isVisibleTo(widget.native)
     assert not widget._empty.isVisibleTo(widget.native)
@@ -329,14 +329,14 @@ def test_the_lights_follow_the_sample(viewer, sample, sync_runner):
     # A new cells layer: unsaved, Save enabled
     show(viewer, CELLS, np.zeros((10, 10), dtype=np.uint8))
     sample.built(SEGMENTED)
-    assert widget.states["Cells"] is FileState.UNSAVED
-    assert color(FileState.UNSAVED) in shown_lights(widget)["Cells"]
+    assert widget.states["Cells Image"] is FileState.UNSAVED
+    assert color(FileState.UNSAVED) in shown_lights(widget)["Cells Image"]
     assert widget._save_button.enabled
 
     # Saved: green, nothing left to save
     start_saving(viewer)
-    assert widget.states["Cells"] is FileState.SAVED
-    assert color(FileState.SAVED) in shown_lights(widget)["Cells"]
+    assert widget.states["Cells Image"] is FileState.SAVED
+    assert color(FileState.SAVED) in shown_lights(widget)["Cells Image"]
     assert not widget._save_button.enabled
 
 
@@ -347,8 +347,8 @@ def test_new_measurements_are_unsaved(viewer, sample):
     sample.set_content(CELLS_TABLE, pd.DataFrame({"ID": [1]}))
     sample.built(built_from(CELLS_TABLE, {}))  # as measuring records
 
-    assert widget.states["Cells table"] is FileState.UNSAVED
-    assert widget.states["Rings table"] is FileState.MISSING
+    assert widget.states["Cells Data"] is FileState.UNSAVED
+    assert widget.states["Rings Data"] is FileState.MISSING
     assert widget._save_button.enabled
 
 
@@ -385,27 +385,27 @@ def test_measurements_of_changed_cells_are_out_of_date(
     show(viewer, CELLS, cells_data)
     as_saved(ws.sample)
     widget = SamplesSavingWidget(viewer)
-    assert widget.states["Cells table"] is FileState.SAVED
-    assert widget.states["CWT circles"] is FileState.SAVED
+    assert widget.states["Cells Data"] is FileState.SAVED
+    assert widget.states["CWT Circles"] is FileState.SAVED
 
     edited = cells_data.copy()
     edited[0, 0] = 1
     ws.sample.set_content(CELLS, edited)
 
-    assert widget.states["Cells table"] is FileState.OUTDATED
-    assert widget.states["CWT circles"] is FileState.OUTDATED
-    assert widget.details["Cells table"] == "measure again: the cells changed"
-    assert widget.states["Cells"] is FileState.UNSAVED
-    assert color(FileState.OUTDATED) in shown_lights(widget)["Cells table"]
+    assert widget.states["Cells Data"] is FileState.OUTDATED
+    assert widget.states["CWT Circles"] is FileState.OUTDATED
+    assert widget.details["Cells Data"] == "measure again: the cells changed"
+    assert widget.states["Cells Image"] is FileState.UNSAVED
+    assert color(FileState.OUTDATED) in shown_lights(widget)["Cells Data"]
 
     # Saved: the cells table stays red, nothing left to save
     start_saving(viewer)
-    assert widget.states["Cells table"] is FileState.OUTDATED
+    assert widget.states["Cells Data"] is FileState.OUTDATED
     assert not widget._save_button.enabled
 
     # Back as measured: green again (the cells unsaved)
     ws.sample.set_content(CELLS, cells_data)
-    assert widget.states["Cells table"] is FileState.SAVED
+    assert widget.states["Cells Data"] is FileState.SAVED
 
 
 def test_rendered_files_are_orange_when_save_redraws_them(viewer, sample):
@@ -415,12 +415,12 @@ def test_rendered_files_are_orange_when_save_redraws_them(viewer, sample):
 
     sample.set({Key.RINGS_OUTMOST_COMPLETE_YEAR: 2020})
     # No rings to draw them from
-    assert widget.states["Reference plot"] is FileState.MISSING
+    assert widget.states["xDating Plot"] is FileState.MISSING
 
     show(viewer, RINGS, Rings.of(rings_features(), (10, 10)))
-    assert widget.states["Reference plot"] is FileState.REDRAWN
+    assert widget.states["xDating Plot"] is FileState.REDRAWN
     # Yellow, like unsaved: either way Save brings it up to date
-    assert color(FileState.UNSAVED) in shown_lights(widget)["Reference plot"]
+    assert color(FileState.UNSAVED) in shown_lights(widget)["xDating Plot"]
     # Without a scan, no annotated image
-    assert widget.states["Annotated image"] is FileState.MISSING
+    assert widget.states["Annotated Image"] is FileState.MISSING
     assert widget._save_button.enabled

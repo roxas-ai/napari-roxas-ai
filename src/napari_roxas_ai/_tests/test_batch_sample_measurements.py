@@ -173,16 +173,16 @@ def test_the_preview_shows_the_files_the_measurement_changes(widget):
         }
 
     # Synced either way: redrawn if out of date, recorded in the metadata
-    synced = {"Metadata", "Annotated image", "Reference plot"}
+    synced = {"Metadata", "Annotated Image", "xDating Plot"}
     # The cells are written: measuring cleans them
     assert changed() == synced | {
-        "Cells",
-        "Cells table",
-        "CWT circles",
-        "Rings table",
+        "Cells Image",
+        "Cells Data",
+        "CWT Circles",
+        "Rings Data",
     }
     widget._measure_cells_checkbox.value = False
-    assert changed() == synced | {"Rings table"}
+    assert changed() == synced | {"Rings Data"}
     widget._measure_rings_checkbox.value = False
     assert changed() == synced
 
@@ -336,7 +336,7 @@ def test_reference_plot_without_stored_series_uses_the_matching_name(
     with patch.object(reference_plot, "save_crossdating_plot") as save:
         drawn = REFERENCE_PLOT.draw(_sample(paths, _rings(sample_widths)))
     assert save.call_args.args[1] == "S1"
-    assert drawn.note == "Reference plot (S1, best match)"
+    assert drawn.note == "xDating Plot (S1, best match)"
     assert drawn.values == {Key.REFERENCE_SERIES: "S1"}
 
 
@@ -362,7 +362,7 @@ def test_reference_plot_without_matching_series_is_skipped(
     with patch.object(reference_plot, "save_crossdating_plot") as save:
         drawn = REFERENCE_PLOT.draw(_sample(paths, _rings(sample_widths)))
     save.assert_not_called()
-    assert drawn.note == "Reference plot skipped (no matching reference series)"
+    assert drawn.note == "xDating Plot skipped (no matching reference series)"
     assert drawn.values == {Key.REFERENCE_SERIES: NO_REFERENCE_SERIES}
 
 
@@ -376,7 +376,7 @@ def test_reference_plot_is_skipped_without_crossdating_file(
     ):
         drawn = REFERENCE_PLOT.draw(_sample(paths, _rings(sample_widths)))
     save.assert_not_called()
-    assert drawn.note == "Reference plot skipped (no crossdating file)"
+    assert drawn.note == "xDating Plot skipped (no crossdating file)"
     assert drawn.values == {Key.REFERENCE_SERIES: NO_REFERENCE_SERIES}
 
 
@@ -491,8 +491,8 @@ def test_without_measurements_the_overview_images_are_brought_up_to_date(
     assert paths.annotated_image.exists()
     assert _states(paths)["annotated_image"] is FileState.SAVED
     assert messages[0] == (
-        "[Batch Measurements] [1/1] S1: Annotated image, "
-        "Reference plot skipped (no crossdating file)"
+        "[Batch Measurements] [1/1] S1: Annotated Image, "
+        "xDating Plot skipped (no crossdating file)"
     )
 
     # Up to date: drawn again only once what it's drawn from changes
@@ -530,7 +530,7 @@ def test_measured_rings_go_to_the_table_not_the_rings_file(
         "sample_type": metadata.fingerprint(Key.SAMPLE_TYPE),
     }
     assert _states(paths)["rings_table"] is FileState.SAVED
-    assert messages[0].startswith("[Batch Measurements] [1/1] S1: Rings, Saved rings table")
+    assert messages[0].startswith("[Batch Measurements] [1/1] S1: Rings, Saved rings data")
 
 
 def test_each_processed_file_is_reported(tmp_path, settings):
@@ -538,7 +538,7 @@ def test_each_processed_file_is_reported(tmp_path, settings):
 
     def save(snapshot):
         yield from ()
-        return SaveResult(notes={"annotated_image": "Annotated image"})
+        return SaveResult(notes={"annotated_image": "Annotated Image"})
 
     with (
         patch.object(
@@ -557,7 +557,7 @@ def test_each_processed_file_is_reported(tmp_path, settings):
     # A failing sample does not fail the batch
     assert outcome.status is JobStatus.SUCCEEDED
     assert messages == [
-        "[Batch Measurements] [1/2] S1: Rings, Annotated image",
+        "[Batch Measurements] [1/2] S1: Rings, Annotated Image",
         "[Batch Measurements] [2/2] Error processing S2: broken",
         "[Batch Measurements] Completed 1 of 2 file(s) successfully.",
     ]

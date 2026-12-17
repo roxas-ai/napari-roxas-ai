@@ -10,6 +10,15 @@ from qtpy.QtWidgets import QLabel
 
 from napari_roxas_ai._job_runner import JobButton
 from napari_roxas_ai._workspace import (
+    ANNOTATED_IMAGE,
+    CELLS,
+    CELLS_TABLE,
+    CWT,
+    METADATA,
+    REFERENCE_PLOT,
+    RINGS,
+    RINGS_TABLE,
+    SCAN,
     FileState,
     FileStatus,
     SampleFile,
@@ -28,13 +37,32 @@ TITLE = "8 - Save cells & rings editing"
 
 # The light of each state: its mark, color and meaning
 LIGHTS = {
-    FileState.SAVED: ("●", "#3fb950", "saved"),
-    FileState.UNSAVED: ("●", "#e3b341", "unsaved changes: Save writes them"),
+    FileState.SAVED: ("⬤", "#3fb950", "saved"),
+    FileState.UNSAVED: ("⬤", "#e3b341", "unsaved changes: Save writes them"),
     # Yellow too: either way, Save brings it up to date
-    FileState.REDRAWN: ("●", "#e3b341", "out of date: Save redraws it"),
-    FileState.OUTDATED: ("●", "#f85149", "out of date"),
+    FileState.REDRAWN: ("⬤", "#e3b341", "out of date: Save redraws it"),
+    FileState.OUTDATED: ("⬤", "#f85149", "out of date"),
     FileState.MISSING: ("✕", "#8b949e", "no file"),
 }
+
+# The order of the lights (three columns): the sample, then a row for the
+# cells and one for the rings
+SHOWN_FILES = (
+    SCAN,
+    METADATA,
+    CWT,
+    CELLS,
+    CELLS_TABLE,
+    ANNOTATED_IMAGE,
+    RINGS,
+    RINGS_TABLE,
+    REFERENCE_PLOT,
+)
+
+
+def _shown_order(file_and_status: tuple[SampleFile, FileStatus]) -> int:
+    return SHOWN_FILES.index(file_and_status[0])
+
 
 SAVE_BUTTON_STYLE = (
     "QPushButton { background-color: #2f6fa3; color: white;}"
@@ -74,7 +102,7 @@ class SamplesSavingWidget(Container):
         files = self._files()
         paths = None if not files else self._workspace.sample.paths
         lights = []
-        for file, status in files:
+        for file, status in sorted(files, key=_shown_order):
             mark, color, meaning = LIGHTS[status.state]
             path = file.path(paths)
             tooltip = f"{path.name if path else file.label}: {meaning}"

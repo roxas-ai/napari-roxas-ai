@@ -1,5 +1,5 @@
 """
-The crossdating reference plot of a sample (``<sample>_ReferenceSeries.jpg``):
+The crossdating reference plot of a sample (``<sample>.xdated_series.jpg``):
 its ring widths against its reference series.
 """
 
@@ -114,17 +114,17 @@ def render_reference_plot(
         or "YEAR" not in rings.columns
         or "cells_above" not in rings.columns
     ):
-        return None, "Reference plot skipped (no rings table)"
+        return None, "xDating Plot skipped (no rings table)"
 
     resolution = metadata.get(Key.SPATIAL_RESOLUTION)
     if resolution is None:
-        return None, "Reference plot skipped (no spatial resolution)"
+        return None, "xDating Plot skipped (no spatial resolution)"
 
     stored = metadata.get(Key.REFERENCE_SERIES)
     crossdating_files = find_crossdating_files(paths.base.parent)
     if not crossdating_files:
         new = NO_REFERENCE_SERIES if stored is None else None
-        return new, "Reference plot skipped (no crossdating file)"
+        return new, "xDating Plot skipped (no crossdating file)"
 
     width_series = ring_width_series(
         rings,
@@ -140,7 +140,7 @@ def render_reference_plot(
         plot = _best_matching_plot_df(files, sample_name, width_series)
     if plot is None:
         new = NO_REFERENCE_SERIES if stored != NO_REFERENCE_SERIES else None
-        return new, "Reference plot skipped (no matching reference series)"
+        return new, "xDating Plot skipped (no matching reference series)"
 
     reference_name, plot_df = plot
     save_crossdating_plot(
@@ -148,7 +148,7 @@ def render_reference_plot(
     )
     new = reference_name if stored != reference_name else None
     if best_match:
-        return new, f"Reference plot ({reference_name}, best match)"
+        return new, f"xDating Plot ({reference_name}, best match)"
     return new, f"Reference plot ({reference_name})"
 
 

@@ -576,7 +576,7 @@ The **Samples Saving Widget** shows the state of each file of the open image and
 - Removing the image's last layer while it has unsaved changes, or an editing layer with edits not applied, asks whether to save, discard or cancel. Removing any other layer only hides it: the image keeps its content.
 
 ### File Lights
-Each file of the image (scan, cells, rings, metadata, cells table, CWT circles, rings table, annotated image, reference plot) has a light, updated as the image changes; hover it for the file name and why it has that state:
+Each file of the image (Input Image, Metadata, CWT Circles; Cells Image, Cells Data, Annotated Image; Rings Image, Rings Data, xDating Plot) has a light, updated as the image changes; hover it for the file name and why it has that state:
 - **Green dot**: saved, the file holds what the image has.
 - **Yellow dot**: unsaved changes, or an overview image drawn from cells, rings or values that changed since; **Save** writes or redraws it.
 - **Red dot**: out of date, made from something that changed since, and saving can't fix it:

@@ -623,12 +623,16 @@ class TestBatchSampleSegmentation:
         }
 
         assert changed() == {
-            "Cells", "Rings", "Metadata", "Annotated image", "Reference plot"
+            "Cells Image",
+            "Rings Image",
+            "Metadata",
+            "Annotated Image",
+            "xDating Plot",
         }
         widget._segment_rings_checkbox.value = False
         # The reference plot is synced either way: redrawn if out of date
         assert changed() == {
-            "Cells", "Metadata", "Annotated image", "Reference plot"
+            "Cells Image", "Metadata", "Annotated Image", "xDating Plot"
         }
 
     def test_run_segmentation_picks_up_files_added_after_opening(

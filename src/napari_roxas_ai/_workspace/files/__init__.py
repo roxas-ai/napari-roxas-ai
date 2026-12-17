@@ -117,16 +117,16 @@ __all__ = [
     "files_to_save",
 ]
 
-SCAN = ScanFile("scan", "Scan")
+SCAN = ScanFile("scan", "Input Image")
 CELLS = CellsFile(
     "cells",
-    "Cells",
+    "Cells Image",
     made_from=(SCAN,),
     fix="segment the cells again",
 )
 RINGS = RingsFile(
     "rings",
-    "Rings",
+    "Rings Image",
     made_from=(SCAN,),
     fix="segment the rings again",
 )
@@ -140,17 +140,17 @@ MEASURED_FROM = (
 )
 METADATA = MetadataFile("metadata", "Metadata")
 CELLS_TABLE = CellsTableFile(
-    "cells_table", "Cells table", made_from=MEASURED_FROM, fix="measure again"
+    "cells_table", "Cells Data", made_from=MEASURED_FROM, fix="measure again"
 )
 CWT = CwtFile(
-    "cwt", "CWT circles", made_from=MEASURED_FROM, fix="measure again"
+    "cwt", "CWT Circles", made_from=MEASURED_FROM, fix="measure again"
 )
 RINGS_TABLE = RingsTableFile(
-    "rings_table", "Rings table", made_from=MEASURED_FROM, fix="measure again"
+    "rings_table", "Rings Data", made_from=MEASURED_FROM, fix="measure again"
 )
 ANNOTATED_IMAGE = AnnotatedImageFile(
     "annotated_image",
-    "Annotated image",
+    "Annotated Image",
     scan=SCAN,
     cells=CELLS,
     rings=RINGS,
@@ -162,7 +162,7 @@ ANNOTATED_IMAGE = AnnotatedImageFile(
 CROSSDATING_FILES = CrossdatingFiles("crossdating", "crossdating files")
 REFERENCE_PLOT = ReferencePlotFile(
     "reference_plot",
-    "Reference plot",
+    "xDating Plot",
     rings=RINGS,
     needs=(RINGS,),
     made_from=(
