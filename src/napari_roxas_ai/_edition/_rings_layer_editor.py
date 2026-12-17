@@ -22,6 +22,7 @@ from napari_roxas_ai._workspace import (
     built_from,
     kind_of,
 )
+from napari_roxas_ai._utils._qt_alive import qt_alive
 from napari_roxas_ai._utils._rings_geometry import (
     UNDATED_OUTMOST_YEAR,
     rearrange_coordinates,
@@ -679,6 +680,8 @@ class RingsLayerEditorWidget(Container):
         """Called when layers are added/removed in the viewer.
         Ensures persistent 'Rings Years' labels stay in sync with the current layers.
         """
+        if not qt_alive(self):  # closed: its Qt objects are deleted
+            return
         # Guard against recursive updates from the years layer itself
         if event is not None and hasattr(event, "value") and event.value is not None:
             if kind_of(event.value) is Kind.RINGS_YEARS:
@@ -704,6 +707,8 @@ class RingsLayerEditorWidget(Container):
     def _on_workspace_changed(self) -> None:
         """A sample was shown or closed (or changed state): follow the
         open sample. An edit session ends with its sample."""
+        if not qt_alive(self):  # closed: its Qt objects are deleted
+            return
         if not self._is_editing and self._sample is not self._followed:
             self._follow()
 
@@ -770,6 +775,8 @@ class RingsLayerEditorWidget(Container):
         self._followed = None
 
     def _on_sample_changed(self, file, keys: frozenset):
+        if not qt_alive(self):  # closed: its Qt objects are deleted
+            return
         if file is RINGS or Key.RINGS_OUTMOST_COMPLETE_YEAR in keys:
             self._update_year_spinbox()
             # Deferred: updating the years layer during the event emission

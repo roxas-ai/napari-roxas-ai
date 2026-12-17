@@ -25,6 +25,7 @@ from napari_roxas_ai._workspace import (
     Workspace,
     file_states,
 )
+from napari_roxas_ai._utils._qt_alive import qt_alive
 from napari_roxas_ai.shortcuts import prevent_duplicate_dock_if_already_present
 
 from ._actions import start_saving
@@ -99,6 +100,8 @@ class SamplesSavingWidget(Container):
         return file_states(self._workspace.snapshot())
 
     def _refresh(self) -> None:
+        if not qt_alive(self):  # closed: its Qt objects are deleted
+            return
         files = self._files()
         paths = None if not files else self._workspace.sample.paths
         lights = []

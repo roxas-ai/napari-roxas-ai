@@ -15,6 +15,7 @@ from qtpy.QtWidgets import (
 )
 
 from napari_roxas_ai._utils._floating_dock import make_own_dock_popup
+from napari_roxas_ai._utils._qt_alive import qt_alive
 from napari_roxas_ai._utils._rings_geometry import UNDATED_OUTMOST_YEAR
 from napari_roxas_ai._workspace import (
     NO_REFERENCE_SERIES,
@@ -208,6 +209,8 @@ class CrossDatingPlotterWidget(Container):
 
     def _on_workspace_changed(self):
         """A sample was shown or closed: follow it."""
+        if not qt_alive(self):  # closed: its Qt objects are deleted
+            return
         if self._sample is not self._followed:
             self._on_new_sample()
 
@@ -250,6 +253,8 @@ class CrossDatingPlotterWidget(Container):
         self._followed = None
 
     def _on_sample_changed(self, file, keys: frozenset):
+        if not qt_alive(self):  # closed: its Qt objects are deleted
+            return
         if file is RINGS:
             self._update_plot()
             return

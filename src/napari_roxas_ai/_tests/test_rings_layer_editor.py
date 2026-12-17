@@ -670,6 +670,21 @@ def test_removing_all_layers_during_edit_session(make_napari_viewer, qtbot):
     assert widget._edit_rings_geometries_button.visible
 
 
+def test_a_closed_editor_ignores_a_new_sample(make_napari_viewer, qtbot):
+    from qtpy.QtCore import QCoreApplication, QEvent
+
+    from napari_roxas_ai._workspace import Workspace
+
+    viewer = make_napari_viewer()
+    widget = RingsLayerEditorWidget(viewer)
+    # Closed: its Qt objects are deleted, the Python widget lives on
+    widget.native.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    _add_rings_layer(viewer)  # a new sample: the workspace changes
+    Workspace.of(viewer).close()
+
+
 # -- The tools panel of the ring editor --
 
 
