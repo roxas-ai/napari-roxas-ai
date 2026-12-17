@@ -1,7 +1,6 @@
 """Projects made by an older version are converted to today's files."""
 
 import json
-import zipfile
 
 import numpy as np
 import pandas as pd
@@ -79,11 +78,6 @@ def converted(directory, names=None):
     return run_to_end(convert_project(directory, names))
 
 
-def backed_up(result):
-    with zipfile.ZipFile(result.backup) as archive:
-        return set(archive.namelist())
-
-
 def test_an_old_sample_is_found_and_a_current_project_is_not(tmp_path):
     # Current: stamped by a current version
     old_sample(tmp_path)
@@ -127,11 +121,6 @@ def test_an_old_sample_is_converted(tmp_path):
     assert "RBXY" not in table.columns
     assert table["MRW"].tolist() == [10.0, 20.0]
     assert not (tmp_path / "sample.rings.tif").exists()
-    assert {
-        "sample.rings.tif",
-        "sample.metadata.json",
-        "sample.rings_table.csv",
-    } <= backed_up(result)
 
     metadata = json.loads(paths.metadata.read_text(encoding="utf-8-sig"))
     assert metadata["spatial_resolution"] == 2.0
@@ -322,7 +311,6 @@ def test_leaving_the_dialog_leaves_the_project_and_asks_for_another(
         "open_project_directory_dialog"
     ]
     assert (project / "sample.rings.tif").exists()
-    assert not (project / "roxas_backup").exists()
 
 
 def test_closing_after_converting_asks_for_nothing(
@@ -437,7 +425,4 @@ def test_files_get_todays_names(tmp_path):
     record = json.loads(paths.metadata.read_text())["built_from"]
     assert record["reference_plot"]["crossdating"] == (
         files.CROSSDATING_FILES.fingerprint(paths)
-    )
-    assert {"sample_ReferenceSeries.jpg", "ref.crossdating.txt"} <= (
-        backed_up(result)
     )

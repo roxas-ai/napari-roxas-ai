@@ -130,7 +130,7 @@ Older versions of ROXAS AI kept a sample's files differently: the rings as an im
 - **Convert**: converts every old sample of the project, with a progress bar. Each sample's ring boundaries go to `<sample>.rings.svg`, its rings table keeps the measurements only (no table is kept if the rings were never measured), its metadata keys get today's names, and the records are written: the files are shown as saved. The annotated image and the reference plot are redrawn by the next Save.
 - **Choose another directory**: leaves the project as it is and opens the folder browser again. The old project is offered for conversion again once the project directory is changed to it (after a restart too: choose another directory first).
 
-Every file the conversion rewrites, renames or removes is first kept in a zip, `roxas_backup/<date_time>.zip` inside the project, under its path within the project (a zip, so the backed-up samples aren't listed as samples). A sample that fails to convert is left exactly as it was and listed with the reason in the summary shown at the end; the other samples are converted.
+The conversion makes no backup: make sure to back up important work before converting. A sample that fails to convert is left exactly as it was and listed with the reason in the summary shown at the end; the other samples are converted.
 
 ---
 

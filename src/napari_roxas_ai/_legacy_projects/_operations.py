@@ -16,8 +16,9 @@ Older versions kept a sample's files differently:
 A sample is converted to today's files: its boundaries go to
 ``<stem>.rings.svg``, the rings table keeps its measurements only, the keys
 get today's names and the records are written, vouching that the files
-belong together (as an older version made them). Every file it rewrites,
-renames or removes is backed up first. A sample is old when its metadata
+belong together (as an older version made them). No backup is made: the
+user is asked to back up their work. A sample that fails is put back as it
+was (its originals are kept in memory while it converts). A sample is old when its metadata
 file lacks the stamp of a current version (``is_current``); converting it
 stamps it, whatever else it had to change.
 """
@@ -28,11 +29,8 @@ import ast
 import glob
 import json
 import os
-import threading
-import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field, fields
-from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -92,7 +90,6 @@ RECORDED = (
     files.REFERENCE_PLOT,
 )
 
-BACKUP_DIRECTORY = "roxas_backup"
 # Name of older versions that wasn't configurable (see LegacyNames)
 OLD_CROSSDATING = ".crossdating.txt"
 # The first version stamping its metadata files (``Key.FILES_VERSION``)
@@ -161,89 +158,44 @@ class ConversionResult:
     converted: list[tuple[str, list[str]]]
     # The samples that failed, each with why
     failed: list[tuple[str, str]]
-    # Where the replaced files went (None: nothing was replaced)
-    backup: Path | None
     # The project's files renamed (crossdating files)
     project_files: list[str] = field(default_factory=list)
 
 
-class BackupArchive:
-    """The zip of the files a conversion replaces
-    (``roxas_backup/<date_time>.zip`` in the project: a zip, so the widgets
-    don't list the backed-up samples). Created when the first file goes in;
-    shared by the samples converted at the same time (locked). A file backed
-    up twice keeps its first (original) copy."""
-
-    def __init__(self, directory: Path):
-        self.directory = Path(directory)
-        stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-        self.path = self.directory / BACKUP_DIRECTORY / f"{stamp}.zip"
-        self._lock = threading.Lock()
-        self._zip: zipfile.ZipFile | None = None
-
-    @property
-    def used(self) -> bool:
-        return self.path.exists()
-
-    def name(self, path: Path) -> str:
-        """The file's name in the zip: its path within the project."""
-        try:
-            relative = path.resolve().relative_to(self.directory.resolve())
-        except ValueError:
-            relative = Path(path.name)
-        return relative.as_posix()
-
-    def add(self, path: Path) -> str | None:
-        """Keep a copy of ``path``; its name in the zip, None if the zip
-        already holds it."""
-        name = self.name(path)
-        with self._lock:
-            if self._zip is None:
-                self.path.parent.mkdir(parents=True, exist_ok=True)
-                self._zip = zipfile.ZipFile(
-                    self.path, "w", zipfile.ZIP_DEFLATED, compresslevel=1
-                )
-            if name in self._zip.NameToInfo:
-                return None
-            self._zip.write(path, name)
-        return name
-
-    def read(self, name: str) -> bytes:
-        with self._lock:
-            return self._zip.read(name)
-
-    def close(self) -> None:
-        with self._lock:
-            if self._zip is not None:
-                self._zip.close()
-                self._zip = None
-
-
 class Backup:
-    """One sample's backup, in the conversion's ``archive``: it can put
-    back the files it backed up (``restore``), its own only."""
+    """The originals of one sample's files while it converts (in memory),
+    to put it back as it was if converting it fails (``restore``)."""
 
-    def __init__(self, archive: BackupArchive):
-        self.archive = archive
-        # (file, its name in the zip), in the order they were backed up
-        self._log: list[tuple[Path, str]] = []
+    def __init__(self):
+        # Undone in reverse: (path, its original bytes) or (old, new) for a
+        # rename
+        self._log: list[tuple[Path, bytes | Path]] = []
+        self._kept: set[Path] = set()
 
     def copy(self, path: Path) -> None:
-        """Keep a copy of a file about to be rewritten."""
-        name = self.archive.add(path)
-        if name is not None:
-            self._log.append((path, name))
+        """Keep the original of a file about to be rewritten (its first)."""
+        if path not in self._kept:
+            self._kept.add(path)
+            self._log.append((path, path.read_bytes()))
 
     def move(self, path: Path) -> None:
-        """Move away a file no longer kept."""
+        """Remove a file no longer kept."""
         self.copy(path)
         path.unlink()
 
+    def rename(self, old: Path, new: Path) -> None:
+        old.rename(new)
+        self._log.append((old, new))
+
     def restore(self) -> None:
-        """Put back the files it backed up."""
-        for path, name in reversed(self._log):
-            path.write_bytes(self.archive.read(name))
+        """Put back the files as they were."""
+        for path, original in reversed(self._log):
+            if isinstance(original, Path):
+                original.rename(path)
+            else:
+                path.write_bytes(original)
         self._log.clear()
+        self._kept.clear()
 
 
 # -- Finding the samples to convert --
@@ -295,7 +247,6 @@ def sample_bases(directory: Path, names: LegacyNames) -> list[Path]:
     return sorted(
         path.with_name(path.name[: -len(suffix)])
         for path in directory.rglob(f"*{suffix}")
-        if BACKUP_DIRECTORY not in path.relative_to(directory).parts
     )
 
 
@@ -380,8 +331,7 @@ def _rename_files(base: Path, names: LegacyNames, backup: Backup) -> list[str]:
             continue
         if new.exists():
             raise ValueError(f"both {old.name} and {new.name} exist")
-        backup.copy(old)
-        old.rename(new)
+        backup.rename(old, new)
         done.append(f"{old.name} → {new.name}")
     return done
 
@@ -483,23 +433,19 @@ def _old_reference_plot(
     if paths.reference_plot.exists():
         backup.move(old)
         return [f"{old.name} removed"]
-    backup.copy(old)
-    old.rename(paths.reference_plot)
+    backup.rename(old, paths.reference_plot)
     return [f"{old.name} → {paths.reference_plot.name}"]
 
 
-def _rename_crossdating_files(directory: Path, backup: Backup) -> list[str]:
+def _rename_crossdating_files(directory: Path) -> list[str]:
     """The project's crossdating files under today's name."""
     done = []
     if OLD_CROSSDATING == CROSSDATING:
         return done
     for old in sorted(directory.rglob(f"*{OLD_CROSSDATING}")):
-        if BACKUP_DIRECTORY in old.relative_to(directory).parts:
-            continue
         new = old.with_name(old.name[: -len(OLD_CROSSDATING)] + CROSSDATING)
         if new.exists():
             continue
-        backup.copy(old)
         old.rename(new)
         done.append(f"{old.relative_to(directory).as_posix()} → {new.name}")
     return done
@@ -544,9 +490,9 @@ def _convert_or_restore(base: Path, names: LegacyNames, backup: Backup):
     try:
         return convert_sample(base, names, backup), None
     except Exception as e:  # noqa: BLE001
+        backup.restore()
         for path in _sample_files(base) - before:
             path.unlink()
-        backup.restore()
         return None, str(e)
 
 
@@ -558,47 +504,37 @@ def convert_project(directory, names: LegacyNames | None = None):
     directory = Path(directory)
     names = names or LegacyNames()
     bases = samples_to_convert(directory, names)
-    archive = BackupArchive(directory)
     converted, failed = [], []
     total = len(bases)
     yield Progress(0, total, f"Converting {total} samples")
     # Few: each holds its decoded images in memory
     workers = max(1, min(MAX_PARALLEL_SAMPLES, os.cpu_count() or 1))
-    try:
-        project_files = _rename_crossdating_files(directory, Backup(archive))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = {
-                pool.submit(
-                    _convert_or_restore, base, names, Backup(archive)
-                ): base.relative_to(directory).as_posix()
-                for base in bases
-            }
-            for count, future in enumerate(as_completed(futures), start=1):
-                name = futures[future]
-                done, error = future.result()
-                if error is None:
-                    converted.append((name, done))
-                else:
-                    failed.append((name, error))
-                    yield Message(f"[Conversion] {name} failed: {error}")
-                yield Progress(
-                    count, total, f"Converted {name} ({count}/{total})"
-                )
-    finally:
-        archive.close()
+    project_files = _rename_crossdating_files(directory)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {
+            pool.submit(
+                _convert_or_restore, base, names, Backup()
+            ): base.relative_to(directory).as_posix()
+            for base in bases
+        }
+        for count, future in enumerate(as_completed(futures), start=1):
+            name = futures[future]
+            done, error = future.result()
+            if error is None:
+                converted.append((name, done))
+            else:
+                failed.append((name, error))
+                yield Message(f"[Conversion] {name} failed: {error}")
+            yield Progress(
+                count, total, f"Converted {name} ({count}/{total})"
+            )
     converted.sort()
     failed.sort()
-    return ConversionResult(
-        converted,
-        failed,
-        archive.path if archive.used else None,
-        project_files,
-    )
+    return ConversionResult(converted, failed, project_files)
 
 
 __all__ = [
     "Backup",
-    "BackupArchive",
     "ConversionResult",
     "LegacyNames",
     "convert_project",

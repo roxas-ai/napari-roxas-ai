@@ -33,7 +33,6 @@ from napari_roxas_ai._utils._project_files_events import (
 )
 
 from ._operations import (
-    BACKUP_DIRECTORY,
     ConversionResult,
     LegacyNames,
     convert_project,
@@ -101,10 +100,7 @@ class ConversionDialog(QDialog):
 
         self._count = QLabel()
         layout.addWidget(self._count)
-        backup = self.directory / BACKUP_DIRECTORY
-        self._backup = QLabel(
-            f"The files it replaces are kept in a zip in {backup}."
-        )
+        self._backup = QLabel("Make sure to back up important work!")
         self._backup.setWordWrap(True)
         layout.addWidget(self._backup)
 
@@ -230,11 +226,6 @@ def summary_text(result: ConversionResult) -> str:
     text += "."
     if result.project_files:
         text += f"\n{len(result.project_files)} crossdating file(s) renamed."
-    if result.backup is not None:
-        text += (
-            f"\nThe replaced files are in {BACKUP_DIRECTORY}/"
-            f"{result.backup.name}."
-        )
     return text
 
 
