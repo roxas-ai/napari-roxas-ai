@@ -190,8 +190,8 @@ SAMPLE_DATA = Asset(
                 ".rings_data.csv",
                 ".cwt.json",
                 ".metadata.json",
-                "_annotated.jpg",
-                "_xdated_series.jpg",
+                ".annotated.jpg",
+                ".xdated_series.jpg",
             )
         ),
         # The crossdating series the sample is dated against

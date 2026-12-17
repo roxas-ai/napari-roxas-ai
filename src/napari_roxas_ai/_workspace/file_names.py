@@ -14,8 +14,8 @@ class Suffix(str, Enum):
     RINGS = ".rings.svg"
     RINGS_TABLE = ".rings_data.csv"
     CWT = ".cwt.json"
-    ANNOTATED_IMAGE = "_annotated.jpg"
-    REFERENCE_PLOT = "_xdated_series.jpg"
+    ANNOTATED_IMAGE = ".annotated.jpg"
+    REFERENCE_PLOT = ".xdated_series.jpg"
 
 
 # The scan is "<stem>.scan<image extension>"

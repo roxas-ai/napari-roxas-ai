@@ -1,5 +1,5 @@
 """
-The annotated image of a sample (``<sample>_annotated.jpg``): its cells and
+The annotated image of a sample (``<sample>.annotated.jpg``): its cells and
 rings drawn onto its scan, with the year of each ring.
 """
 

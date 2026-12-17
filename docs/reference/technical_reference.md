@@ -14,8 +14,8 @@ ROXAS AI uses a fixed naming convention to organize analysis data: each file of 
 - **`.scan.jpg` / `.scan.tif`** etc.: The original high-resolution scan of the wood sample; supported image formats: **JPG** (`.jpg`, `.jpeg`, `.jpe`, `.jfif`), **PNG**, **TIFF** (`.tif`, `.tiff`), **BMP** (`.bmp`, `.dib`), **JP2**.
 - **`.cells.png`**: A label image produced by the deep-learning cell segmentation model ([Segmentation Models](segmentation_models.md)) where each pixel value corresponds to a unique cell ID (CID).
 - **`.rings.svg`**: The tree-ring boundaries found by the deep-learning ring boundary segmentation model ([Segmentation Models](segmentation_models.md)) or drawn in the rings editor: one polyline per boundary (x = column, y = row, 3 decimals) in an SVG the size of the scan. The ring years are not stored here: they are counted back from `rings_outmost_complete_year` in the metadata.
-- **`_annotated.jpg`**: A visualization of the scan with ring boundaries and year labels overlaid for quick review. It is redrawn when an image whose cells, rings or outermost year changed is saved (8), and by batch segmentation and measurement (3B/9B).
-- **`_ReferenceSeries.jpg`**: (Optional) A visual representation of the reference chronologies used during cross-dating.
+- **`.annotated.jpg`**: A visualization of the scan with ring boundaries and year labels overlaid for quick review. It is redrawn when an image whose cells, rings or outermost year changed is saved (8), and by batch segmentation and measurement (3B/9B).
+- **`.xdated_series.jpg`**: (Optional) A visual representation of the reference chronologies used during cross-dating.
 
 ### Data & Metadata Files
 - **`.metadata.json`**: A comprehensive JSON file containing sample information, imaging parameters, and all processing thresholds required to reproduce the analysis.
@@ -558,7 +558,7 @@ Contains default parameters for anatomical analysis, used to populate metadata f
 ### 5. Annotated Image & Project Directory
 
 - **`project_directory`**: Path to the currently active project working directory. (*Default:* `null`)
-- **`annotated_image`**: Configuration for saved annotated verification images (`_annotated.jpg`):
+- **`annotated_image`**: Configuration for saved annotated verification images (`.annotated.jpg`):
     - **`cell_opacity`**: Opacity percentage (0–100) of the cell overlay. (*Default:* `50`)
     - **`cell_fill_color`**: Fill color for cell lumina. (*Default:* `"yellow"`)
     - **`year_label_size`**: Calendar year label font size as percentage of mean ring width. (*Default:* `20`)

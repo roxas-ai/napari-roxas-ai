@@ -211,7 +211,7 @@ Click **Save** in **8 - Save cells & rings editing**, at the bottom of the Manua
 - **Everything is kept in memory until saved**: segmentation, edits, year changes, cross-dating and measurements. Saving writes only what changed:
     - `.cells.png`, `.rings.svg` and `.metadata.json`;
     - the measurement tables and `.cwt.json` (kept, and shown out of date, when the cells or ring boundaries changed after measuring);
-    - `<sample>_annotated.jpg` and `<sample>_ReferenceSeries.jpg`, redrawn from what changed.
+    - `<sample>.annotated.jpg` and `<sample>.xdated_series.jpg`, redrawn from what changed.
 - Removing the image's last layer while it has unsaved changes asks whether to save them first; removing other layers keeps the image's content.
 
 ![Screenshot: Save editing dialog](../assets/user_guide/08_samples_saving_widget.png)
@@ -294,11 +294,11 @@ flowchart TD
 1. Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> to return to the **Batch Operations Group**.
 2. In **9B - Batch measure & update**:
     - Check **Measure Cells** and **Measure Rings**.
-    - Each sample is saved as **Save** saves an open image: the measurement tables and `.cwt.json` are written, and the annotated images (`_annotated.jpg`) and reference plots (`_ReferenceSeries.jpg`) are redrawn when they are out of date, so they always match the measurements.
+    - Each sample is saved as **Save** saves an open image: the measurement tables and `.cwt.json` are written, and the annotated images (`.annotated.jpg`) and reference plots (`.xdated_series.jpg`) are redrawn when they are out of date, so they always match the measurements.
     - **Reference Plot Auto-Generation**: ROXAS AI automatically searches upwards through the directory tree for cross-dating files and matches sample stems to reference chronologies (or uses the validated `reference_series` in metadata).
 3. Click **Measure & Update**.
-4. The batch engine executes across all samples, writing `.cells_table.csv`, `.rings_table.csv`, `.cwt.json`, `_annotated.jpg`, and `_ReferenceSeries.jpg` directly to each sample folder.
+4. The batch engine executes across all samples, writing `.cells_table.csv`, `.rings_table.csv`, `.cwt.json`, `.annotated.jpg`, and `.xdated_series.jpg` directly to each sample folder.
 
 ![Screenshot: Batch Processing Output Organization](../assets/tutorials/batch_processing_workflow_overview.png)
 
-*Figure 11: Standardized sample folder file hierarchy generated after batch processing (`.cells.png`, `.rings.svg`, `.cells_table.csv`, `.rings_table.csv`, `.cwt.json`, `_annotated.jpg`, and `_ReferenceSeries.jpg`).*
+*Figure 11: Standardized sample folder file hierarchy generated after batch processing (`.cells.png`, `.rings.svg`, `.cells_table.csv`, `.rings_table.csv`, `.cwt.json`, `.annotated.jpg`, and `.xdated_series.jpg`).*

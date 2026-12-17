@@ -92,11 +92,11 @@ For a complete reference of all available keyboard and mouse shortcuts, see the 
 | **1 - Prepare project images for analysis** | Standardize filenames, assign physical resolution, parse cross-dating files | Part of Batch Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) | Raw image files & reference series | `<sample>.scan.<ext>`, `.metadata.json`, `rings_series.crossdating.txt` |
 | **2/4 - Load image(s)** | Load sample scans and associated cells/rings label layers | Part of Manual Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>) | Prepared sample files | Image & Labels layers in viewer |
 | **3A - Detect cells & rings (individual image)** | Run deep-learning segmentation on the currently active scan | Part of Manual Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>) | Active scan image | `.cells` and `.rings` Labels layers |
-| **3B - Batch detect cells & rings** | Run deep-learning segmentation across multiple samples in batch mode | Part of Batch Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) | Project directory / selected files | `.cells.png`, `.rings.svg`, `.metadata.json`, `_annotated.jpg` |
+| **3B - Batch detect cells & rings** | Run deep-learning segmentation across multiple samples in batch mode | Part of Batch Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) | Project directory / selected files | `.cells.png`, `.rings.svg`, `.metadata.json`, `.annotated.jpg` |
 | **5 - Edit cells** | Interactive curation of cell lumens (raster brush/eraser, vector polygons, lasso) | <kbd>Ctrl</kbd>+Wheel (Brush size), <kbd>Ctrl</kbd>+DblClick (Switch tool), <kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo) *(Scope: `5 - Edit cells`)* | `.cells` layer | Refined `.cells` layer |
 | **6 - Edit rings** | Interactive curation of tree-ring boundaries, nudging, wedging rings, re-runs | <kbd>Ctrl</kbd>+Arrows (1 px Nudge), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+Arrows (10 px Nudge), <kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo) *(Scope: `6 - Edit rings`)* | `.rings` layer | Refined `.rings` layer & ring years |
 | **7 - Visual crossdating** | Synchronize sample ring-width series against master reference chronologies | — | `.rings` layer & crossdating file | Synchronized ring years & reference plots |
-| **8 - Save cells & rings editing** | Save the open image: its changes, measurements, metadata, annotated image and reference plot | — | The open image | `.cells.png`, `.rings.svg`, `.metadata.json`, measurement tables, `.cwt.json`, `_annotated.jpg`, `_ReferenceSeries.jpg` |
+| **8 - Save cells & rings editing** | Save the open image: its changes, measurements, metadata, annotated image and reference plot | — | The open image | `.cells.png`, `.rings.svg`, `.metadata.json`, measurement tables, `.cwt.json`, `.annotated.jpg`, `.xdated_series.jpg` |
 | **9A - Measure cells & rings (individual image)** | Extract anatomical and tree-ring traits for the open image; show the CWT QA circles layer | Check Settings button *(Scope: `9A - Measure cells & rings`)* | `.cells` & `.rings` layers | Nothing until saved (8) |
 | **9B - Batch measure & update** | Batch measurement extraction, `.cwt.json` export, annotated image generation, and reference plot updates | Part of Batch Group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) | Project directory / selected files | Synchronized measurement tables, `.cwt.json` files, annotated images, and reference plots |
 | **ZZ - Settings** | Preferences for hardware acceleration, visualization, tolerances, and measurements | Floating dialog via widgets or menu | User configuration | `settings.json` file |
@@ -232,7 +232,7 @@ The compiled series is saved in the project directory as `<prefix>.crossdating.t
 - **Process already processed files**: When unchecked (default), skips files that already have the `.scan` extension.
 - **Manually select files to process**: Expands a multi-selection list allowing selective processing of specific samples instead of the entire directory.
 - **Reverse Selection**: Inverts the current file selection in the list.
-- **Automatic Filtering of ROXAS Output Files**: The widget automatically ignores and excludes ROXAS AI output layers (`.cells.*`, `.rings.*`), annotated overviews (`_annotated.jpg`), cross-dating plots (`_ReferenceSeries.jpg`), and ROXAS Classic output files (`_annotated_cells.jpg`, `_annotated_twin.jpg`, `_ReferenceSeries.gif`, `_Preview.jpg`, etc.) from the candidate input list.
+- **Automatic Filtering of ROXAS Output Files**: The widget automatically ignores and excludes ROXAS AI output layers (`.cells.*`, `.rings.*`), annotated overviews (`.annotated.jpg`), cross-dating plots (`.xdated_series.jpg`), and ROXAS Classic output files (`_annotated.jpg`, `_annotated_cells.jpg`, `_annotated_twin.jpg`, `_ReferenceSeries.gif`, `_ReferenceSeries.jpg`, `_Preview.jpg`, etc.) from the candidate input list.
 - **Start Processing Image Files**: Launches the preparation worker thread with a live progress bar.
 - **Start Processing Crossdating Files**: Opens the cross-dating file selection, unit conversion, and custom filename prefix dialog to compile or update project reference series.
 
@@ -312,7 +312,7 @@ The **Batch Sample Segmentation Widget** executes AI detection across multiple s
 ### Files and Layers Saved
 - **Cell Masks (`<sample>.cells.png`)**: Saved directly to disk when cell segmentation is enabled.
 - **Ring Boundaries (`<sample>.rings.svg`)**: Saved directly to disk when ring segmentation is enabled.
-- **Annotated Overview Images (`<sample>_annotated.jpg`)** and **Reference Series Plots (`<sample>_ReferenceSeries.jpg`)**: redrawn with the cells and rings of the sample (new or already on disk), as **Save** does. Measurements of the replaced cells or rings are kept, marked out of date until measured again.
+- **Annotated Overview Images (`<sample>.annotated.jpg`)** and **Reference Series Plots (`<sample>.xdated_series.jpg`)**: redrawn with the cells and rings of the sample (new or already on disk), as **Save** does. Measurements of the replaced cells or rings are kept, marked out of date until measured again.
 - **Metadata (`<sample>.metadata.json`)**: Updated on disk with the models and dates of the run, the outermost complete year (`rings_outmost_complete_year`) and the records of what was made (`built_from`, `written`).
 
 ### Key Controls
@@ -422,7 +422,7 @@ The **Rings Layer Editor Widget** enables precise curation of annual tree-ring b
 8. **Undo Mechanism**:
     - Full 50-step undo history (<kbd>Ctrl</kbd>+<kbd>Z</kbd> or **Undo Last Change** button) restoring boundary geometries, calendar year metadata, deleted vertex markers, and affine transform states.
 9. **Annotated Image Generation**:
-    - Configurable annotated overview scans (`<sample>_annotated.jpg`) overlaid with ring boundaries, year labels, and optional semi-transparent cell lumen overlays (`cell_opacity`, `cell_fill_color`, `year_label_size`, scale factor, JPEG quality).
+    - Configurable annotated overview scans (`<sample>.annotated.jpg`) overlaid with ring boundaries, year labels, and optional semi-transparent cell lumen overlays (`cell_opacity`, `cell_fill_color`, `year_label_size`, scale factor, JPEG quality).
 10. **Rerun Ring Segmentation**:
     - Re-runs the ring boundary detection AI specifically below a corrected reference ring boundary.
 11. **Customizable Tolerances & Colors**:
@@ -480,7 +480,7 @@ The **Visual Cross-Dating** widget plots the tree-ring width (TRW) series of the
 === "C: Rendered Reference Plot"
     ![Screenshot: Exported Reference Series Plot](../assets/user_guide/07_cross_dating_reference_series.jpg)
 
-*Figure 9: Visual cross-dating: (A) the plot with the sample (red) against the reference series (yellow) and the average (white), (B) the best statistical matches ranked by Pearson correlation (r) and Gleichläufigkeit (GLK), and (C) the reference plot exported as `<sample>_ReferenceSeries.jpg`.*
+*Figure 9: Visual cross-dating: (A) the plot with the sample (red) against the reference series (yellow) and the average (white), (B) the best statistical matches ranked by Pearson correlation (r) and Gleichläufigkeit (GLK), and (C) the reference plot exported as `<sample>.xdated_series.jpg`.*
 
 ### How It Works
 - Computes the ring widths (µm) of the sample from the ring boundaries currently in the viewer and plots them (red) against the selected reference series (yellow) and the average of all series in the file (white).
@@ -511,7 +511,7 @@ The plot works like a video editor's timeline:
 - **Partial Overlap**: The sample may extend beyond either end of the reference (e.g., extra rings near the bark or pith that the reference lacks), as long as at least $\max(5, \lceil \frac{2}{3} \cdot N_{\text{sample}} \rceil)$ of its years overlap with it. $r$ and GLK are computed over the overlapping years.
 
 #### Exported Reference Plot
-- Reference plot images (`<sample>_ReferenceSeries.jpg`) are drawn when the image is saved ([8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)) and by batch measurement runs in [9B - Batch Measure & Update](#9b-batch-measure-update). Applying a dating writes no files.
+- Reference plot images (`<sample>.xdated_series.jpg`) are drawn when the image is saved ([8 - Save Cells & Rings Editing](#8-save-cells-rings-editing)) and by batch measurement runs in [9B - Batch Measure & Update](#9b-batch-measure-update). Applying a dating writes no files.
 - They are 800 pixels high with a constant scale of **70 pixels per year**, spanning the whole (shifted) sample with a ±10-year margin, so rings outside the reference stay visible.
 - The legend shows the full year span of the sample (`RXS: <sample> (<start_year>-<end_year>)`), including years beyond the reference.
 
@@ -591,8 +591,8 @@ Each file of the image (scan, cells, rings, metadata, cells table, CWT circles, 
 - **Cell Masks (`<sample>.cells.png`)** and **Ring Boundaries (`<sample>.rings.svg`)**: when changed.
 - **Metadata (`<sample>.metadata.json`)**: when changed (outermost year, reference series, segmentation and measurement runs).
 - **Measurements** (`<sample>.cells_table.csv`, `<sample>.rings_table.csv`, `<sample>.cwt.json`): written when measured. They are never removed: after the cells or ring boundaries change they are kept and marked out of date.
-- **Annotated Overview Image (`<sample>_annotated.jpg`)**: redrawn when the cells, rings or year changed.
-- **Reference Series Plot (`<sample>_ReferenceSeries.jpg`)**: redrawn when the rings, year or reference series changed, against the image's reference series (else the best matching series of the cross-dating file, which is then recorded).
+- **Annotated Overview Image (`<sample>.annotated.jpg`)**: redrawn when the cells, rings or year changed.
+- **Reference Series Plot (`<sample>.xdated_series.jpg`)**: redrawn when the rings, year or reference series changed, against the image's reference series (else the best matching series of the cross-dating file, which is then recorded).
 
 ### Key Controls
 - **Save**: Saves the open image and reports "Saved <sample>.". It is enabled when a light is yellow.
@@ -646,7 +646,7 @@ The **Batch Sample Measurements Widget** runs high-throughput anatomical trait e
 - Each sample is read as [2/4 - Load Image(s)](#24-load-images) opens it (without adding layers), measured as [9A - Measure Cells & Rings](#9a-measure-cells-rings-individual-image) measures it, and saved as [8 - Save Cells & Rings Editing](#8-save-cells-rings-editing) saves it: the files that changed are written, and the annotated image and reference plot are redrawn when what they are drawn from changed (or they are missing).
 - The image scale and sample type come from each sample's `.metadata.json`.
 - With neither **Measure Cells** nor **Measure Rings** checked, the run only brings the annotated images and reference plots up to date.
-- **How the Reference Plot Is Drawn**: When generating `<sample>_ReferenceSeries.jpg`, ROXAS AI extracts the sample's measured mean ring width (`MRW`) series from `<sample>.rings_table.csv` (or calculates it from the `.rings` mask). It discovers available cross-dating files in the directory hierarchy by searching strictly upwards from the sample folder for files matching `*.crossdating.txt`. To determine which reference series to plot against:
+- **How the Reference Plot Is Drawn**: When generating `<sample>.xdated_series.jpg`, ROXAS AI extracts the sample's measured mean ring width (`MRW`) series from `<sample>.rings_table.csv` (or calculates it from the `.rings` mask). It discovers available cross-dating files in the directory hierarchy by searching strictly upwards from the sample folder for files matching `*.crossdating.txt`. To determine which reference series to plot against:
     - If a specific reference series was previously saved in `<sample>.metadata.json` (`reference_series`), and that column exists in one of the discovered cross-dating files, it uses that stored reference series.
     - If no reference series is stored (or `reference_series` is `"NA"` or no longer present in the files), ROXAS AI automatically searches the series columns of the discovered cross-dating files for the best name match with the sample name.
     - If a matching reference series is identified, the plot is rendered and `<sample>.metadata.json` is updated with the selected `reference_series`. If no cross-dating files or matching series are found, reference plot creation is safely skipped.
@@ -654,7 +654,7 @@ The **Batch Sample Measurements Widget** runs high-throughput anatomical trait e
 ### Files and Layers Saved
 - **Cell Measurement Tables (`<sample>.cells_table.csv`)** and **CWT Visualization Files (`<sample>.cwt.json`)**: when **Measure Cells** is checked (with the cleaned cell mask, `<sample>.cells.png`, when the measurement changed it).
 - **Ring Measurement Tables (`<sample>.rings_table.csv`)**: when **Measure Rings** is checked. The ring boundaries (`<sample>.rings.svg`) are not rewritten.
-- **Annotated Overview Images (`<sample>_annotated.jpg`)** and **Reference Series Plots (`<sample>_ReferenceSeries.jpg`)**: redrawn when they are missing or out of date, as **Save** does: after the rings, the outermost year, the reference series or the crossdating files changed.
+- **Annotated Overview Images (`<sample>.annotated.jpg`)** and **Reference Series Plots (`<sample>.xdated_series.jpg`)**: redrawn when they are missing or out of date, as **Save** does: after the rings, the outermost year, the reference series or the crossdating files changed.
 - **Metadata (`<sample>.metadata.json`)**: the measurement timestamps and parameters, the reference series found, and the records of what each file was made from.
 - The log lists, per sample, what was measured and saved.
 
