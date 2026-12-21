@@ -1,0 +1,216 @@
+# Widgets & Groups
+
+This page records how the widget groups are assembled and how the widgets inside the Manual Editing group exchange data with the open anatomical image. It is the complete version: it repeats the controls and outputs listed in the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user workflow is documented in [Manual Editing](../user_guide/manual_editing.md); the scientific method (variables, formulas, filters) is documented only in the [Reference](../reference/technical_reference.md).
+
+## Launcher
+
+The `napari-roxas` command starts napari pre-configured for ROXAS AI:
+
+1. **Installs the shortcuts immediately**: viewport navigation (`W`, `A`, `S`, `D`, `Q`, `E`) and the group shortcuts (`Ctrl+Shift+M`, `Ctrl+Shift+B`, `Ctrl+Shift+W`).
+2. **Docks the Manual Editing group** in the right sidebar.
+
+When napari is started with the standard `napari` command, the shortcuts and the duplicate-prevention hooks are installed the first time any ROXAS AI widget or menu command is opened in that session.
+
+## Group Composition and Layout
+
+The group definitions are in `src/napari_roxas_ai/shortcuts/_shortcuts.py`:
+
+| Group | Shortcut | Hosted widgets, in order |
+| :--- | :--- | :--- |
+| Manual Editing | `Ctrl+Shift+M` | `2/4 - Load image(s)`, `3A - Detect cells & rings (individual image)`, `5 - Edit cells`, `6 - Edit rings`, `9A - Measure cells & rings (individual image)`; footer: `8 - Save cells & rings editing` |
+| Batch Operations | `Ctrl+Shift+B` | `1 - Prepare project images for analysis`, `3B - Batch detect cells & rings`, `9B - Batch measure & update` |
+
+Standalone widgets, not part of a group: `0 - Define project directory`, `7 - Visual crossdating` and `ZZ - Settings`.
+
+```mermaid
+flowchart LR
+    subgraph Manual_Editing ["Manual Editing Group (Ctrl+Shift+M)"]
+        direction TB
+        M1["2/4 - Load Image(s)"] --> M2["3A - Detect Cells & Rings"]
+        M2 --> M3["5 - Edit Cells"]
+        M3 --> M4["6 - Edit Rings"]
+        M4 --> M5["9A - Measure Cells & Rings"]
+    end
+
+    subgraph Batch_Operations ["Batch Operations Group (Ctrl+Shift+B)"]
+        direction TB
+        B1["1 - Prepare Project Images"] --> B2["3B - Batch Detect Cells & Rings"]
+        B2 --> B3["9B - Batch Measure & Update"]
+    end
+
+    Cross["7 - Visual Crossdating"]
+    Settings["ZZ - Settings"]
+    ProjDir["0 - Define Project Directory"]
+
+    ProjDir -.-> Manual_Editing & Batch_Operations
+    Manual_Editing <--> Cross
+    Settings -.-> Manual_Editing & Batch_Operations & Cross
+```
+
+`create_manual_editing_group_widget` and `create_batch_operations_group_widget` construct these ordered lists. Both pass their widgets to `_build_group_scroll_container`, which creates a scroll area, adds a heading before each widget, and hosts each widget's native Qt widget. Manual Editing passes the Save widget as a footer; the helper places it below the scroll area so it remains visible while the workflow widgets scroll.
+
+## Napari Menu Contributions
+
+`src/napari_roxas_ai/napari.yaml` lists both group commands and the individual widget commands. The group members therefore remain launchable individually from napari's Plugins menu; the user guide recommends opening the group for the intended workflow. The manifest is unchanged by the documentation restructuring.
+
+When a group is opened, its loader closes existing dock widgets before creating the group. `is_widget_already_present` checks for a widget class both as a standalone dock and among the classes hosted by a group. If an individual widget is opened while the same class is already present, the duplicate dock is removed and the notification `'<Widget Name>' is already active in the sidebar.` is shown.
+
+## Shortcut Installation
+
+`install_wasd_shortcuts` is installed when a group is loaded. It removes napari's default bindings for `Q`, `W`, `E`, `A`, `S` and `D`, then adds:
+
+- `W`, `A`, `S`, `D` to pan the viewer; holding `Shift` pans farther.
+- Arrow keys for the same pan directions; holding `Shift` pans farther.
+- `Q` and `E` to decrease or increase the viewer zoom.
+- `Ctrl+Shift+M` to open Manual Editing, `Ctrl+Shift+B` to open Batch Operations, and `Ctrl+Shift+W` to close all dock widgets.
+
+The bindings are installed once per viewer. The workflow-group shortcuts are registered with `viewer.bind_key` and open the groups in the right sidebar. Widget-scoped shortcuts (editors 5 and 6) are listed below and in the [Shortcuts Reference](../reference/shortcuts.md).
+
+## Loading a Sample
+
+`SamplesLoadingWidget` lists prepared samples from the active project and opens the selected sample through the shared `Workspace`. A sample is identified relative to the project directory, so moving or renaming the project folder does not change the sample's internal file layout. The project-directory setting is observed by the loader and other widgets, keeping their directory state synchronized. A sample's metadata and associated scan, cell and ring data are loaded as the open sample; only one sample is active in a viewer. Replacing it calls the unsaved-changes guard before closing the current sample. The workspace holds sample metadata separately from the napari layers; layer visibility does not determine whether sample data are retained.
+
+The loader's list displays available samples and a progress indicator while loading. The workspace also supplies high-contrast cell and ring colormaps, the ring-year overlay and, when CWT visualization is enabled and its data are present, the CWT circles layer. These layers are refreshed from sample data rather than being part of the editor's working geometry.
+
+**Behaviour in detail**
+
+- Samples are discovered by their `<sample>.metadata.json` files in the project directory.
+- **Unsaved-changes guard**: if the open image is saved, it is closed right away; if it has unsaved changes (or edits not applied in an editor), the user is asked to **Save Changes**, **Discard Changes** or **Cancel** (the open image stays).
+- The scan and the sample's metadata (scale, outermost ring year, ...) are read, and any available `.rings` and `.cells` data are loaded as layers. The metadata stays with the open image; the layers hold their data only.
+- **Ring-year overlay**: layer tracking makes the `Rings Years` text overlay appear even if the ring editor is not docked.
+- **CWT circles**: if `<sample>.cwt.json` is present and `cwt_visualization.enabled` is `true`, the `<sample>.cwt_circles` Shapes layer is created with hover tooltips.
+- Colormaps: binary for cells, distinct colour cycling for rings.
+
+**Controls**
+
+| Control | Behaviour |
+| :--- | :--- |
+| Project Directory button | Shows and switches the active project directory (same dialog as `0 - Define project directory`). |
+| Available Images list | Prepared samples in the project; 5 visible rows, scrolls beyond. Double-click loads the sample (same as **Load Selected Image**). |
+| Load Selected Image | Loads the selected sample with its available cells and rings. |
+| Progress bar | Loading progress. |
+
+## Single-Sample Detection
+
+`SingleSampleSegmentationWidget` exposes independent cell and ring options with model selectors and an optional decay model under cell detection. If neither cells nor rings are selected, the Run button is disabled. The selected model inference runs locally on CPU or GPU through the job runner; missing model weights are fetched as needed. Cell detection can run the decay model first, leaving out cells touching detected decay. The cell model is loaded as a packaged model, and the ring model follows the documented iterative regression approach based on Katzenmaier et al. (2025) to estimate continuous boundaries, enforce continuity across the sample width, order boundaries from bark to pith and construct labeled annual ring bands. Post-processing removes edge artefacts such as partial cells touching the image boundary. Results are returned to the active sample as cell and/or ring data, and the ring-year overlay is updated. Detection changes the open sample; persistence and redraw of derived files occur through Save. Existing measurements made from replaced geometry are marked out of date.
+
+**Behaviour in detail**
+
+- Models (PyTorch / PyTorch Lightning / SMP architectures) run in a non-blocking background worker thread. The cell model is a self-contained `torch.package` bundle (`.pt`). Missing weights are downloaded in the background and cached locally. Model details and citations: [Segmentation Models](../reference/segmentation_models.md).
+- **Layers created or updated**: `<sample>.cells` (Labels), `<sample>.rings` (Labels) and the `Rings Years` text overlay.
+- **Nothing is written**: the new layers, the segmentation metadata and the annotated image are saved with the image by Save. Measurements of replaced cells or rings are kept and marked out of date until measured again.
+
+**Controls**
+
+| Control | Behaviour |
+| :--- | :--- |
+| Cell Segmentation checkbox + model dropdown | Enables cell lumen detection with the chosen cell model (`.pt`). Unchecking disables the model dropdown and the decay analysis. |
+| Use decay analysis checkbox + model dropdown | Under the cells row; detects decayed wood with the chosen decay model (`.pt`) and leaves out the cells touching it. The dropdown is enabled only while checked. |
+| Ring Segmentation checkbox + model dropdown | Enables ring boundary detection with the chosen ring model (`.pt`). |
+| Run Segmentation | Starts inference in a background worker; disabled if both options are unchecked. |
+
+## Cell Editing
+
+`CellsLayerEditorWidget` supports two edit paths:
+
+- **Raster mode** copies the current cell mask into a temporary `Cells Modification` labels layer and applies paint/erase tools to that copy. The brush can be sized with `Ctrl`+mouse wheel or the brush-size control.
+- **Vector mode** converts the cell mask to editable polygons using `vectorization.cells_tolerance`, then edits the polygon layer. The tolerance simplifies contours before editing.
+
+During editing, ring, ring-year and CWT visualization layers are hidden and their prior visibility is restored when the session ends. Vector tools include lasso selection (`S`), line selection (`L`), vertex insertion/removal, polygon creation and deletion; raster tools include paint, erase and polygon drawing. Both modes provide a 50-edit undo history. Vector history snapshots shape coordinates and types, while raster history uses napari's label-paint history. Display colors, line widths and simplification tolerances come from Settings. **Cancel Cell Changes** removes the temporary layer without changing the sample. **Apply Cell Changes** rasterizes the edited polygons when needed, fills holes inside cells, updates the sample's cell mask and marks measurements and CWT circles out of date.
+
+**Behaviour in detail**
+
+- **Raster mode** paints directly on the label mask without geometric approximation. Brush diameter: 1–100 px; dimension-slider scrolling is suspended while resizing with `Ctrl`+wheel (`Cmd`+wheel on macOS).
+- **Vector simplification affects saved data**: on Apply, all polygons, including unedited ones, are drawn back into a new cell raster, so a tolerance > 0 can change the saved geometry and therefore measurements.
+- **Tools panel**: a toolbar under the Apply/Cancel buttons offers the tools of the mode (hover for name and shortcut); the options of the checked tool (**Brush size**, **Layer opacity**) are shown under it.
+    - Vector mode: Pan/zoom, **Lasso select** (`S`: selects the cells with a vertex inside the loop; `Shift` adds to the selection), **Line select** (`L`: selects the cells the line crosses), Select vertices, Insert vertex, Remove vertex, Add polygons, Add polygons with a lasso, **Delete selected** and **Undo**.
+    - Raster mode: Pan/zoom, Erase, Paint, Draw a polygon label and **Undo**.
+- **Files**: nothing is written on Apply. Save writes `<sample>.cells.png` and redraws the annotated image. The cells table and `<sample>.cwt.json` of the old cells are kept, marked out of date.
+
+**Controls**
+
+| Control | Behaviour |
+| :--- | :--- |
+| Vector Mode / Raster (Pixel) Mode | Chooses how the next edit session edits the cells. |
+| Edit Cells | Enters editing mode, hides ring layers and creates `Cells Modification`. |
+| Delete Selected (tool) | Deletes the selected cell polygons (also `Delete` / `Backspace`). |
+| Undo (tool) | Reverts the most recent edit of the session (also `Ctrl+Z`). |
+| Apply Cell Changes | Commits edits, updates the `.cells` layer, restores layer visibility, exits editing mode. |
+| Cancel Cell Changes | Discards edits, removes the working layer, restores visibility, exits editing mode. |
+
+**Shortcuts (scope: `5 - Edit cells`)**: `Ctrl`+wheel brush size (raster); `S` lasso / `L` line select (vector); `Delete`/`Backspace` delete selected (vector); `Ctrl+Z` undo.
+
+## Ring Editing
+
+`RingsLayerEditorWidget` presents ring boundaries as editable paths in a temporary `Rings Modification` shapes layer. The boundaries are prepared from ring data, ordered left-to-right with `rearrange_coordinates`, and simplified according to `vectorization.rings_tolerance`; a custom vertex-insertion handler keeps inserted points near the boundary. Year features are retained for the `Rings Years` overlay. Cell and CWT visualization layers are hidden during editing and restored afterward.
+
+The editor validates the edited boundaries before applying them to the sample. Tools include selecting shapes and vertices, lasso selection, inserting/removing vertices, adding paths or polylines, deleting and undoing. For overlapping boundaries, lasso deletion targets the topmost boundary. It supports multi-boundary movement, a 50-edit undo history (including boundary geometry, year metadata and transforms) and one-pixel or ten-pixel nudges with `Ctrl`+arrow keys or `Ctrl`+`Shift`+arrow keys. The year control ranges from `-100,000` to `9,999`. The current user-facing procedure for a missing ring is to copy and paste an existing boundary; for a wedging or incomplete ring, copy a boundary sharing the common contour, delete divergent vertices and extend the boundary along the observed trajectory. Display colors, line width and simplification tolerance come from Settings. Applying ring changes updates ring data and year labels in the open sample; if the outermost year changes, measurement years are renumbered and the existing measurements become out of date. It does not write files.
+
+**Behaviour in detail**
+
+- Proximity-based vertex insertion avoids self-intersecting loops.
+- Ring boundaries are simplified (only if the tolerance is > 0) before editing and are stored in their simplified form on Apply.
+- **Tools panel** (under the Apply/Cancel buttons): Pan/zoom, Select shapes, Select vertices, **Lasso select vertices** (`S`; `Shift`+drag adds; drag the selection to move it; `Delete` deletes it), Insert vertex, Remove vertex, Add paths, Add polylines, **Delete selected** and **Undo**.
+- **Movement**: several boundaries, or the whole layer, can be selected and moved by hand or by nudging, with transform undo tracking.
+- **Lasso on overlapping boundaries**: vertices are removed only from the topmost boundary (highest shape index).
+- **Undo** restores boundary geometries, calendar-year metadata, deleted-vertex markers and affine transforms.
+- **Year changes**: a new outermost year renumbers the years of the measured rings and cells; after the boundaries change, the measurements are kept and marked out of date.
+- **Files**: nothing is written until Save, which writes `<sample>.rings.svg`, `<sample>.metadata.json` and the tables, and redraws the annotated image (scan with boundaries, year labels and optional cell overlay: `cell_opacity`, `cell_fill_color`, `year_label_size`, scale factor, JPEG quality) and the reference plot.
+
+**Controls**
+
+| Control | Behaviour |
+| :--- | :--- |
+| Last Complete Ring Year (spin box) | Calendar year of the outermost complete ring, `-100,000` to `9,999`. |
+| Update Year | Sets the outermost year and recalculates the year labels (saved with the image). |
+| Edit Ring Boundaries | Enters vector editing and shows the boundary lines. |
+| Lasso Select Vertices (tool, `S`) | Selects boundary vertices inside the loop (topmost boundary when overlapping). |
+| Undo (tool) | Reverts the last shape edit, deletion or movement (also `Ctrl+Z`). |
+| Perform Visual Crossdating | Opens `7 - Visual crossdating` for the active sample. |
+| Apply Ring Changes | Validates topology and updates the `.rings` layer. |
+| Cancel Ring Changes | Reverts to the original boundaries and restores layer states. |
+
+**Shortcuts (scope: `6 - Edit rings`)**: `Ctrl`+arrows nudge 1 px; `Ctrl+Shift`+arrows nudge 10 px; `S` vertex lasso; `3`, `Delete` or `Backspace` delete selected vertices (napari's delete shortcut, configurable in the napari preferences); `Ctrl+Z` undo.
+
+## Single-Sample Measurement
+
+`SingleSampleMeasurementsWidget` checks that the requested cell or ring data and required metadata (including spatial resolution and sample type) are available, then calls the measurement workflow with the selected cell/ring options and measurement settings. Cell measurement produces the cell table and CWT data; ring measurement produces the ring table. Measuring only one type leaves the other type's existing table in place. The CWT quality-control layer is an additional viewer representation when cell measurement and visualization are enabled. The measurement operation also cleans non-measured edge artefacts from the cell mask. Results remain with the open sample until Save writes them. Scientific variable definitions and filters are documented in the [Reference](../reference/technical_reference.md).
+
+**Behaviour in detail**
+
+- Inputs: the `.cells` lumen mask, the `.rings` boundary geometry and the spatial resolution from the metadata.
+- Outputs (definitions in the Reference): [cell-level variables](../reference/technical_reference.md#cell-level-output-cells_datacsv), [ring-level variables](../reference/technical_reference.md#ring-level-output-rings_datacsv), [CWT quality-control filtering](../reference/technical_reference.md#cell-wall-thickness-cwt-quality-control-filtering).
+- The `<sample>.cwt_circles` Shapes layer shows colour-coded inclusion (green) / exclusion (red) circles with hover tooltips (cell ID, sector, thickness, status, filter reasons). It is kept when the cells change (the measurements are then out of date).
+- Saved with the image: `<sample>.cells_data.csv` (Measure Cells), `<sample>.rings_data.csv` (Measure Rings), `<sample>.cwt.json` and the measurement run in `<sample>.metadata.json`.
+
+**Controls**
+
+| Control | Behaviour |
+| :--- | :--- |
+| Measure Cells / Measure Rings | Select which measurements run. |
+| Check Settings | Opens the Settings window as a floating widget (maximized with a margin over napari), expanded and scrolled to the measurement parameters. |
+| Measure | Runs the analysis in a background worker with a spinner; cleans non-measured edge artefacts from the cell mask. Results are unsaved until Save. |
+
+## Save Footer and File Lights {#save-footer-and-file-lights}
+
+`SamplesSavingWidget` subscribes to workspace state changes and displays a status for the current image, metadata, CWT, cell and ring data, tables, annotated image and reference plot. The tooltip includes the file name and status detail. The Save button starts the shared save operation when at least one file needs saving.
+
+The statuses are derived from sample-file state:
+
+- `SAVED` is green; `UNSAVED` and `REDRAWN` are yellow. A yellow file is written or redrawn by Save.
+- `OUTDATED` is red. It is retained rather than silently replaced; the data-producing operation must be repeated.
+- `MISSING` is gray with a cross.
+
+Save compares sample content with the records of what was written and what derived files were built from. Changed data files are written; eligible overview files are redrawn when their inputs change or the image is saved. The metadata records `written` and `built_from` values used to determine whether files remain current. A red data file can make downstream measurements out of date as well. See the [file traceability reference](../reference/technical_reference.md#3-processing-traceability) for the full schema and file lifecycle.
+
+**Behaviour in detail**
+
+- **Everything is kept in memory until saved**: segmentation, edits, year changes, cross-dating and measurements change the open image only. An image loaded from disk starts saved.
+- **Only what changed is written**, in a non-blocking background worker thread: each file is compared with the image by content fingerprint, so an undone edit or a measurement giving the same table leaves nothing to save. Overview images whose inputs changed are then redrawn; a missing overview image is drawn on the first save.
+- **Layer removal**: removing the image's last layer while it has unsaved changes, or an editing layer with unapplied edits, asks to save, discard or cancel. Removing any other layer only hides it.
+- **Lights**: Input Image, Metadata, CWT Circles; Cells Image, Cells Data, Annotated Image; Rings Image, Rings Data, xDating Plot.
+- **Red causes**: cells and rings when the scan changed (segment again); measurement tables and CWT circles when the cells, rings, spatial resolution or sample type changed since measuring (measure again); a file without a record of what it was made from (older version, not converted).
+- **Propagation**: red beats yellow and spreads to what is made from a red file. The file is kept as it is and stays red after saving and reopening; restoring the inputs makes it green again.
+- **Gray ✕**: no such file, or an overview image that can't be drawn (no scan, no rings, no cross-dating file).
+- **Files written**: `<sample>.cells.png` and `<sample>.rings.svg` when changed; `<sample>.metadata.json` when changed (outermost year, reference series, segmentation and measurement runs); measurement tables and `<sample>.cwt.json` when measured (never removed, only marked out of date); `<sample>.annotated.jpg` redrawn when cells, rings or year changed; `<sample>.xdated_series.jpg` redrawn when rings, year, reference series or cross-dating files changed, against the image's reference series (else the best-matching series, which is then recorded).
+- **Save button**: enabled when a light is yellow; reports "Saved <sample>.".

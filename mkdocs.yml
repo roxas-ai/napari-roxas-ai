@@ -76,10 +76,13 @@ nav:
   - Getting Started:
       - Installation: getting_started/installation.md
   - User Guide:
-      - Widgets: user_guide/widgets.md
+      - Overview: user_guide/widgets.md
+      - Manual Editing: user_guide/manual_editing.md
   - Tutorials:
       - Workflows: tutorials/workflows.md
   - Reference:
       - Technical Reference: reference/technical_reference.md
       - Segmentation Models: reference/segmentation_models.md
       - Shortcuts: reference/shortcuts.md
+  - Developer Documentation:
+      - Widgets & Groups: developer/widgets_and_groups.md
