@@ -100,7 +100,7 @@ Measure the cells and rings of many images, and bring their overview images up t
 **What to do**
 
 1. Select **Measure Cells**, **Measure Rings** or both. Leave both unchecked to only update the annotated images and crossdating plots.
-2. Optionally click **Check Settings** to review the measurement parameters (see [Settings](widgets.md#zz-settings)).
+2. Optionally click **Check Settings** to review the measurement parameters (see [Settings → Measurement Method](settings.md#measurement-method)).
 3. Optionally select **Manually Select Files To Process** and pick the images.
 4. Click **Measure & Update**.
 

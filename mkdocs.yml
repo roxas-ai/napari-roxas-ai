@@ -81,6 +81,7 @@ nav:
       - Batch Operations: user_guide/batch_operations.md
       - Manual Editing: user_guide/manual_editing.md
       - Visual Crossdating: user_guide/crossdating.md
+      - Settings: user_guide/settings.md
   - Tutorials:
       - Workflows: tutorials/workflows.md
   - Reference:
@@ -92,3 +93,4 @@ nav:
       - Saving & Traceability: developer/saving_and_traceability.md
       - Crossdating Internals: developer/crossdating_internals.md
       - Legacy Project Conversion: developer/legacy_conversion.md
+      - Settings Schema: developer/settings_schema.md

@@ -51,64 +51,6 @@ Use **Batch Operations** to prepare and process multiple images with **1 – Pre
 | **Batch Operations** | Prepare, detect and measure multiple images. | [Batch Operations](batch_operations.md): [1 – Prepare](batch_operations.md#1-prepare-project-images-for-analysis), [3B – Batch detect](batch_operations.md#3b-batch-detect-cells-rings), [9B – Batch measure](batch_operations.md#9b-batch-measure-update) |
 | **Manual Editing** | Load, detect, edit and measure one image at a time; save from the group footer. | [Manual Editing](manual_editing.md) |
 | **7 – Visual Crossdating** | Import reference series, compare an image's ring widths with them and adjust its dating. | [Visual Crossdating](crossdating.md) |
-| **ZZ – Settings** | Review and change application settings. | [ZZ – Settings](#zz-settings) |
+| **ZZ – Settings** | Review and change application settings. | [Settings](settings.md) |
 
 For keyboard and mouse controls, see the [Shortcuts Reference](../reference/shortcuts.md).
-
----
-
-## ZZ - Settings
-
-The **Settings Widget** is a visual preferences manager that allows adjusting global defaults, visualization parameters, and hardware settings without manual editing of JSON files. File names are fixed (see [File Formats](../reference/technical_reference.md#file-formats)) and are not settings.
-
-![Screenshot: Settings Manager Widget](../assets/user_guide/zz_settings_widget.png)
-
-*Figure 13: Global settings manager widget with collapsible categories.*
-
-### How It Works
-- Directly manages `settings.json` with dedicated input editors matching each data type (spinboxes, color selectors, list editors, checkboxes).
-- Prevents syntax errors, invalid datatypes, or formatting corruption.
-- **Floating Presentation & Sizing Grip**: Opens automatically as a floating window centered on the active screen with comfortable 50 px vertical margins and a prominent diagonal sizing grip. It stays a separate window and cannot be docked into the napari sidebar.
-- **Live Search & Filter**: Instant multi-term search filtering finds matching setting entries across all categories (e.g., typing `"gpu"` finds `try_to_use_gpu`, `"cwt"` finds `cwt_visualization` options), displaying the count of matching items and offering a clear button.
-- **Expand All / Collapse All**: Toggles the expansion state of all setting categories at once.
-- **Immediate Application Without Restart**: Applying changes writes `settings.json` to disk and immediately notifies all active widgets and listeners in the running session.
-
-### Key Settings Categories
-1. **Hardware & Processing**:
-    - `try_to_use_gpu`: Toggle CUDA / MPS / XPU acceleration for deep-learning segmentation.
-    - Worker thread and batch settings.
-2. **Visualization & Vectorization**:
-    - Default colormaps for cell lumen layers.
-    - Ring color sequence (alternating colormap for adjacent annual rings).
-    - Display line widths and point sizes.
-    - Annotated image parameters (`cell_opacity`, `cell_fill_color`, `year_label_size`).
-3. **CWT Quality Assurance & Visualization**:
-    - `enabled`: Toggle creation and display of the CWT circles layer.
-    - `sample_interval`: Stride interval for cell sampling (default: `25`).
-    - `included_color` / `excluded_color`: Custom display colors for included and excluded measurement circles.
-    - `edge_width`: Line width of visualization circles.
-4. **Measurement Defaults**:
-    - Default CWT integration widths, smoothing kernel sizes, IQR outlier rejection multipliers, opposite-wall percentile exception (`opposite_cwt_percentile_exception`, default `0.60`), and cluster thresholds.
-5. **Metadata Schema**:
-    - Default metadata prompts and fields presented during sample preparation.
-6. **Remote Assets & Download Sources**:
-    - `download_url`: Remote repository URL template for retrieving model weights and sample data archives (`cells_models.zip`, `rings_models.zip`, `sample_data.zip`). Defaults to official Hugging Face releases with dynamic `{archive}` and `{version}` substitution.
-
-### Key Controls
-- **Search Bar**: Live filter box matching any part of setting names or paths across categories.
-- **Expand all / Collapse all**: Expands or collapses all category groups.
-- **Apply**: Persists all settings to disk and applies them immediately across the running session.
-- **Reload from file**: Discards unapplied UI changes and reloads current settings from `settings.json`.
-- **Open settings.json**: Opens the raw configuration file in the system default text editor.
-- **Reset to defaults**: Resets all settings to the factory default configuration (with confirmation prompt).
-
-### Downloading & Updating Model Assets
-
-ROXAS AI automatically downloads missing model checkpoints and sample data upon first access. To manually check, download, or update assets at any time (e.g., preparing for offline use or updating weights after changing the download URL), select **File > IO Utilities > Download / Update ROXAS AI Assets** from the napari menu.
-
-### Troubleshooting: Settings Not Updating After an App Upgrade
-
-When updating `napari-roxas-ai` over an older installation, existing configurations in `settings.json` are automatically preserved so custom user settings are not lost.
-
-- **Reset from the UI**: To load the newest defaults, open the [ZZ - Settings](#zz-settings) widget and click **Reset to defaults**.
-- **Clean Reinstall**: For step-by-step instructions on performing a complete clean reinstall, see the [Installation Guide](../getting_started/installation.md#troubleshooting-clean-reinstall).
