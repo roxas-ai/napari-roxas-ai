@@ -90,7 +90,13 @@ Correct annual ring boundaries and the calendar year assigned to the outermost c
 3. Click **Edit Ring Boundaries**, then use the tools to adjust, add or remove boundary vertices. Hover over a tool to see its name and shortcut.
 4. Click **Apply Ring Changes** to keep the edits in the open sample, or **Cancel Ring Changes** to discard them.
 
-The year control accepts calendar years from **`-100,000`** to **`9,999`**. For adding a missing ring, copy and paste an existing boundary; the new boundary initially lies on top of it. For a wedging or incomplete ring, copy a boundary that shares the common contour, remove the divergent vertices with the lasso, and extend the boundary by tracing the trajectory.
+The year control accepts calendar years from **`-100,000`** to **`9,999`**.
+
+**Missing ring** (a year in which no cells were formed): copy and paste an existing boundary and leave the copy exactly on top of the original. This adds a ring of zero width, so every calendar year stays in the ring series. For example, the series stays complete for cross-dating.
+
+**Wedging or incomplete ring**: copy a boundary that shares the common contour, remove the divergent vertices with the lasso, and extend the boundary by tracing the trajectory.
+
+**Boundaries not reaching the image edges**: if a drawn or edited boundary stops short of the left or right image edge, it is extended to that edge with a straight horizontal line when you click **Apply Ring Changes**. To follow the actual ring, place the outermost vertices as close to both image edges as you can.
 
 **What you get**
 

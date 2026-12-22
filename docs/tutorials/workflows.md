@@ -165,7 +165,8 @@ Expand **6 - Edit rings** in the Manual Editing group.
 
 #### Boundary Curation, Nudging & Wedging Rings
 - **Fine & Fast Nudging**: Select one or more ring boundaries and press <kbd>Ctrl</kbd> + Arrow keys (1 px shift) or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + Arrow keys (10 px shift) to align boundaries perfectly along the terminal latewood tracheid row.
-- **Adding Missing Rings**: Draw a path across the wood cross-section using napari's path tool; ROXAS AI automatically completes the line horizontally to both image margins ($x=0$ to $x=\text{width}$) upon applying changes.
+- **Adding Missing Rings** (years without any cells formed): Select an existing boundary, then **copy-paste** it and leave the copy exactly on top of the original. This adds a zero-width ring and keeps the calendar-year series complete. See [Manual Editing → 6 - Edit Rings](../user_guide/manual_editing.md#6-edit-rings).
+- **Boundaries Not Reaching the Image Margins**: When you apply changes, ROXAS AI extends any boundary that stops short of the left or right image margin to that margin ($x=0$ or $x=\text{width}$) with a straight horizontal line. To follow the actual ring, place the outermost vertices close to both margins.
 - **Handling Wedging / Incomplete Rings**:
     1. Select and **copy-paste** the existing boundary that shares the common portion of the ring boundary.
     2. Pick the **Lasso select vertices** tool (<kbd>S</kbd>) and draw a loop around the diverging section of the duplicated (topmost) ring.
