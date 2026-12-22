@@ -127,9 +127,9 @@ The list shows every image with cells or rings. It is updated after 1 and 3B fin
 
 An image without the needed cells or rings file is reported and still saved. An image without spatial resolution is reported and skipped. If you cancel, the images finished so far are already saved.
 
-For the variables in the tables, see [cell-level outputs](../reference/technical_reference.md#cell-level-output-cells_datacsv) and [ring-level outputs](../reference/technical_reference.md#ring-level-output-rings_datacsv).
+For the variables in the tables, see [cell-level outputs](../reference/output_variables.md#cell-level-output-cells_datacsv) and [ring-level outputs](../reference/output_variables.md#ring-level-output-rings_datacsv).
 
 ??? tip "Opening measurement CSVs in Microsoft Excel or spreadsheet software?"
-    ROXAS AI exports measurement CSVs using a globally invariant scientific standard (semicolon delimiter with period decimal separator) for universal reproducibility. If you are opening files in spreadsheet software with comma-decimal settings (where numbers might otherwise display with thousands-grouping like `XXX.XXX.XXX`) or wish to permanently configure Windows/Excel for automatic double-click opening, see the step-by-step guide in [CSV Table Formatting & Regional Settings](../reference/technical_reference.md#csv-table-formatting-regional-settings).
+    ROXAS AI exports measurement CSVs using a globally invariant scientific standard (semicolon delimiter with period decimal separator) for universal reproducibility. If you are opening files in spreadsheet software with comma-decimal settings (where numbers might otherwise display with thousands-grouping like `XXX.XXX.XXX`) or wish to permanently configure Windows/Excel for automatic double-click opening, see the step-by-step guide in [CSV Table Formatting & Regional Settings](../reference/output_variables.md#csv-table-formatting-regional-settings).
 
 In Depth: [Widgets & Groups → Batch Operations group](../developer/widgets_and_groups.md#batch-operations-group) and [Saving & Traceability](../developer/saving_and_traceability.md).

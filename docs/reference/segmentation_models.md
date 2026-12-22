@@ -1,6 +1,6 @@
 # Deep-Learning Segmentation Models
 
-Technical reference on the deep-learning neural network architectures, boundary regression formulation, tiled inference pipeline, and model checkpoint management in **ROXAS AI**.
+The deep-learning models **ROXAS AI** uses to detect cells and tree-ring boundaries, what they do with your images, and how to cite them. Technical details (model interface, post-processing steps, downloads and file tracking): [In Depth → Models & Assets](../developer/models_and_assets.md).
 
 ---
 
@@ -12,57 +12,24 @@ Traditional quantitative wood anatomy (QWA) workflows often rely on manual thres
 2. **Tree-Ring Boundary Regression (`linear_rings_conifers_v1.0.pt` / `linear_rings_angiosperms_v1.0.pt`)**: Detects annual growth boundaries using an iterative regression formulation along the radial axis, with one model for conifers (the default) and one for angiosperms.
 3. **Decay Detection (`linear_decay_conifers_v1.0.pt`)**: Optional (**Use decay analysis**): detects decayed wood, and the cells touching it are left out of the cell segmentation.
 
-All models run locally on your system using PyTorch and PyTorch Lightning. Inference seamlessly leverages hardware acceleration (NVIDIA CUDA or Apple Silicon Metal Performance Shaders / MPS) when available, falling back to multi-core CPU execution.
+All models run locally on your computer. Detection uses a compatible graphics card (NVIDIA, Apple Silicon or Intel) when one is available and enabled in [Settings](../user_guide/settings.md#general), and otherwise runs on the processor.
 
 ---
 
 ## Cell & Decay Models
 
-The cell model and the decay model are self-contained `torch.package` bundles: the network, its pre-processing and its tiling are part of the bundle, not of the plugin. A new model only needs to follow this interface:
+The cell model finds the lumina of the cells. Before the result is shown:
 
-- **Bundle**: a `.pt` file created with `torch.package`, holding the pickled model as `<package>/model.pkl`.
-- **`available_device`**: the plugin sets it to the device to run on (see *Hardware Acceleration* below). The model moves itself there.
-- **`infer_steps(image)`**: a generator taking the RGB scan (`H × W × 3` NumPy array). It yields `(done, total)` after each processed part, which the plugin shows as progress, and returns an `H × W` array:
-  - cell model: the cells (any nonzero value is a cell lumen);
-  - decay model: the decayed areas (any nonzero value is decay).
+- **Cells touching the image edge are removed**, so that no partial, truncated cell is measured.
+- **With Use decay analysis**, the decay model finds decayed wood, and cells overlapping it are removed.
 
-The plugin then post-processes the result:
-
-1. **Border Components**: cells touching the edge of the image are removed (`remove_border_touching_components`), so that no partial, truncated cell is measured.
-2. **Decay** (with **Use decay analysis**): cells overlapping a decayed area by at least one pixel are removed (`remove_components_intersecting`).
-3. The result is the `<sample>.cells` layer, a binary (0/1) mask.
+The result is the `<sample>.cells` layer.
 
 ---
 
 ## Tree-Ring Boundary Segmentation Model
 
 Annual ring boundaries define the temporal framework for dendrochronological dating and ring-width series extraction.
-
-```
-+-----------------------------------------------------------------------------+
-|                           RING INFERENCE PIPELINE                           |
-|                                                                             |
-|  [ Full Scan Image / Radial Microsection ]                                  |
-|         │                                                                   |
-|         ▼                                                                   |
-|  [ Iterative Boundary Regression Network (PackageImporter) ]                 |
-|         │                                                                   |
-|         ▼                                                                   |
-|  [ Sequential Boundary Polylines (Bark -> Pith) ]                           |
-|         │                                                                   |
-|         ▼                                                                   |
-|  [ Coordinate Reordering (Left-to-Right) ]                                  |
-|         │                                                                   |
-|         ▼                                                                   |
-|  [ Horizontal Completion to Canvas Margins (x=0 to x=Width) ]                |
-|         │                                                                   |
-|         ▼                                                                   |
-|  [ Top Incomplete Boundary Prepended (Dummy Row 0) ]                         |
-|         │                                                                   |
-|         ▼                                                                   |
-|  [ Annual Ring Polygon Bands & Raster Labels (.rings) ]                     |
-+-----------------------------------------------------------------------------+
-```
 
 ### Iterative Boundary Regression Formulation
 
@@ -72,29 +39,26 @@ Unlike conventional semantic segmentation models that classify pixels independen
 - **Topological Continuity**: Because boundaries are represented as parametric curves, lines remain unbroken across faint latewood zones, narrow rings, or local staining blemishes.
 - **Linear Conifer Adaptation**: While the generalized framework supports multi-species circular geometries (Katzenmaier et al. 2025), the integrated model checkpoint is optimized for linear radial microsections common in microtome-based quantitative wood anatomy.
 
-### Post-Processing & Geometry Construction
+### From Boundaries to Rings
 
-Once boundary polyline trajectories are predicted:
+After detection:
 
-1. **Left-to-Right Sorting**: Boundary point sequences are sorted from the left margin to the right margin (`rearrange_coordinates`).
-2. **Horizontal Completion**: Boundary endpoints are extended horizontally to the image boundaries ($x = 0$ and $x = W - 1$) using `horizontal_rings_completion`, ensuring complete division into annual polygons without self-intersections.
-3. **Dummy Top Boundary**: A horizontal reference line is prepended at $y = 0$ (row index `0`) to mark the outer, incomplete growth ring (assigned `enabled = False`).
-4. **Rasterization & Ring Colormap**: The enclosed polygonal areas between consecutive boundaries are rasterized into integer labels, rendered using a high-contrast categorical ring colormap.
+- Each boundary is extended to the left and right image edges with a straight horizontal line where it stops short of them.
+- The area above the first boundary is the outermost, incomplete ring; it is shown in its own colour.
+- The areas between consecutive boundaries become the annual rings of the `<sample>.rings` layer, numbered back from the outermost complete year.
 
 ---
 
-## Model Weights & Automatic Management
-
-ROXAS AI automatically handles model checkpoint discovery, remote downloads, integrity checks, and local caching.
+## Models
 
 ### Active Models (v0.2.2+)
 
-| Target | Model File Name | Format | Description / Primary Task | Reference |
-| :--- | :--- | :--- | :--- | :--- |
-| **Cell Segmentation** | `linear_cells_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Tracheid lumen semantic segmentation | Katzenmaier et al. (2023) |
-| ↳ *Decay Detection* | `linear_decay_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Suppresses cells in decayed tissue (**Use decay analysis**) | — |
-| **Ring Segmentation (Conifers)** | `linear_rings_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression (default) | Katzenmaier et al. (in prep.) |
-| **Ring Segmentation (Angiosperms)** | `linear_rings_angiosperms_v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression specialized for angiosperms | Katzenmaier et al. (in prep.) |
+| Target | Model File Name | Description / Primary Task | Reference |
+| :--- | :--- | :--- | :--- |
+| **Cell Segmentation** | `linear_cells_conifers_v1.0.pt` | Tracheid lumen semantic segmentation | Katzenmaier et al. (2023) |
+| ↳ *Decay Detection* | `linear_decay_conifers_v1.0.pt` | Suppresses cells in decayed tissue (**Use decay analysis**) | — |
+| **Ring Segmentation (Conifers)** | `linear_rings_conifers_v1.0.pt` | Annual ring boundary regression (default) | Katzenmaier et al. (in prep.) |
+| **Ring Segmentation (Angiosperms)** | `linear_rings_angiosperms_v1.0.pt` | Annual ring boundary regression specialized for angiosperms | Katzenmaier et al. (in prep.) |
 
 ### Model Version History
 
@@ -103,28 +67,18 @@ The table below summarizes the evolution of all deep-learning models across plug
 | Target | Model File Name | First Version | Latest Version | Notes / Lineage | Reference |
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | **Cell Segmentation** | `linear_cells_model.pth` | v0.1.0 | v0.2.1 | Original raw PyTorch weights | Katzenmaier et al. (2023) |
-| | `linear_cells_conifers_v1.0.pt` | v0.2.2 | Current | Migrated to self-contained `torch.package` bundle | Katzenmaier et al. (2023) |
+| | `linear_cells_conifers_v1.0.pt` | v0.2.2 | Current | Migrated to a self-contained model file | Katzenmaier et al. (2023) |
 | ↳ *Decay Detection* | `linear_decay_conifers_v1.0.pt` | v0.2.2 | Current | Suppresses cells in decayed tissue | — |
 | **Ring Segmentation** | `linear_rings_model.pth` | v0.1.0 | v0.2.1 | Linear conifer rings; derived from circular angiosperm model | Katzenmaier et al. (2025) |
 | | `LinearRingModel_v3_iterative.pt` | v0.2.0 | v0.2.1 | Linear conifer rings; adjusted to detect rings starting from manually edited ring | Katzenmaier et al. (2025) |
 | | `linear_rings_conifers_v1.0.pt` | v0.2.2 | Current | Linear conifer rings (orig.: `LinearRingModel_Mask2Former_SwinT.pt`) | Katzenmaier et al. (in prep.) |
 | | `linear_rings_angiosperms_v1.0.pt` | v0.2.2 | Current | Linear angiosperm rings (orig.: `LinearRingModel_Mask2Former_SwinT_Angiosperm.pt`) | Katzenmaier et al. (in prep.) |
 
-### Background Download & Local Checkpoints
+### Downloading the Models
 
-- **Automatic Asset Detection**: When a model dropdown is first shown (segmentation widgets, rings editor), ROXAS AI checks that the local directories (`_models/_cells`, `_models/_rings` and `_models/_decay`) contain every required model. The list of files per archive is kept in one place, `_assets_files/_registry.py`.
-- **Download Location**: If checkpoints are missing or incomplete, the asset manager (`request_assets`) downloads `cells_models.zip`, `rings_models.zip` and `decay_models.zip` from the download URL in the settings (**Assets**), by default the Hugging Face repository `roxas-ai/napari-roxas-ai` (one branch per archive, one folder per plugin version). It can point to another server; `{version}` and `{archive}` in it are replaced by the plugin version and the archive name. A modal "Downloading assets" dialog shows the progress and can cancel the download. If the download fails or is cancelled, the model dropdowns stay empty and point to **File > IO Utilities > Download / Update ROXAS AI Assets**, which downloads every missing asset and updates those whose archive changed on the server (e.g. new models, or another download URL); open widgets list the models once it is done. The installed files always match the downloaded archive: files it no longer contains are removed, files added by the user are kept.
-- **Model Versions**: Model files carry their version in their name, `<name>_v<version><ext>` (e.g. `linear_rings_conifers_v1.0.pt`); the plugin asks for `<name><ext>` and selects the matching file with the highest version. New versions (e.g. retrained weights) are delivered by updating the archive and must run with the same code; a model that needs other code gets another name.
-- **Atomic Extraction & Tracking**: Archives are downloaded into temporary directories and only installed once complete. A `.asset_id` file records the installed archive (its ETag) and its files, so an unchanged archive is not downloaded again.
-- **Offline Reliability**: Once downloaded, model checkpoints reside locally and do not require active internet access.
-
-### Hardware Acceleration & Resource Management
-
-- **Device Selection**: Controlled via the `processing.try_to_use_gpu` setting in `ZZ - Settings`.
-  - **NVIDIA GPUs**: Leverages CUDA acceleration with tensor cores and mixed precision.
-  - **Apple Silicon**: Uses Metal Performance Shaders (`mps`) backend on M-series chips.
-  - **CPU Fallback**: Seamless fallback on systems without dedicated GPU hardware.
-- **Thread Safety**: Multithreaded execution sets `torch.set_num_threads(1)` within background worker threads to prevent OpenMP runtime conflicts across Qt event loops.
+- The models are downloaded automatically the first time a model list is shown (detection widgets, rings editor). A dialog shows the progress and lets you cancel.
+- If the download fails or is cancelled, the model lists stay empty. Select **File > IO Utilities > Download / Update ROXAS AI Assets** to download missing models or update them; open widgets list the models once it is done.
+- Once downloaded, the models are kept on your computer and work without internet access.
 
 ---
 

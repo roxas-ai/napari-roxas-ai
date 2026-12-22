@@ -166,14 +166,7 @@ Install the latest released version of `napari-roxas-ai` via `pip`:
     pip install --upgrade napari-roxas-ai
     ```
 
-=== "Development / Source Installation"
-
-    If you are contributing to the plugin or testing bleeding-edge development branches:
-    ```bash
-    git clone https://github.com/roxas-ai/napari-roxas-ai.git
-    cd napari-roxas-ai
-    pip install -e ".[testing]"
-    ```
+To install from source, for example to contribute to the plugin, see [In Depth → Contributing](../developer/contributing.md).
 
 ---
 
@@ -191,7 +184,7 @@ napari-roxas
 
 - **Instant Shortcuts:** Installs all custom ROXAS AI keyboard and canvas navigation shortcuts (`W`, `A`, `S`, `D`, `Space`, and nudging hotkeys) immediately upon startup.
 - **Auto-docked Workflow:** Opens and docks the **Group - Manual Editing** widget panel on the right sidebar, ready for immediate use.
-- **Duplicate Prevention:** Manages dock widgets through the manifest to prevent accidental duplicate panels.
+- **Duplicate Prevention:** Prevents the same widget panel from being opened twice.
 
 *(Note: Starting with plain `napari` works as well; plugin shortcuts and widgets become active as soon as you open any ROXAS AI widget via `Plugins > ROXAS AI`).*
 
@@ -210,13 +203,13 @@ napari-roxas
     - **`Rings Years`** (`Points` layer): Calendar year text labels dynamically positioned along each ring boundary.
 
 !!! info "Automatic Model & Asset Downloads"
-    Pre-trained deep learning neural network weights (`.pt` packages) and sample image assets are automatically downloaded from remote repositories (by default Hugging Face) upon first access and cached locally in your user data directory for all subsequent sessions. An interactive progress dialog displays download status and allows cancellation if needed.
+    Pre-trained deep learning models (`.pt` files) and the sample data are automatically downloaded (by default from Hugging Face) the first time they are needed, and kept on your computer for all later sessions. A progress dialog shows the download and lets you cancel it. See [Segmentation Models](../reference/segmentation_models.md#downloading-the-models).
 
 ### 3. Verify Hardware Acceleration in Settings
 
-1. In napari, open `Plugins > ROXAS AI > ZZ - Settings` (or click the floating settings icon ⚙️ in the measurement widgets).
+1. In napari, open `Plugins > ROXAS AI > ZZ - Settings` (or click **Check Settings** in **9A** or **9B**).
 2. Expand the **`processing`** section.
-3. Enable **`try_to_use_gpu`** and **`try_to_use_autocast`** (set them to `true`; both are off by default).
+3. Enable **`try_to_use_gpu`** (set it to `true`; it is off by default).
 4. Click **`Apply`**.
 5. *Settings apply immediately across all open widgets without requiring a napari restart.*
 
@@ -251,10 +244,7 @@ If PyTorch reports `CUDA available: False` or runs segmentation on CPU despite a
 When upgrading `napari-roxas-ai` over an older installation, your customized `settings.json` file is preserved on disk to prevent overwriting user preferences. If you experience unexpected parameter behavior or schema mismatches:
 
 - **Reset via UI**: In napari, open `Plugins > ROXAS AI > ZZ - Settings` and click **Reset to defaults**.
-- **Manual Reset**: Delete your local settings file to let ROXAS AI regenerate default settings on next launch:
-    - **Windows:** `%LOCALAPPDATA%\napari-roxas-ai\settings.json`
-    - **macOS:** `~/Library/Application Support/napari-roxas-ai/settings.json`
-    - **Linux:** `~/.config/napari-roxas-ai/settings.json`
+- **Manual Reset**: Delete the settings file to let ROXAS AI recreate the default settings on the next launch. The file is `settings.json` in the `_settings` folder of the installed `napari_roxas_ai` package (inside your `roxas-ai` environment). To find it, click **Open settings.json** in `ZZ - Settings`, note its location, close napari and delete the file. It is not removed by `pip uninstall`.
 
 ### 3. Linux GUI / Wayland Display Issues
 On certain Linux distributions using Wayland display servers, Qt6 / napari may encounter rendering glitches or fail to start. If this occurs, force Qt to use X11/XCB:

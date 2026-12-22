@@ -96,18 +96,18 @@ Simplified outlines make editing faster and smoother. When you apply your edits,
 
 | Setting | Default | Explained in |
 | :--- | :--- | :--- |
-| `cluster_dbl_cwt_threshold` | `3.0` µm | [Vessel grouping metrics](../reference/technical_reference.md#vessel-grouping-metrics-rvgi-rvsf-rgsgv) |
-| `cells_smoothing_kernel_size` | `1` (off) | [Cell wall identification](../reference/technical_reference.md#cell-wall-identification-algorithm) |
-| `relwidth_cwt_integration` | `0.75` | [Wall definitions & measurement integration](../reference/technical_reference.md#1-wall-definitions-measurement-integration) |
+| `cluster_dbl_cwt_threshold` | `3.0` µm | [Vessel grouping metrics](../reference/measurement_methods.md#vessel-grouping-metrics-rvgi-rvsf-rgsgv) |
+| `cells_smoothing_kernel_size` | `1` (off) | [Cell wall identification](../reference/measurement_methods.md#cell-wall-identification-algorithm) |
+| `relwidth_cwt_integration` | `0.75` | [Wall definitions & measurement integration](../reference/measurement_methods.md#1-wall-definitions-measurement-integration) |
 | `cells_tangential_angle` | `0.0`° | Angle of the image in degrees, clockwise; used for the radial and tangential cell diameters. |
-| `lower_limit_cwt_iqr_multiplier` | `1.5` | [Global IQR distribution filter](../reference/technical_reference.md#2-global-iqr-distribution-filter) |
-| `upper_limit_cwt_iqr_multiplier` | `3.0` | [Global IQR distribution filter](../reference/technical_reference.md#2-global-iqr-distribution-filter) |
-| `opposite_cwt_ratio_limit` | `1.5` | [Opposite wall ratio filter](../reference/technical_reference.md#3-opposite-wall-ratio-filter) |
-| `opposite_cwt_percentile_exception` | `0.60` | [Opposite wall ratio filter](../reference/technical_reference.md#3-opposite-wall-ratio-filter) |
-| `adjacent_cwt_ratio_limit` | `3.0` | [Adjacent wall ratio filter](../reference/technical_reference.md#4-adjacent-wall-ratio-filter) |
+| `lower_limit_cwt_iqr_multiplier` | `1.5` | [Global IQR distribution filter](../reference/measurement_methods.md#2-global-iqr-distribution-filter) |
+| `upper_limit_cwt_iqr_multiplier` | `3.0` | [Global IQR distribution filter](../reference/measurement_methods.md#2-global-iqr-distribution-filter) |
+| `opposite_cwt_ratio_limit` | `1.5` | [Opposite wall ratio filter](../reference/measurement_methods.md#3-opposite-wall-ratio-filter) |
+| `opposite_cwt_percentile_exception` | `0.60` | [Opposite wall ratio filter](../reference/measurement_methods.md#3-opposite-wall-ratio-filter) |
+| `adjacent_cwt_ratio_limit` | `3.0` | [Adjacent wall ratio filter](../reference/measurement_methods.md#4-adjacent-wall-ratio-filter) |
 
 - **Comparability:** results measured with different values cannot be compared directly. Report the values you used.
-- **Recorded with your results:** when cells are measured, the values used are saved in the image's `<sample>.metadata.json` (see [The Metadata File](../reference/technical_reference.md#the-metadata-file-metadatajson)). `cells_smoothing_kernel_size` and `cells_tangential_angle` are not saved there.
+- **Recorded with your results:** when cells are measured, the values used are saved in the image's `<sample>.metadata.json` (see [The Metadata File](../reference/files_and_folders.md#the-metadata-file-metadatajson)). `cells_smoothing_kernel_size` and `cells_tangential_angle` are not saved there.
 - **Existing results:** measurements already made are not marked out of date when you change these values. Measure the images again to apply new values.
 
 ## Downloading & Updating Model Assets

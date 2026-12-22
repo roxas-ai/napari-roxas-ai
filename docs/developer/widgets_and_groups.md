@@ -1,6 +1,6 @@
 # Widgets & Groups
 
-This page records how the widget groups are assembled, how the widgets inside the Manual Editing group exchange data with the open anatomical image, and how the project directory and the Batch Operations widgets work. It is the complete version: it repeats the controls and outputs listed in the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user workflow is documented in [Project Directory](../user_guide/project_directory.md), [Manual Editing](../user_guide/manual_editing.md), [Batch Operations](../user_guide/batch_operations.md) and the [User Guide overview](../user_guide/widgets.md); the scientific method (variables, formulas, filters) is documented only in the [Reference](../reference/technical_reference.md). Visual crossdating (7) is documented in [Crossdating Internals](crossdating_internals.md).
+This page records how the widget groups are assembled, how the widgets inside the Manual Editing group exchange data with the open anatomical image, and how the project directory and the Batch Operations widgets work. It is the complete version: it repeats the controls and outputs listed in the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user workflow is documented in [Project Directory](../user_guide/project_directory.md), [Manual Editing](../user_guide/manual_editing.md), [Batch Operations](../user_guide/batch_operations.md) and the [User Guide overview](../user_guide/widgets.md); the scientific method (variables, formulas, filters) is documented only in the Reference ([Output Variables](../reference/output_variables.md), [Measurement Methods](../reference/measurement_methods.md)). Visual crossdating (7) is documented in [Crossdating Internals](crossdating_internals.md).
 
 ## Launcher
 
@@ -185,12 +185,12 @@ The editor validates the edited boundaries before applying them to the sample. T
 
 ## Single-Sample Measurement
 
-`SingleSampleMeasurementsWidget` checks that the requested cell or ring data and required metadata (including spatial resolution and sample type) are available, then calls the measurement workflow with the selected cell/ring options and measurement settings. Cell measurement produces the cell table and CWT data; ring measurement produces the ring table. Measuring only one type leaves the other type's existing table in place. The CWT quality-control layer is an additional viewer representation when cell measurement and visualization are enabled. The measurement operation also cleans non-measured edge artefacts from the cell mask. Results remain with the open sample until Save writes them. Scientific variable definitions and filters are documented in the [Reference](../reference/technical_reference.md).
+`SingleSampleMeasurementsWidget` checks that the requested cell or ring data and required metadata (including spatial resolution and sample type) are available, then calls the measurement workflow with the selected cell/ring options and measurement settings. Cell measurement produces the cell table and CWT data; ring measurement produces the ring table. Measuring only one type leaves the other type's existing table in place. The CWT quality-control layer is an additional viewer representation when cell measurement and visualization are enabled. The measurement operation also cleans non-measured edge artefacts from the cell mask. Results remain with the open sample until Save writes them. Scientific variable definitions and filters are documented in the Reference ([Output Variables](../reference/output_variables.md), [Measurement Methods](../reference/measurement_methods.md)).
 
 **Behaviour in detail**
 
 - Inputs: the `.cells` lumen mask, the `.rings` boundary geometry and the spatial resolution from the metadata.
-- Outputs (definitions in the Reference): [cell-level variables](../reference/technical_reference.md#cell-level-output-cells_datacsv), [ring-level variables](../reference/technical_reference.md#ring-level-output-rings_datacsv), [CWT quality-control filtering](../reference/technical_reference.md#cell-wall-thickness-cwt-quality-control-filtering).
+- Outputs (definitions in the Reference): [cell-level variables](../reference/output_variables.md#cell-level-output-cells_datacsv), [ring-level variables](../reference/output_variables.md#ring-level-output-rings_datacsv), [CWT quality-control filtering](../reference/measurement_methods.md#cell-wall-thickness-cwt-quality-control-filtering).
 - The `<sample>.cwt_circles` Shapes layer shows colour-coded inclusion (green) / exclusion (red) circles with hover tooltips (cell ID, sector, thickness, status, filter reasons). It is kept when the cells change (the measurements are then out of date).
 - Saved with the image: `<sample>.cells_data.csv` (Measure Cells), `<sample>.rings_data.csv` (Measure Rings), `<sample>.cwt.json` and the measurement run in `<sample>.metadata.json`.
 
@@ -212,7 +212,7 @@ The statuses are derived from sample-file state:
 - `OUTDATED` is red. It is retained rather than silently replaced; the data-producing operation must be repeated.
 - `MISSING` is gray with a cross.
 
-Save compares sample content with the records of what was written and what derived files were built from. Changed data files are written; eligible overview files are redrawn when their inputs change or the image is saved. The metadata records `written` and `built_from` values used to determine whether files remain current. A red data file can make downstream measurements out of date as well. See the [file traceability reference](../reference/technical_reference.md#3-processing-traceability) for the full schema and file lifecycle.
+Save compares sample content with the records of what was written and what derived files were built from. Changed data files are written; eligible overview files are redrawn when their inputs change or the image is saved. The metadata records `written` and `built_from` values used to determine whether files remain current. A red data file can make downstream measurements out of date as well. See [File Formats](file_formats.md#3-processing-traceability) for the full schema and file lifecycle.
 
 **Behaviour in detail**
 

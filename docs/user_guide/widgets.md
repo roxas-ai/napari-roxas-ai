@@ -8,11 +8,19 @@ Widgets are available from the napari **Plugins > ROXAS AI** menu and are number
 
 ## Launch ROXAS AI
 
-To launch napari with the Manual Editing group ready, run:
+To launch napari with the Manual Editing group ready:
 
-```bash
-napari-roxas
-```
+1. Open the terminal in which you installed ROXAS AI: on Windows, the **Miniforge Prompt** (or **Anaconda Prompt** if you use Miniconda); on macOS and Linux, the Terminal.
+2. Activate the `roxas-ai` environment:
+    ```bash
+    conda activate roxas-ai
+    ```
+3. Start ROXAS AI:
+    ```bash
+    napari-roxas
+    ```
+
+If `napari-roxas` is not found, the environment is not active; see [Installation](../getting_started/installation.md#step-2-create-activate-the-environment).
 
 You can also launch the application with the standard `napari` command, then open a group from **Plugins > ROXAS AI**.
 
@@ -37,7 +45,7 @@ Use **Batch Operations** to prepare and process multiple images with **1 – Pre
 ## Key Concepts
 
 - **Project directory**: the folder holding your images and results. All widgets work in it and its subfolders. Set it with [0 – Define Project Directory](project_directory.md).
-- **Image**: one anatomical image with all its result files. Some dialogs and file names call it a *sample*. It is prepared by [1 – Prepare project images](batch_operations.md#1-prepare-project-images-for-analysis) as `<sample>.rxs.<ext>`. All its files sit next to it and share its name: `<sample>.metadata.json` (sample information), `<sample>.cells.png` and `<sample>.rings.svg` (detected cells and ring boundaries), `<sample>.cells_data.csv`, `<sample>.rings_data.csv` and `<sample>.cwt.json` (measurements), and the overview images `<sample>.annotated.jpg` and `<sample>.xdated_series.jpg`. See [File Formats](../reference/technical_reference.md#file-formats).
+- **Image**: one anatomical image with all its result files. Some dialogs and file names call it a *sample*. It is prepared by [1 – Prepare project images](batch_operations.md#1-prepare-project-images-for-analysis) as `<sample>.rxs.<ext>`. All its files sit next to it and share its name: `<sample>.metadata.json` (sample information), `<sample>.cells.png` and `<sample>.rings.svg` (detected cells and ring boundaries), `<sample>.cells_data.csv`, `<sample>.rings_data.csv` and `<sample>.cwt.json` (measurements), and the overview images `<sample>.annotated.jpg` and `<sample>.xdated_series.jpg`. See [Files & Folders](../reference/files_and_folders.md).
 - **Nothing is written until you save**: in the Manual Editing group, detection, edits, dating and measurements change the open image only. **Save** writes them. The batch widgets save each image when they are done with it.
 - **File lights**: the Save footer shows one light per file of the open image: green (up to date), yellow (to be saved), red (out of date: repeat detection or measurement), gray (no file). See [8 – Save](manual_editing.md#8-save-cells-rings-editing).
 

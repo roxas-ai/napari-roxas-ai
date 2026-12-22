@@ -1,6 +1,6 @@
 # Saving & Traceability
 
-This page records how ROXAS AI holds an open sample, decides what Save writes, and tracks whether each file is still consistent with the data it was made from (the file lights). It is the complete version: it repeats the file list and light meanings from the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user procedure is documented in [Manual Editing → 8 – Save](../user_guide/manual_editing.md#8-save-cells-rings-editing); the file contents are listed in the [Reference](../reference/technical_reference.md#file-formats).
+This page records how ROXAS AI holds an open sample, decides what Save writes, and tracks whether each file is still consistent with the data it was made from (the file lights). It is the complete version: it repeats the file list and light meanings from the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user procedure is documented in [Manual Editing → 8 – Save](../user_guide/manual_editing.md#8-save-cells-rings-editing); the file contents are described in [File Formats](file_formats.md).
 
 ## Data Model
 

@@ -124,9 +124,9 @@ Calculate anatomical and ring-level measurements for the open image.
 
 **What you get**
 
-The results include cell-level measurements, ring-level summaries and, when CWT visualization is enabled, a cell-wall-thickness quality-control view when cell measurement is selected. They remain with the open image until you save. For variable definitions and methods, see [cell-level outputs](../reference/technical_reference.md#cell-level-output-cells_datacsv), [ring-level outputs](../reference/technical_reference.md#ring-level-output-rings_datacsv) and [CWT quality control](../reference/technical_reference.md#cell-wall-thickness-cwt-quality-control-filtering).
+The results include cell-level measurements, ring-level summaries and, when CWT visualization is enabled, a cell-wall-thickness quality-control view when cell measurement is selected. They remain with the open image until you save. For variable definitions and methods, see [cell-level outputs](../reference/output_variables.md#cell-level-output-cells_datacsv), [ring-level outputs](../reference/output_variables.md#ring-level-output-rings_datacsv) and [CWT quality control](../reference/measurement_methods.md#cell-wall-thickness-cwt-quality-control-filtering).
 
-For guidance on opening measurement tables in spreadsheet software, see [CSV Table Formatting & Regional Settings](../reference/technical_reference.md#csv-table-formatting-regional-settings).
+For guidance on opening measurement tables in spreadsheet software, see [CSV Table Formatting & Regional Settings](../reference/output_variables.md#csv-table-formatting-regional-settings).
 
 Technical details: [In Depth → Single-image measurement](../developer/widgets_and_groups.md#single-sample-measurement).
 
@@ -143,6 +143,6 @@ The **Save** footer is always visible at the bottom of the Manual Editing group.
 | Red | The result is out of date; saving alone will not update it. | Hover for the reason, then repeat the relevant detection or measurement step. |
 | Gray ✕ | No file is present or applicable. | No action is needed unless you still need to create that result. |
 
-The lights cover the current image, metadata on the current image and analysis, CWT circles, cell results and table, annotated image, ring results and table, and crossdating plot. Hover over a light to see which file it represents and why it has that status. Saving writes pending cell and ring results, measurements and sample information, and redraws the annotated image or crossdating plot when needed. For the file formats, see the [Technical Reference](../reference/technical_reference.md#file-formats).
+The lights cover the current image, metadata on the current image and analysis, CWT circles, cell results and table, annotated image, ring results and table, and crossdating plot. Hover over a light to see which file it represents and why it has that status. Saving writes pending cell and ring results, measurements and sample information, and redraws the annotated image or crossdating plot when needed. For the files, see [Files & Folders](../reference/files_and_folders.md).
 
 Technical details: [In Depth → Save footer and file lights](../developer/widgets_and_groups.md#save-footer-and-file-lights).

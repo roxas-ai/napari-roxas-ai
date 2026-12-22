@@ -2,7 +2,7 @@
 
 This page documents every key of `settings.json`, how the file is read, upgraded and written, and how the **ZZ – Settings** widget edits it. It describes the **current behaviour**. Which settings users are meant to change is decided in a separate settings branch; see [Planned Changes](#planned-changes).
 
-For the settings users are expected to change, and what they mean for their results, see the user page [Settings](../user_guide/settings.md). The scientific meaning of the measurement parameters is documented once, in the [Technical Reference](../reference/technical_reference.md).
+For the settings users are expected to change, and what they mean for their results, see the user page [Settings](../user_guide/settings.md). The scientific meaning of the measurement parameters is documented once, in [Measurement Methods](../reference/measurement_methods.md).
 
 ## Sources in the Code
 
@@ -116,15 +116,15 @@ Read by **9A** (`SingleSampleMeasurementsWidget._run_analysis`) and **9B** (`Bat
 
 | Key | Default | Meaning (see Reference) | Recorded in metadata | User |
 | :--- | :--- | :--- | :--- | :--- |
-| `cluster_dbl_cwt_threshold` | `3.0` | [Vessel grouping](../reference/technical_reference.md#vessel-grouping-metrics-rvgi-rvsf-rgsgv) | yes | Advanced |
-| `cells_smoothing_kernel_size` | `1` | [Cell wall identification](../reference/technical_reference.md#cell-wall-identification-algorithm); `1` disables smoothing | no | Advanced |
-| `relwidth_cwt_integration` | `0.75` | [Wall definitions & integration](../reference/technical_reference.md#1-wall-definitions-measurement-integration) | yes | Advanced |
+| `cluster_dbl_cwt_threshold` | `3.0` | [Vessel grouping](../reference/measurement_methods.md#vessel-grouping-metrics-rvgi-rvsf-rgsgv) | yes | Advanced |
+| `cells_smoothing_kernel_size` | `1` | [Cell wall identification](../reference/measurement_methods.md#cell-wall-identification-algorithm); `1` disables smoothing | no | Advanced |
+| `relwidth_cwt_integration` | `0.75` | [Wall definitions & integration](../reference/measurement_methods.md#1-wall-definitions-measurement-integration) | yes | Advanced |
 | `cells_tangential_angle` | `0.0` | Image angle in degrees, clockwise; the radial direction is this angle minus 90° | no | Advanced |
-| `lower_limit_cwt_iqr_multiplier` | `1.5` | [Global IQR filter](../reference/technical_reference.md#2-global-iqr-distribution-filter) | yes | Advanced |
-| `upper_limit_cwt_iqr_multiplier` | `3.0` | [Global IQR filter](../reference/technical_reference.md#2-global-iqr-distribution-filter) | yes | Advanced |
-| `opposite_cwt_ratio_limit` | `1.5` | [Opposite wall ratio filter](../reference/technical_reference.md#3-opposite-wall-ratio-filter) | yes | Advanced |
-| `opposite_cwt_percentile_exception` | `0.6` | [Opposite wall ratio filter](../reference/technical_reference.md#3-opposite-wall-ratio-filter); range 0–1 in the widget, a value > 1 is read as a percentage | yes | Advanced |
-| `adjacent_cwt_ratio_limit` | `3.0` | [Adjacent wall ratio filter](../reference/technical_reference.md#4-adjacent-wall-ratio-filter) | yes | Advanced |
+| `lower_limit_cwt_iqr_multiplier` | `1.5` | [Global IQR filter](../reference/measurement_methods.md#2-global-iqr-distribution-filter) | yes | Advanced |
+| `upper_limit_cwt_iqr_multiplier` | `3.0` | [Global IQR filter](../reference/measurement_methods.md#2-global-iqr-distribution-filter) | yes | Advanced |
+| `opposite_cwt_ratio_limit` | `1.5` | [Opposite wall ratio filter](../reference/measurement_methods.md#3-opposite-wall-ratio-filter) | yes | Advanced |
+| `opposite_cwt_percentile_exception` | `0.6` | [Opposite wall ratio filter](../reference/measurement_methods.md#3-opposite-wall-ratio-filter); range 0–1 in the widget, a value > 1 is read as a percentage | yes | Advanced |
+| `adjacent_cwt_ratio_limit` | `3.0` | [Adjacent wall ratio filter](../reference/measurement_methods.md#4-adjacent-wall-ratio-filter) | yes | Advanced |
 
 - **Recorded in metadata:** the seven keys in `MEASUREMENT_PARAMETERS` (`_workspace/keys.py`). They are written to the sample's metadata when the cells are measured (`measure` in `_measurements/_operations.py`), so a run can be reproduced. `cells_smoothing_kernel_size`, `cells_tangential_angle` and the CWT `sample_interval` are not recorded.
 - **Not traced as inputs:** these parameters are not part of the `built_from` record (see [Saving & Traceability](saving_and_traceability.md)). Changing them therefore does not mark existing tables as out of date.
@@ -225,6 +225,7 @@ These changes are planned in a **separate settings branch**. Until it is merged,
     - `uncomplete_ring_value`;
     - `assets.download_url`.
 - **Delete** `rerun_interactive_edge_color`.
+- **Delete** `processing.try_to_use_autocast`: remove it from `DEFAULT_SETTINGS` and from existing files in the migration. Mixed precision stays automatic when detection runs on a graphics card.
 - **Remove** the obsolete `tables` block in the migration.
 - **New "Advanced" group:** the tolerances and the measurement parameters move there.
 - **Validate the project directory on Apply:** a path that is not an existing, accessible folder is rejected with a clear message.

@@ -63,25 +63,31 @@ Explore the sections below to get started:
 
     ---
 
-    Installation instructions via Conda or pip, hardware acceleration setup, and how to launch the plugin.
+    Installation instructions via Conda or pip, hardware acceleration setup, how to launch the plugin, and a [5-minute Quickstart](getting_started/quickstart.md).
 
 -   :material-widgets: **[User Guide](user_guide/widgets.md)**
 
     ---
 
-    Detailed walkthrough of the workflow widgets, editing tools, visual crossdating, and settings.
+    The widget groups for [batch operations](user_guide/batch_operations.md) and [manual editing](user_guide/manual_editing.md), [visual crossdating](user_guide/crossdating.md), and [settings](user_guide/settings.md).
 
 -   :material-book-open-page-variant: **[Tutorials](tutorials/workflows.md)**
 
     ---
 
-    Step-by-step guides covering single-sample analysis and high-throughput batch processing pipelines.
+    Step-by-step guides covering single-image analysis and high-throughput batch processing pipelines.
 
--   :material-code-json: **[Reference](reference/technical_reference.md)**
+-   :material-code-json: **[Reference](reference/output_variables.md)**
 
     ---
 
-    Technical specifications, output variables, [deep-learning models](reference/segmentation_models.md), and [shortcuts](reference/shortcuts.md).
+    [Output variables](reference/output_variables.md), [measurement methods](reference/measurement_methods.md), [files & folders](reference/files_and_folders.md), [deep-learning models](reference/segmentation_models.md), and [shortcuts](reference/shortcuts.md).
+
+-   :material-cog-outline: **[In Depth](developer/index.md)**
+
+    ---
+
+    How ROXAS AI works internally, for interested users and developers: widget mechanisms, file formats, the full settings schema, and contributing.
 
 </div>
 
