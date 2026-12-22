@@ -1,6 +1,6 @@
 # Manual Editing
 
-Use the **Manual Editing** group to work through one sample at a time: load it, detect cells and rings, correct the results, measure cells and rings, and save. Set the project directory with [0 – Define Project Directory](widgets.md#0-define-project-directory) before loading a sample. For implementation notes, see [Developer Documentation → Widgets & Groups](../developer/widgets_and_groups.md).
+Use the **Manual Editing** group to work through one sample at a time: load it, detect cells and rings, correct the results, measure cells and rings, and save. Set the project directory with [0 – Define Project Directory](widgets.md#0-define-project-directory) before loading a sample. For implementation notes, see [In Depth → Widgets & Groups](../developer/widgets_and_groups.md).
 
 ![Manual Editing group in the napari sidebar](../assets/user_guide/00_manual_editing_group_sidebar.png)
 
@@ -26,7 +26,7 @@ Open a prepared sample and its existing cell and ring results.
 
 The selected image opens with any available cell and ring results. Only one anatomical image is open at a time. If you load another image while the current one has unsaved changes, choose whether to save, discard or cancel; cancel leaves the current anatomical image open.
 
-Technical details: [Developer Documentation → Loading a sample](../developer/widgets_and_groups.md#loading-a-sample).
+Technical details: [In Depth → Loading a sample](../developer/widgets_and_groups.md#loading-a-sample).
 
 ## 3A - Detect Cells & Rings (Individual Image)
 
@@ -48,7 +48,7 @@ Models are downloaded automatically if they are not already available. See [Segm
 
 Cell and/or ring results appear on the open sample. They are not written to disk until you use **8 – Save cells & rings editing**. If detection replaces existing results, their measurements are out of date and should be measured again.
 
-Technical details: [Developer Documentation → Single-sample detection](../developer/widgets_and_groups.md#single-sample-detection).
+Technical details: [In Depth → Single-sample detection](../developer/widgets_and_groups.md#single-sample-detection).
 
 ## 5 - Edit Cells
 
@@ -75,7 +75,7 @@ For keyboard controls, see the [Shortcuts Reference](../reference/shortcuts.md).
 !!! warning "Vector editing"
     Vector editing simplifies cell and ring outlines when editing starts, which may slightly change the saved geometry and measurements.
 
-Technical details: [Developer Documentation → Cell editing](../developer/widgets_and_groups.md#cell-editing).
+Technical details: [In Depth → Cell editing](../developer/widgets_and_groups.md#cell-editing).
 
 ## 6 - Edit Rings
 
@@ -104,7 +104,7 @@ Applied boundary edits update the ring boundaries and year labels in the open im
 
 For keyboard controls, see the [Shortcuts Reference](../reference/shortcuts.md).
 
-Technical details: [Developer Documentation → Ring editing](../developer/widgets_and_groups.md#ring-editing).
+Technical details: [In Depth → Ring editing](../developer/widgets_and_groups.md#ring-editing).
 
 ## 9A - Measure Cells & Rings (Individual Image)
 
@@ -128,7 +128,7 @@ The results include cell-level measurements, ring-level summaries and, when CWT 
 
 For guidance on opening measurement tables in spreadsheet software, see [CSV Table Formatting & Regional Settings](../reference/technical_reference.md#csv-table-formatting-regional-settings).
 
-Technical details: [Developer Documentation → Single-sample measurement](../developer/widgets_and_groups.md#single-sample-measurement).
+Technical details: [In Depth → Single-sample measurement](../developer/widgets_and_groups.md#single-sample-measurement).
 
 ## 8 - Save Cells & Rings Editing
 
@@ -145,4 +145,4 @@ The **Save** footer is always visible at the bottom of the Manual Editing group.
 
 The lights cover the current image, metadata on the current image and analysis, CWT circles, cell results and table, annotated image, ring results and table, and reference plot. Hover over a light to see which file it represents and why it has that status. Saving writes pending cell and ring results, measurements and sample information, and redraws the annotated image or reference plot when needed. For the file formats, see the [Technical Reference](../reference/technical_reference.md#file-formats).
 
-Technical details: [Developer Documentation → Save footer and file lights](../developer/widgets_and_groups.md#save-footer-and-file-lights).
+Technical details: [In Depth → Save footer and file lights](../developer/widgets_and_groups.md#save-footer-and-file-lights).

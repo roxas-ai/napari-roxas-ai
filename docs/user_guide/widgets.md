@@ -96,7 +96,7 @@ The **Prepare Project Images** widget standardizes anatomical images and externa
 
 ### How It Works
 1. Scans the selected project directory (and subdirectories) for supported image formats (`.jpg`, `.jpeg`, `.png`, `.tif`, `.tiff`, `.bmp`, `.jp2`).
-2. Opens an interactive **Metadata Dialog** for each sample to capture physical dimensions, spatial resolution ($\mu\text{m}/\text{px}$), sample type (e.g., `conifer`), measurement geometry (`linear`), and the outermost complete calendar year.
+2. Opens an interactive **Metadata Dialog** for each sample to capture physical dimensions, spatial resolution ($\text{px}/\mu\text{m}$), sample type (e.g., `conifer`), measurement geometry (`linear`), and the outermost complete calendar year.
     - **Apply to All Remaining Samples**: The metadata prompt provides an **Apply to all remaining samples** checkbox. Enabling this applies the current metadata choices across all remaining samples in the batch without prompting again.
     - **ROXAS Classic Migration / Output Loading**: If a sample folder contains legacy ROXAS Classic output files, the dialog displays **Load Cells from ROXAS output** (which imports vessel segmentation masks from `_Vessels.scl` / `.scl`) and **Load Rings from ROXAS output** (which reconstructs ring boundaries, years, and label maps from `_ringtraces.txt` / `_ringtraces.csv`). This allows instant migration of existing ROXAS projects into ROXAS AI files (`.cells.png` and `.rings.svg`) without re-running AI segmentation.
 3. Automatically standardizes filenames to `<sample>.rxs.<ext>` (safely handling cross-device moves and case-insensitive filesystem renames) and creates a synchronized `<sample>.metadata.json`.

@@ -216,7 +216,7 @@ napari-roxas
 
 1. In napari, open `Plugins > ROXAS AI > ZZ - Settings` (or click the floating settings icon ⚙️ in the measurement widgets).
 2. Expand the **`processing`** section.
-3. Confirm that **`try_to_use_gpu`** and **`try_to_use_autocast`** are enabled (`true`).
+3. Enable **`try_to_use_gpu`** and **`try_to_use_autocast`** (set them to `true`; both are off by default).
 4. Click **`Apply`**.
 5. *Settings apply immediately across all open widgets without requiring a napari restart.*
 

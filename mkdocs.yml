@@ -84,7 +84,7 @@ nav:
       - Technical Reference: reference/technical_reference.md
       - Segmentation Models: reference/segmentation_models.md
       - Shortcuts: reference/shortcuts.md
-  - Developer Documentation:
+  - In Depth:
       - Widgets & Groups: developer/widgets_and_groups.md
       - Saving & Traceability: developer/saving_and_traceability.md
       - Cross-Dating Internals: developer/cross_dating_internals.md

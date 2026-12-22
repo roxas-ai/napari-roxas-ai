@@ -91,12 +91,12 @@ Explore the sections below to get started:
 
 If you use **ROXAS AI** in your research, please cite the following publications:
 
-1. **Katzenmaier, M., Peters, R. L., & von Arx, G. (2025).**
-   *Deep learning for automated tree-ring boundary detection in linear conifer wood anatomy.* Frontiers in Plant Science, 16:1516635.
+1. **Katzenmaier, M., Garnot, V. S. F., Wegner, J. D., & von Arx, G. (2025).**
+   *Towards ROXAS AI: automatic multi-species ring boundaries segmentation as regression in anatomical images.* Frontiers in Plant Science, 16, 1516635.
    [doi:10.3389/fpls.2025.1516635](https://doi.org/10.3389/fpls.2025.1516635)
 
-2. **Katzenmaier, M., Peters, R. L., & von Arx, G. (2023).**
-   *Linear conifer cell segmentation using deep convolutional neural networks.* Dendrochronologia, 81:126126.
+2. **Katzenmaier, M., Sainte Fare Garnot, V., Björklund, J., Schneider, L., Wegner, J. D., & von Arx, G. (2023).**
+   *Towards ROXAS AI: deep learning for faster and more accurate conifer cell analysis.* Dendrochronologia, 81, 126126.
    [doi:10.1016/j.dendro.2023.126126](https://doi.org/10.1016/j.dendro.2023.126126)
 
 3. **von Arx, G., & Carrer, M. (2014).**

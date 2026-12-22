@@ -109,7 +109,7 @@ flowchart TD
 2. Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> to open the **Batch Operations Group**.
 3. In **1 - Prepare project images for analysis**:
     - Select your project directory (or use **0 - Define project directory**).
-    - Enter physical spatial resolution ($\text{px}/\mu\text{m}$ or $\mu\text{m}/\text{px}$), anatomy type (`conifer`), geometry (`linear`), and the outermost complete calendar year.
+    - Enter physical spatial resolution ($\text{px}/\mu\text{m}$), anatomy type (`conifer`), geometry (`linear`), and the outermost complete calendar year.
     - *(Optional)* Click **Start Processing Crossdating Files** to import reference ring-width chronologies (`.rwl`, `.tuc`, or tabular `.txt`/`.csv`). Series names of up to 8 characters are parsed automatically.
 4. Click **Start Processing Image Files**. The images are standardized to `<sample>.rxs.<ext>`, initialized with `<sample>.metadata.json`, and parsed reference chronologies saved to `rings_series.xdating.txt`.
 
