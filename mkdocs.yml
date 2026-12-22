@@ -86,3 +86,6 @@ nav:
       - Shortcuts: reference/shortcuts.md
   - Developer Documentation:
       - Widgets & Groups: developer/widgets_and_groups.md
+      - Saving & Traceability: developer/saving_and_traceability.md
+      - Cross-Dating Internals: developer/cross_dating_internals.md
+      - Legacy Project Conversion: developer/legacy_conversion.md

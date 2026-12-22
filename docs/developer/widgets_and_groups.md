@@ -1,6 +1,6 @@
 # Widgets & Groups
 
-This page records how the widget groups are assembled and how the widgets inside the Manual Editing group exchange data with the open anatomical image. It is the complete version: it repeats the controls and outputs listed in the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user workflow is documented in [Manual Editing](../user_guide/manual_editing.md); the scientific method (variables, formulas, filters) is documented only in the [Reference](../reference/technical_reference.md).
+This page records how the widget groups are assembled, how the widgets inside the Manual Editing group exchange data with the open anatomical image, and how the project directory and the Batch Operations widgets work. It is the complete version: it repeats the controls and outputs listed in the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user workflow is documented in [Manual Editing](../user_guide/manual_editing.md) and the [User Guide overview](../user_guide/widgets.md); the scientific method (variables, formulas, filters) is documented only in the [Reference](../reference/technical_reference.md). Visual cross-dating (7) is documented in [Cross-Dating Internals](cross_dating_internals.md).
 
 ## Launcher
 
@@ -65,6 +65,16 @@ When a group is opened, its loader closes existing dock widgets before creating 
 - `Ctrl+Shift+M` to open Manual Editing, `Ctrl+Shift+B` to open Batch Operations, and `Ctrl+Shift+W` to close all dock widgets.
 
 The bindings are installed once per viewer. The workflow-group shortcuts are registered with `viewer.bind_key` and open the groups in the right sidebar. Widget-scoped shortcuts (editors 5 and 6) are listed below and in the [Shortcuts Reference](../reference/shortcuts.md).
+
+## Project Directory (0)
+
+`0 - Define project directory` is a menu command (`napari.yaml`: `napari_roxas_ai:open_project_directory_dialog`), not a dock widget. `_project_directory/_project_directory_dialog.py::open_project_directory_dialog` opens `QFileDialog.getExistingDirectory`, starting at the current setting. On confirmation it calls `settings.set("project_directory", path)` and shows *Project directory set to: <path>*; cancelling changes nothing. Because the function returns `None`, the package filters napari's *failed to process result None* warning for it.
+
+The same dialog is opened by the **Project Directory** buttons of 1, 2/4, 3B and 9B and by the legacy conversion dialog's *Choose another directory*.
+
+**Synchronization**: `SettingsManager.add_listener(key, callback)` holds weak references per top-level key. After a change is saved, listeners receive a deep copy of the new value, only if it differs from the old one; a failing listener is printed and skipped. Widgets 1, 3B and 9B register `_on_project_directory_changed`, which updates their directory, the elided path button (`_elide_path`, at most 40 characters, full path as tooltip) and their file list. The loader (2/4) and the legacy-project check ([Legacy Project Conversion](legacy_conversion.md)) also listen to this key.
+
+**Inaccessible directory at startup**: `SettingsManager._load_settings` (after `upgrade_settings` and `sanitize_settings_floats`) checks the stored path with `_is_accessible_directory` (`Path.resolve()`, `is_dir()`, `os.access(R_OK | X_OK)`; `PermissionError`/`OSError` → not accessible; write access is not checked). If not accessible, it prints a `[settings]` message, issues a `RuntimeWarning`, tries `show_warning`, and resets `project_directory` to `None` (*Not set*). The file is saved only if the settings changed. This runs only when an existing settings file is read, before any listener exists, so no listener is notified.
 
 ## Loading a Sample
 
@@ -211,7 +221,74 @@ Save compares sample content with the records of what was written and what deriv
 - **Layer removal**: removing the image's last layer while it has unsaved changes, or an editing layer with unapplied edits, asks to save, discard or cancel. Removing any other layer only hides it.
 - **Lights**: Input Image, Metadata, CWT Circles; Cells Image, Cells Data, Annotated Image; Rings Image, Rings Data, xDating Plot.
 - **Red causes**: cells and rings when the scan changed (segment again); measurement tables and CWT circles when the cells, rings, spatial resolution or sample type changed since measuring (measure again); a file without a record of what it was made from (older version, not converted).
-- **Propagation**: red beats yellow and spreads to what is made from a red file. The file is kept as it is and stays red after saving and reopening; restoring the inputs makes it green again.
+- **Propagation**: red beats yellow and spreads to the data files (tables, CWT) made from a red file; overview images made from a red file turn yellow and are redrawn instead. The file is kept as it is and stays red after saving and reopening; restoring the inputs makes it green again.
 - **Gray ✕**: no such file, or an overview image that can't be drawn (no scan, no rings, no cross-dating file).
 - **Files written**: `<sample>.cells.png` and `<sample>.rings.svg` when changed; `<sample>.metadata.json` when changed (outermost year, reference series, segmentation and measurement runs); measurement tables and `<sample>.cwt.json` when measured (never removed, only marked out of date); `<sample>.annotated.jpg` redrawn when cells, rings or year changed; `<sample>.xdated_series.jpg` redrawn when rings, year, reference series or cross-dating files changed, against the image's reference series (else the best-matching series, which is then recorded).
 - **Save button**: enabled when a light is yellow; reports "Saved <sample>.".
+
+The full state rules, fingerprints and records are documented in [Saving & Traceability](saving_and_traceability.md).
+
+## Batch Operations Group
+
+The three batch widgets work on files, not on the open image: each sample is read with `Sample.read`, changed in memory with the same operations as the single-sample widgets, and saved with the same `save_sample` as Save (see [Saving & Traceability](saving_and_traceability.md#save)). They run as jobs on the shared job runner with a progress bar, and notify other widgets with `notify_project_files_changed` when they finish.
+
+**Project file notifications**: `_utils/_project_files_events.py` provides `notify_project_files_changed` and `add_project_files_listener`. Widgets 1, 3B and the legacy conversion send notifications; 3B and 9B rescan their file lists for the same directory (`is_same_directory`) and keep the manual selection. This is not file-system watching: files added or changed outside the plugin appear only after the list is refreshed (e.g. by changing the project directory).
+
+### Prepare Project Images (1)
+
+`_preparation/_preparation_widget.py::PreparationWidget`; logic in `_preparation/_operations.py`; metadata dialog `_preparation/_metadata_dialog.py::MetadataDialog`; cross-dating import in `_preparation/_crossdating_handler.py` (see [Cross-Dating Internals](cross_dating_internals.md#importing-cross-dating-files-widget-1)).
+
+- **Discovery** (`discover_files` job): recursive glob for each extension of `IMAGE_EXTENSIONS` (`.jpg`, `.jpeg`, `.jpe`, `.jfif`, `.png`, `.tif`, `.tiff`, `.bmp`, `.dib`, `.jp2`) in lower and upper case, de-duplicated and sorted.
+- **Exclusions**: ROXAS AI outputs (`is_roxas_ai_output_file`: names ending, case-insensitively, in `.cells.png`, `.annotated.jpg` or `.xdated_series.jpg`) and ROXAS Classic outputs (`ROXAS_CLASSIC_OUTPUT_SUFFIXES`, case-sensitive: `_annotated.jpg`, `_annotated_cells.jpg`, `_annotated_twin.jpg`, `_ReferenceSeries.gif`, `_ReferenceSeries.jpg`, `_ReferenceSeriesLong.jpg`, `_Preview.jpg`). With *Process already processed files* unchecked, files already containing `.rxs` are skipped.
+- **Metadata dialog**: one `MetadataDialog` per file, in the GUI thread, capturing spatial resolution, sample type, measurement geometry and outermost complete year. *Apply to all remaining samples* reuses the answer for the rest (with each sample's own name). Cancelling the first dialog prepares nothing; cancelling a later one prepares only the answered files.
+- **Preparation** (`prepare_files` job, cancellable between files): extracts image metadata (`extract_image_metadata`: size, DPI, EXIF), merges and writes `<sample>.metadata.json` (`save_metadata`, `reference_series` set to `NA` if missing), then renames the image to `<sample>.rxs.<ext>` (original extension case kept; not renamed if it already contains `.rxs`).
+- **Renaming** (`safe_rename_or_copy_delete`): creates the target folder, replaces an existing target, handles case-only renames on case-insensitive file systems via a temporary name, and falls back to copy + delete across devices (`EXDEV`). A rename failure is only printed; the metadata is already written. With a ROXAS Classic import, the original image is copied instead of moved.
+- **ROXAS Classic import** (options in the metadata dialog): cells from `<image>_Vessels.scl` (`load_cells_from_roxas_scl`, border-touching cells removed); rings from `<image>_RingTraces.txt` with `<image>.cal` and `<image>_ROXAS_Settings.txt` (`_utils/_ringtraces_utils.py::ring_labels_from_roxas`), the outermost year from `<image>_Output_Rings.txt`. Missing files are skipped with a console message. Imported files are recorded with `record_files` once the scan has its final name, so they show as saved.
+
+| Control | Behaviour |
+| :--- | :--- |
+| Project Directory button | Shows and switches the active project directory. |
+| Process already processed files (with .rxs extension) | Checked by default: also lists images already named `.rxs`. |
+| Manually select files to process | Shows the file list for a selection; otherwise all listed files are processed. |
+| Reverse Selection | Inverts the selection. |
+| Start Processing Image Files | Runs discovery, the metadata dialogs and the preparation job. |
+| Start Processing Crossdating Files | Opens `CrossdatingSelectionDialog`. |
+
+### Batch Detect Cells & Rings (3B)
+
+`_segmentation/_batch_sample_segmentation.py::BatchSampleSegmentationWidget`.
+
+- **Discovery**: `**/*.rxs.*`, excluding cells and rings files; with *Include Previously Segmented Images* unchecked, scans whose sample already has a cells or rings file are skipped.
+- **Run**: the selected model files are checked (`ensure_file`), then `Job("Batch segmentation", segment_samples)` runs. `segment_samples` loads the models once (`Segmenter`); per scan: `Sample.read`, `segmenter.segment`, `apply_segmentation` (models and dates, outermost year, cells and rings, `built_from` the scan) and `save_sample`. These are the same functions as 3A followed by Save.
+- **Files**: `<sample>.cells.png` and/or `<sample>.rings.svg`, `<sample>.metadata.json` with the models, dates, `rings_outmost_complete_year` and records; the annotated image and reference plot are redrawn when needed. Measurements of replaced cells or rings are kept and marked out of date.
+- A failing sample is printed and skipped; the job ends with *[Batch Segmentation] Completed N of M …*.
+
+| Control | Behaviour |
+| :--- | :--- |
+| Project Directory button | Shows and switches the active project directory. |
+| Include Previously Segmented Images | Checked by default: also lists images with a cells or rings file. |
+| Manually Select Files To Process | Shows the list (5 rows) for a selection; otherwise all listed images are processed. |
+| Reverse Selection | Inverts the selection. |
+| Cell Segmentation / Ring Segmentation + model dropdowns | As in 3A, with **Use decay analysis** and its model under the cells row. |
+| Run Segmentation | Starts the batch job with overall progress. |
+
+### Batch Measure & Update (9B)
+
+`_measurements/_batch_sample_measurements.py::BatchSampleMeasurementsWidget`; per-sample logic in `_measurements/_batch_operations.py` (`measure_samples`, `BatchMeasurer`).
+
+- **Discovery** (`find_samples`): files ending in `.cells.png` or `.rings.svg`, grouped by sample; samples with only cells or only rings are listed.
+- **Run**: `config` is built from the `measurements.*` settings plus `cwt_visualization.sample_interval`; `Job("Batch measuring", measure_samples)` runs. Per sample: `Sample.read`; if a box is checked, `_operations.measure` and `record_measurement` (as 9A); then **always** `save_sample`. With both boxes unchecked, the sample is not measured, but Save still redraws the overview images that need it (and writes the metadata if the draw found a reference series).
+- **Skips and failures**: *Measure Cells* without a cells file → *Measurement skipped (no cells file)* (likewise for rings); the sample is still saved. A missing `spatial_resolution` raises an error for that sample; the batch continues. On cancel, finished samples are already saved.
+- **Files**: `<sample>.cells_data.csv` and `<sample>.cwt.json` (Measure Cells; plus the cleaned `<sample>.cells.png` when measuring changed it); `<sample>.rings_data.csv` (Measure Rings; `<sample>.rings.svg` is not rewritten); `<sample>.annotated.jpg` and `<sample>.xdated_series.jpg` when missing or out of date; `<sample>.metadata.json` with measurement timestamps and parameters, the reference series found and the records. The log lists what was measured and saved per sample.
+- **Reference plot**: drawn from the measured rings table against the stored reference series or the best name match; see [Cross-Dating Internals](cross_dating_internals.md#exported-reference-plot).
+- The sample list is one `Select` widget that is refilled rather than rebuilt (a code comment notes a crash when the old list was garbage-collected in a worker thread).
+
+| Control | Behaviour |
+| :--- | :--- |
+| Project Directory button | Shows and switches the active project directory. |
+| Manually Select Files To Process | Shows the list (5 rows) for a selection; otherwise all listed samples are processed. |
+| Reverse Selection | Inverts the selection. |
+| Measure Cells / Measure Rings | Both checked by default. |
+| Sync from metadata | Always on (disabled): each sample is saved as Save saves it. |
+| Check Settings | `SettingsWidget.open_floating(viewer, section_name="measurements")`. |
+| Measure & Update | Starts the batch job with a progress bar. |
