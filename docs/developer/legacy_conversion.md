@@ -1,6 +1,6 @@
 # Legacy Project Conversion
 
-This page records how ROXAS AI detects and converts projects written by older versions. It is the complete version: it repeats the dialog described in the user guide and adds the detection rule and the conversion steps. It describes the current behaviour of the code (`src/napari_roxas_ai/_legacy_projects/`). The user procedure is documented in the [User Guide](../user_guide/widgets.md#converting-projects-from-older-versions).
+This page records how ROXAS AI detects and converts projects written by older versions. It is the complete version: it repeats the dialog described in the user guide and adds the detection rule and the conversion steps. It describes the current behaviour of the code (`src/napari_roxas_ai/_legacy_projects/`). The user procedure is documented in the [User Guide](../user_guide/project_directory.md#converting-projects-from-older-versions).
 
 ## What Changed Since Older Versions
 
@@ -10,7 +10,7 @@ Older versions kept a sample's files differently:
 - older metadata key names (`sample_scale`, `sample_geometry`, plus `sample_stem_path`);
 - no records of what each file was made from (`built_from`, `written`; see [Saving & Traceability](saving_and_traceability.md#metadata-records));
 - file names that could be changed in the settings (today they are fixed);
-- the project cross-dating file named `*.crossdating.txt` (today `*.xdating.txt`).
+- the project crossdating file named `*.crossdating.txt` (today `*.xdating.txt`).
 
 ## Detection
 
@@ -48,7 +48,7 @@ Default old names (`LegacyNames`):
 | Rings table | `.rings_table.csv` |
 | CWT | `.cwt.json` |
 | Annotated image | `_annotated.jpg` |
-| Reference plot | `_ReferenceSeries.jpg` |
+| Crossdating plot (dialog label still *Reference plot*) | `_ReferenceSeries.jpg` |
 
 After the conversion, `notify_project_files_changed` makes open widgets (e.g. 3B, 9B) refresh their sample lists.
 
@@ -69,11 +69,11 @@ After the conversion, `notify_project_files_changed` makes open widgets (e.g. 3B
     - Drops the geometry columns `RBXY`, `cells_above`, `enabled`. If measurement columns beyond `ID` and `YEAR` remain, the rings table keeps the measurements only; otherwise it is removed (*rings table removed (no measurements)*).
     - Deletes `.rings.tif`.
     - A sample without ring boundaries in a rings table fails (*has no ring boundaries in a rings table*).
-4. **`_old_reference_plot`**: a reference plot named after the old sample name is renamed to the stem name, or removed if one already exists there.
-5. **Records**: if the metadata has neither `built_from` nor `written`, `record_files(paths, RECORDED)` records both for cells, rings, cells table, CWT, rings table, annotated image and reference plot. The files therefore show as saved.
+4. **`_old_reference_plot`**: a crossdating plot named after the old sample name is renamed to the stem name, or removed if one already exists there.
+5. **Records**: if the metadata has neither `built_from` nor `written`, `record_files(paths, RECORDED)` records both for cells, rings, cells table, CWT, rings table, annotated image and crossdating plot. The files therefore show as saved.
 6. **Version stamp**: if `files_version` is still not current, the metadata is rewritten, which stamps the running version.
 
-The annotated image and the reference plot are not redrawn by the conversion; the next Save redraws them when needed.
+The annotated image and the crossdating plot are not redrawn by the conversion; the next Save redraws them when needed.
 
 ## Failure Handling and Backup
 

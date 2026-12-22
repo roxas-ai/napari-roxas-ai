@@ -1,6 +1,6 @@
 # Widgets & Groups
 
-This page records how the widget groups are assembled, how the widgets inside the Manual Editing group exchange data with the open anatomical image, and how the project directory and the Batch Operations widgets work. It is the complete version: it repeats the controls and outputs listed in the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user workflow is documented in [Manual Editing](../user_guide/manual_editing.md) and the [User Guide overview](../user_guide/widgets.md); the scientific method (variables, formulas, filters) is documented only in the [Reference](../reference/technical_reference.md). Visual cross-dating (7) is documented in [Cross-Dating Internals](cross_dating_internals.md).
+This page records how the widget groups are assembled, how the widgets inside the Manual Editing group exchange data with the open anatomical image, and how the project directory and the Batch Operations widgets work. It is the complete version: it repeats the controls and outputs listed in the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user workflow is documented in [Project Directory](../user_guide/project_directory.md), [Manual Editing](../user_guide/manual_editing.md), [Batch Operations](../user_guide/batch_operations.md) and the [User Guide overview](../user_guide/widgets.md); the scientific method (variables, formulas, filters) is documented only in the [Reference](../reference/technical_reference.md). Visual crossdating (7) is documented in [Crossdating Internals](crossdating_internals.md).
 
 ## Launcher
 
@@ -166,7 +166,7 @@ The editor validates the edited boundaries before applying them to the sample. T
 - **Lasso on overlapping boundaries**: vertices are removed only from the topmost boundary (highest shape index).
 - **Undo** restores boundary geometries, calendar-year metadata, deleted-vertex markers and affine transforms.
 - **Year changes**: a new outermost year renumbers the years of the measured rings and cells; after the boundaries change, the measurements are kept and marked out of date.
-- **Files**: nothing is written until Save, which writes `<sample>.rings.svg`, `<sample>.metadata.json` and the tables, and redraws the annotated image (scan with boundaries, year labels and optional cell overlay: `cell_opacity`, `cell_fill_color`, `year_label_size`, scale factor, JPEG quality) and the reference plot.
+- **Files**: nothing is written until Save, which writes `<sample>.rings.svg`, `<sample>.metadata.json` and the tables, and redraws the annotated image (scan with boundaries, year labels and optional cell overlay: `cell_opacity`, `cell_fill_color`, `year_label_size`, scale factor, JPEG quality) and the crossdating plot.
 
 **Controls**
 
@@ -204,7 +204,7 @@ The editor validates the edited boundaries before applying them to the sample. T
 
 ## Save Footer and File Lights {#save-footer-and-file-lights}
 
-`SamplesSavingWidget` subscribes to workspace state changes and displays a status for the current image, metadata, CWT, cell and ring data, tables, annotated image and reference plot. The tooltip includes the file name and status detail. The Save button starts the shared save operation when at least one file needs saving.
+`SamplesSavingWidget` subscribes to workspace state changes and displays a status for the current image, metadata, CWT, cell and ring data, tables, annotated image and crossdating plot. The tooltip includes the file name and status detail. The Save button starts the shared save operation when at least one file needs saving.
 
 The statuses are derived from sample-file state:
 
@@ -216,14 +216,14 @@ Save compares sample content with the records of what was written and what deriv
 
 **Behaviour in detail**
 
-- **Everything is kept in memory until saved**: segmentation, edits, year changes, cross-dating and measurements change the open image only. An image loaded from disk starts saved.
+- **Everything is kept in memory until saved**: segmentation, edits, year changes, crossdating and measurements change the open image only. An image loaded from disk starts saved.
 - **Only what changed is written**, in a non-blocking background worker thread: each file is compared with the image by content fingerprint, so an undone edit or a measurement giving the same table leaves nothing to save. Overview images whose inputs changed are then redrawn; a missing overview image is drawn on the first save.
 - **Layer removal**: removing the image's last layer while it has unsaved changes, or an editing layer with unapplied edits, asks to save, discard or cancel. Removing any other layer only hides it.
 - **Lights**: Input Image, Metadata, CWT Circles; Cells Image, Cells Data, Annotated Image; Rings Image, Rings Data, xDating Plot.
 - **Red causes**: cells and rings when the scan changed (segment again); measurement tables and CWT circles when the cells, rings, spatial resolution or sample type changed since measuring (measure again); a file without a record of what it was made from (older version, not converted).
 - **Propagation**: red beats yellow and spreads to the data files (tables, CWT) made from a red file; overview images made from a red file turn yellow and are redrawn instead. The file is kept as it is and stays red after saving and reopening; restoring the inputs makes it green again.
-- **Gray ✕**: no such file, or an overview image that can't be drawn (no scan, no rings, no cross-dating file).
-- **Files written**: `<sample>.cells.png` and `<sample>.rings.svg` when changed; `<sample>.metadata.json` when changed (outermost year, reference series, segmentation and measurement runs); measurement tables and `<sample>.cwt.json` when measured (never removed, only marked out of date); `<sample>.annotated.jpg` redrawn when cells, rings or year changed; `<sample>.xdated_series.jpg` redrawn when rings, year, reference series or cross-dating files changed, against the image's reference series (else the best-matching series, which is then recorded).
+- **Gray ✕**: no such file, or an overview image that can't be drawn (no scan, no rings, no crossdating file).
+- **Files written**: `<sample>.cells.png` and `<sample>.rings.svg` when changed; `<sample>.metadata.json` when changed (outermost year, reference series, segmentation and measurement runs); measurement tables and `<sample>.cwt.json` when measured (never removed, only marked out of date); `<sample>.annotated.jpg` redrawn when cells, rings or year changed; `<sample>.xdated_series.jpg` redrawn when rings, year, reference series or crossdating files changed, against the image's reference series (else the best-matching series, which is then recorded).
 - **Save button**: enabled when a light is yellow; reports "Saved <sample>.".
 
 The full state rules, fingerprints and records are documented in [Saving & Traceability](saving_and_traceability.md).
@@ -236,7 +236,7 @@ The three batch widgets work on files, not on the open image: each sample is rea
 
 ### Prepare Project Images (1)
 
-`_preparation/_preparation_widget.py::PreparationWidget`; logic in `_preparation/_operations.py`; metadata dialog `_preparation/_metadata_dialog.py::MetadataDialog`; cross-dating import in `_preparation/_crossdating_handler.py` (see [Cross-Dating Internals](cross_dating_internals.md#importing-cross-dating-files-widget-1)).
+`_preparation/_preparation_widget.py::PreparationWidget`; logic in `_preparation/_operations.py`; metadata dialog `_preparation/_metadata_dialog.py::MetadataDialog`; crossdating import in `_preparation/_crossdating_handler.py` (see [Crossdating Internals](crossdating_internals.md#importing-crossdating-files-widget-1)).
 
 - **Discovery** (`discover_files` job): recursive glob for each extension of `IMAGE_EXTENSIONS` (`.jpg`, `.jpeg`, `.jpe`, `.jfif`, `.png`, `.tif`, `.tiff`, `.bmp`, `.dib`, `.jp2`) in lower and upper case, de-duplicated and sorted.
 - **Exclusions**: ROXAS AI outputs (`is_roxas_ai_output_file`: names ending, case-insensitively, in `.cells.png`, `.annotated.jpg` or `.xdated_series.jpg`) and ROXAS Classic outputs (`ROXAS_CLASSIC_OUTPUT_SUFFIXES`, case-sensitive: `_annotated.jpg`, `_annotated_cells.jpg`, `_annotated_twin.jpg`, `_ReferenceSeries.gif`, `_ReferenceSeries.jpg`, `_ReferenceSeriesLong.jpg`, `_Preview.jpg`). With *Process already processed files* unchecked, files already containing `.rxs` are skipped.
@@ -260,7 +260,7 @@ The three batch widgets work on files, not on the open image: each sample is rea
 
 - **Discovery**: `**/*.rxs.*`, excluding cells and rings files; with *Include Previously Segmented Images* unchecked, scans whose sample already has a cells or rings file are skipped.
 - **Run**: the selected model files are checked (`ensure_file`), then `Job("Batch segmentation", segment_samples)` runs. `segment_samples` loads the models once (`Segmenter`); per scan: `Sample.read`, `segmenter.segment`, `apply_segmentation` (models and dates, outermost year, cells and rings, `built_from` the scan) and `save_sample`. These are the same functions as 3A followed by Save.
-- **Files**: `<sample>.cells.png` and/or `<sample>.rings.svg`, `<sample>.metadata.json` with the models, dates, `rings_outmost_complete_year` and records; the annotated image and reference plot are redrawn when needed. Measurements of replaced cells or rings are kept and marked out of date.
+- **Files**: `<sample>.cells.png` and/or `<sample>.rings.svg`, `<sample>.metadata.json` with the models, dates, `rings_outmost_complete_year` and records; the annotated image and crossdating plot are redrawn when needed. Measurements of replaced cells or rings are kept and marked out of date.
 - A failing sample is printed and skipped; the job ends with *[Batch Segmentation] Completed N of M …*.
 
 | Control | Behaviour |
@@ -280,7 +280,7 @@ The three batch widgets work on files, not on the open image: each sample is rea
 - **Run**: `config` is built from the `measurements.*` settings plus `cwt_visualization.sample_interval`; `Job("Batch measuring", measure_samples)` runs. Per sample: `Sample.read`; if a box is checked, `_operations.measure` and `record_measurement` (as 9A); then **always** `save_sample`. With both boxes unchecked, the sample is not measured, but Save still redraws the overview images that need it (and writes the metadata if the draw found a reference series).
 - **Skips and failures**: *Measure Cells* without a cells file → *Measurement skipped (no cells file)* (likewise for rings); the sample is still saved. A missing `spatial_resolution` raises an error for that sample; the batch continues. On cancel, finished samples are already saved.
 - **Files**: `<sample>.cells_data.csv` and `<sample>.cwt.json` (Measure Cells; plus the cleaned `<sample>.cells.png` when measuring changed it); `<sample>.rings_data.csv` (Measure Rings; `<sample>.rings.svg` is not rewritten); `<sample>.annotated.jpg` and `<sample>.xdated_series.jpg` when missing or out of date; `<sample>.metadata.json` with measurement timestamps and parameters, the reference series found and the records. The log lists what was measured and saved per sample.
-- **Reference plot**: drawn from the measured rings table against the stored reference series or the best name match; see [Cross-Dating Internals](cross_dating_internals.md#exported-reference-plot).
+- **Crossdating plot**: drawn from the measured rings table against the stored reference series or the best name match; see [Crossdating Internals](crossdating_internals.md#exported-crossdating-plot).
 - The sample list is one `Select` widget that is refilled rather than rebuilt (a code comment notes a crash when the old list was garbage-collected in a worker thread).
 
 | Control | Behaviour |

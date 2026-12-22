@@ -1,12 +1,12 @@
-# Cross-Dating Internals
+# Crossdating Internals
 
-This page records how ROXAS AI imports, finds and uses cross-dating files, and how the **7 – Visual crossdating** widget and the exported reference plot work. It is the complete version: it repeats the formats, controls and files listed in the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user procedure is documented in the [User Guide](../user_guide/widgets.md#7-visual-cross-dating).
+This page records how ROXAS AI imports, finds and uses crossdating files, and how the **7 – Visual crossdating** widget and the exported crossdating plot work. It is the complete version: it repeats the formats, controls and files listed in the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user procedure is documented in the [User Guide](../user_guide/crossdating.md).
 
 ## Modules
 
 | Concern | Module | Main symbols |
 | :--- | :--- | :--- |
-| Reading cross-dating files | `_reader/_crossdating_reader.py` | `read_crossdating_file`, `read_tabular_file`, `read_doctored_tucson_file`, `read_raw_tucson_file` |
+| Reading crossdating files | `_reader/_crossdating_reader.py` | `read_crossdating_file`, `read_tabular_file`, `read_doctored_tucson_file`, `read_raw_tucson_file` |
 | Import and merge (widget 1) | `_preparation/_crossdating_handler.py` | `CrossdatingSelectionDialog`, `process_crossdating_files`, `merge_crossdating_files`, `is_crossdating_file`, `is_crossdating_output_file`, `_try_read_dataframe` |
 | File name | `_workspace/file_names.py` | `CROSSDATING = ".xdating.txt"` |
 | Discovery and reference series | `_crossdating/_reference/_loader.py` | `find_crossdating_files`, `ReferenceFile`, `read_reference_file`, `simplify_string`, `name_distance` |
@@ -15,11 +15,11 @@ This page records how ROXAS AI imports, finds and uses cross-dating files, and h
 | Analysis | `_crossdating/_analysis/` | `ring_width_series`, `find_best_overlaps`, `calculate_glk`, `crossdating_stats`, `series_labels` |
 | Applying a dating | `_crossdating/_layer_dating.py` | `shift_rings_years` |
 | Year limits | `_crossdating/_year_limits.py` | `MIN_LAST_RING_YEAR = -100_000`, `MAX_LAST_RING_YEAR = 9_999` |
-| Reference plot | `_workspace/files/reference_plot.py`, `_crossdating/_reference/_plot_export.py` | `ReferencePlotFile`, `render_reference_plot`, `save_crossdating_plot` |
+| Crossdating plot | `_workspace/files/reference_plot.py`, `_crossdating/_reference/_plot_export.py` | `ReferencePlotFile`, `render_reference_plot`, `save_crossdating_plot` |
 
-## Importing Cross-Dating Files (Widget 1)
+## Importing Crossdating Files (Widget 1)
 
-**Start Processing Crossdating Files** in `1 - Prepare project images for analysis` opens `CrossdatingSelectionDialog`. It compiles one or more external tree-ring width (TRW) files or master chronologies into one project cross-dating file.
+**Start Processing Crossdating Files** in `1 - Prepare project images for analysis` opens `CrossdatingSelectionDialog`. It compiles one or more external tree-ring width (TRW) files or master chronologies into one project crossdating file.
 
 ### File Selection
 
@@ -102,7 +102,7 @@ Files recognized as existing outputs (`is_crossdating_output_file`: name ends in
 - Name: `<prefix>.xdating.txt` in the project directory; prefix default `rings_series`. An empty prefix falls back to `rings_series`; a prefix ending in `.xdating.txt`, `.txt`, `.rwl` or `.tuc` has that ending removed.
 - Format: tab-separated, index column `YEAR` with sorted integer years, one column per series; missing values are empty fields. Written with pandas defaults (UTF-8), and only if the merged table is not empty.
 
-## Finding Cross-Dating Files for a Sample
+## Finding Crossdating Files for a Sample
 
 `find_crossdating_files(start_dir)`, called with the folder that contains the sample:
 
@@ -118,11 +118,11 @@ Consequences:
 - Several files in the winning folder are all offered in the **File** dropdown in sorted order; the first is selected by default.
 - Files are not validated during discovery. `ReferencePicker` creates `ReferenceFile(path)` directly, and `render_reference_plot` reads the files without a guard, so an unreadable file raises.
 - `read_reference_file` is cached (`lru_cache(maxsize=8)`, keyed on path, modification time and size); the picker itself creates a fresh `ReferenceFile`.
-- The cross-dating file path is not stored with the sample, so projects stay portable. `CrossdatingFiles.fingerprint` (names and contents of the files found) is an input of the reference plot; see [Saving & Traceability](saving_and_traceability.md).
+- The crossdating file path is not stored with the sample, so projects stay portable. `CrossdatingFiles.fingerprint` (names and contents of the files found) is an input of the crossdating plot; see [Saving & Traceability](saving_and_traceability.md).
 
-## Visual Cross-Dating Widget (7)
+## Visual Crossdating Widget (7)
 
-`CrossDatingPlotterWidget` (a magicgui `Container`) coordinates `ReferencePicker` (file and series), `CrossdatingTimeline` (detail view, timeline, width strip), `OverlapPicker` (best matches and year box) and `SeriesArrowKeys`. It needs rings with measurable widths and at least one cross-dating file.
+`CrossDatingPlotterWidget` (a magicgui `Container`) coordinates `ReferencePicker` (file and series), `CrossdatingTimeline` (detail view, timeline, width strip), `OverlapPicker` (best matches and year box) and `SeriesArrowKeys`. It needs rings with measurable widths and at least one crossdating file.
 
 ### Sample Ring Widths
 
@@ -162,7 +162,7 @@ Consequences:
 
 | Control | Behaviour |
 | :--- | :--- |
-| File dropdown | Cross-dating files found for the sample (file name; full path as tooltip). |
+| File dropdown | Crossdating files found for the sample (file name; full path as tooltip). |
 | Series dropdown | Series of the file, name matches first; preselects the stored series, else the best name match. |
 | Compare With | Reference series or mean of all series for the best matches. |
 | Best Statistical Matches | Positions with the highest r; click to shift the sample there; the current one is highlighted. |
@@ -177,13 +177,13 @@ Consequences:
 - `shift_rings_years(sample, offset)` sets `rings_outmost_complete_year` to the old value (or `UNDATED_OUTMOST_YEAR`) plus the offset. Ring years, the `Rings Years` overlay and the `.rings` layer labels follow from the new outermost year.
 - `reference_series` is set to the selected series (or `NA`). Selecting a series alone does not store it; applying confirms the dating.
 - The timeline offset is reset to 0 while keeping the visible window; an `_applying` flag stops the sample-changed handler from resetting the view.
-- **Nothing is written.** Save writes the outermost year and reference series to `<sample>.metadata.json`, renumbers the measurement tables and redraws the annotated image and reference plot.
+- **Nothing is written.** Save writes the outermost year and reference series to `<sample>.metadata.json`, renumbers the measurement tables and redraws the annotated image and crossdating plot.
 
-## Exported Reference Plot
+## Exported Crossdating Plot
 
 `<sample>.xdated_series.jpg` (`Suffix.REFERENCE_PLOT`) is drawn by `ReferencePlotFile.draw` → `render_reference_plot` → `save_crossdating_plot`, during Save (8) and the batch widgets (3B, 9B), when its inputs changed or it has no record (see [Saving & Traceability](saving_and_traceability.md)). Applying a dating writes no files.
 
-- **Inputs required**: a rings table with `YEAR` and `cells_above` (the rings must be measured), `spatial_resolution` and at least one cross-dating file. Otherwise the plot is skipped.
+- **Inputs required**: a rings table with `YEAR` and `cells_above` (the rings must be measured), `spatial_resolution` and at least one crossdating file. Otherwise the plot is skipped.
 - **Dating**: the sample's stored outermost year (or `UNDATED_OUTMOST_YEAR`), without offset.
 - **Size**: 800 px high at 100 dpi; width `min(50 + (20 + last_year − first_year) · 70, 65000)` px, i.e. 70 px per year with ±10 years of margin around the whole (shifted) sample, capped below the JPEG limit. Fixed margins: left 140, right 15, top 15, bottom 50 px; black background.
 - **Legend** (`series_labels`): sample `RXS: <sample> (<start>-<end>)` (full span, including years beyond the reference) in red; reference `<series>: r=…, glk=…` in yellow; `Average: r=…, glk=…` in white. Scores are omitted when not computable.
@@ -195,4 +195,4 @@ Consequences:
 
 !!! note "Known code inconsistencies"
     - `_plot_export.py::reference_plot_path` returns `<sample>_ReferenceSeries.jpg`, which differs from the real suffix `.xdated_series.jpg`.
-    - The docstring of `render_reference_plot` says the series is matched as the visual cross-dating finds it; the code uses the name match only.
+    - The docstring of `render_reference_plot` says the series is matched as the visual crossdating finds it; the code uses the name match only.

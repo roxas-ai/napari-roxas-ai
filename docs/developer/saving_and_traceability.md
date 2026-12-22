@@ -28,9 +28,9 @@ The sample name is `sample_name` from the metadata, else the stem's last compone
 | CWT | `.cwt.json` | `DataFile` | `MEASURED_FROM` |
 | Rings table | `.rings_data.csv` | `DataFile` | `MEASURED_FROM` |
 | Annotated image | `.annotated.jpg` | `RenderedFile` | scan, cells, rings, `rings_outmost_complete_year` |
-| Reference plot | `.xdated_series.jpg` | `RenderedFile` | rings, `rings_outmost_complete_year`, `reference_series`, `spatial_resolution`, cross-dating files |
+| Crossdating plot | `.xdated_series.jpg` | `RenderedFile` | rings, `rings_outmost_complete_year`, `reference_series`, `spatial_resolution`, crossdating files |
 
-`MEASURED_FROM` = cells, rings, `spatial_resolution`, `sample_type`. When only cells or only rings are measured, only that geometry input is recorded. `SamplePaths.scan` returns the first sorted match of the scan glob, or none. The cross-dating files are an `OutsideInput` found by the upward search described in [Cross-Dating Internals](cross_dating_internals.md#finding-cross-dating-files-for-a-sample). `LAYER_FILES` (scan, cells, rings, CWT) are the files shown as layers.
+`MEASURED_FROM` = cells, rings, `spatial_resolution`, `sample_type`. When only cells or only rings are measured, only that geometry input is recorded. `SamplePaths.scan` returns the first sorted match of the scan glob, or none. The crossdating files are an `OutsideInput` found by the upward search described in [Crossdating Internals](crossdating_internals.md#finding-crossdating-files-for-a-sample). `LAYER_FILES` (scan, cells, rings, CWT) are the files shown as layers.
 
 ## Fingerprints
 
@@ -43,7 +43,7 @@ All fingerprints are SHA-1 (`base.py::sha1`) unless stated otherwise.
 | Rings | Boundary points `row,col` rounded to 3 decimals, `;`-joined, as `.rings.svg` stores them | Ring years are not included; the outermost year is a separate input. No boundaries → no fingerprint. |
 | Tables, CWT | Encoded file bytes (`BytesFile`): tables as CSV with `;` and `utf-8-sig`; CWT as JSON, floats rounded to 2 decimals, indent 2 | When read from disk, the raw file bytes; an unreadable file counts as none. |
 | Metadata values | JSON of the single value (`SampleMetadata.fingerprint(key)`) | Used for `Key` inputs such as `spatial_resolution`. The whole-file fingerprint excludes `files_version` and `None` values. |
-| Cross-dating files | SHA-256 of each found file's name and content SHA-256 (content hash cached by path, modification time and size) | Editing, adding or removing a cross-dating file changes the reference plot's input. None if no file is found. |
+| Crossdating files | SHA-256 of each found file's name and content SHA-256 (content hash cached by path, modification time and size) | Editing, adding or removing a crossdating file changes the crossdating plot's input. None if no file is found. |
 
 Rendered files have no content fingerprint; they are tracked only by their `built_from` record. All fingerprints are identical after saving and reopening, so reopening a saved sample shows it as saved. A change of the outermost year alone renumbers the tables instead of making them out of date.
 
@@ -58,7 +58,7 @@ Two keys of `<sample>.metadata.json` record the file history:
 | Segmentation (`_segmentation/_operations.py::apply_segmentation`, used by 3A and 3B) | `cells`, `rings` | scan (only if it has a fingerprint) |
 | Rings editor (rings drawn from scratch) | `rings` | scan |
 | Measurement (`_measurements/_operations.py::record_measurement`, 9A and 9B) | `cells_table`, `rings_table`, `cwt` | cells (after cleaning) and/or rings, `spatial_resolution`, `sample_type` |
-| Save (`save_sample`) | `annotated_image`, `reference_plot` | the inputs used for drawing, including the reference series the draw found; recorded even when drawing was skipped (e.g. no cross-dating file) |
+| Save (`save_sample`) | `annotated_image`, `reference_plot` | the inputs used for drawing, including the reference series the draw found; recorded even when drawing was skipped (e.g. no crossdating file) |
 | `record_files(paths, files)` (import of ROXAS Classic files in 1, legacy conversion) | existing files | current fingerprints |
 
 **`written`**: `{file: fingerprint}`, the fingerprint of each data file with `made_from` (cells, rings, tables, CWT) as ROXAS AI last wrote it. Recorded by Save (also in the batch widgets, which save through `save_sample`) and by `record_files`. Not recorded for the scan, the metadata or rendered files.
@@ -101,7 +101,7 @@ Consequences:
 
 ### Rules for Rendered Files
 
-`RenderedFile.status` (annotated image: needs the scan and cells or rings; reference plot: needs the rings):
+`RenderedFile.status` (annotated image: needs the scan and cells or rings; crossdating plot: needs the rings):
 
 - A needed input is missing: `OUTDATED` if the file exists and its inputs changed or it has no record; `SAVED` if it exists and is unchanged; otherwise `MISSING`.
 - No record → `REDRAWN` (whether or not the file exists).
@@ -133,7 +133,7 @@ Rendered files do not read `upstream`: an overview drawn from a red file is yell
 | `<sample>.metadata.json` | changed (outermost year, reference series, segmentation and measurement runs, records) |
 | `<sample>.cells_data.csv`, `<sample>.rings_data.csv`, `<sample>.cwt.json` | measured; never removed, only marked out of date |
 | `<sample>.annotated.jpg` | scan, cells, rings or outermost year changed, or no record (drawn with `cell_opacity`, `cell_fill_color`, `year_label_size`, scale factor and JPEG quality from Settings) |
-| `<sample>.xdated_series.jpg` | rings, outermost year, reference series, spatial resolution or cross-dating files changed, or no record; see [Cross-Dating Internals](cross_dating_internals.md#exported-reference-plot) |
+| `<sample>.xdated_series.jpg` | rings, outermost year, reference series, spatial resolution or crossdating files changed, or no record; see [Crossdating Internals](crossdating_internals.md#exported-crossdating-plot) |
 
 The batch widgets (3B, 9B) read each sample with `Sample.read`, change it in memory, and save it with the same `save_sample`, so their files and records follow the same rules.
 

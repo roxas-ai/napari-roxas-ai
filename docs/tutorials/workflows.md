@@ -3,7 +3,7 @@
 Step-by-step guides for quantitative wood anatomy (QWA) and dendrochronological analysis using ROXAS AI in napari.
 
 !!! tip "Choosing the Right Workflow"
-    - **Interactive / Single-Sample Workflow (Section 1 & 2)**: Best for detailed visual inspection, manual touch-ups of cell lumens and tree-ring boundaries, and interactive visual cross-dating using the **Manual Editing Group** (`Ctrl+Shift+M`).
+    - **Interactive / Single-Sample Workflow (Section 1 & 2)**: Best for detailed visual inspection, manual touch-ups of cell lumens and tree-ring boundaries, and interactive visual crossdating using the **Manual Editing Group** (`Ctrl+Shift+M`).
     - **Batch Processing Workflow (Section 3)**: Best for multi-sample datasets where segmentation, measurements, quality assurance data (`.cwt.json`), and overview plots are run automatically in sequence using the **Batch Operations Group** (`Ctrl+Shift+B`).
 
 ---
@@ -96,7 +96,7 @@ flowchart TD
     P1["Step 1: Project Setup & Image Preparation (Widget 1 / Ctrl+Shift+B)"] --> P2["Step 2: Loading & Automated Segmentation (Widgets 2/4 & 3A / Ctrl+Shift+M)"]
     P2 --> P3["Step 3: High-Accuracy Lumen & Cell Wall Editing (Widget 5)"]
     P3 --> P4["Step 4: Tree-Ring Editing & Boundary Curation (Widget 6)"]
-    P4 --> P5["Step 5: Visual Cross-Dating (Widget 7)"]
+    P4 --> P5["Step 5: Visual Crossdating (Widget 7)"]
     P5 --> P6["Step 6: Save Annotations & Metadata (Widget 8)"]
     P6 --> P7["Step 7: Trait Extraction & Chronology Export (Widget 9A)"]
 ```
@@ -181,13 +181,13 @@ Expand **6 - Edit rings** in the Manual Editing group.
 
 ---
 
-### Step 5: Visual Cross-Dating & Ring Synchronization
+### Step 5: Visual Crossdating & Ring Synchronization
 
 Open **Plugins > ROXAS AI > 7 - Visual crossdating** to verify ring counts and calendar year assignments against master chronologies.
 
-![Screenshot: Visual cross-dating interface](../assets/user_guide/07_cross_dating_plotter_startup.png)
+![Screenshot: Visual crossdating interface](../assets/user_guide/07_cross_dating_plotter_startup.png)
 
-*Figure 8: Visual cross-dating plotter showing sample ring widths synchronized against reference series.*
+*Figure 8: Visual crossdating plotter showing sample ring widths synchronized against reference series.*
 
 1. **Automatic File Discovery & Upward Traversal**:
     - The plotter searches strictly upwards from the sample folder through parent project directories to auto-discover all available `.xdating.txt` files.
@@ -209,7 +209,7 @@ Open **Plugins > ROXAS AI > 7 - Visual crossdating** to verify ring counts and c
 
 Click **Save** in **8 - Save cells & rings editing**, at the bottom of the Manual Editing group. Its lights show which files are saved (green), unsaved or redrawn by Save (yellow), out of date until made again (red) or absent (gray ✕).
 
-- **Everything is kept in memory until saved**: segmentation, edits, year changes, cross-dating and measurements. Saving writes only what changed:
+- **Everything is kept in memory until saved**: segmentation, edits, year changes, crossdating and measurements. Saving writes only what changed:
     - `.cells.png`, `.rings.svg` and `.metadata.json`;
     - the measurement tables and `.cwt.json` (kept, and shown out of date, when the cells or ring boundaries changed after measuring);
     - `<sample>.annotated.jpg` and `<sample>.xdated_series.jpg`, redrawn from what changed.
@@ -263,7 +263,7 @@ flowchart TD
 3. In **1 - Prepare project images for analysis**:
     - Select your project directory (or use **0 - Define project directory**).
     - Batch-assign physical spatial resolution ($\text{px}/\mu\text{m}$), sample type, and geometry across all matching images.
-    - Import reference cross-dating chronologies if available.
+    - Import reference crossdating chronologies if available.
 4. Click **Start Processing Image Files** to standardize filenames (`<sample>.rxs.<ext>`) and initialize `<sample>.metadata.json` across the entire dataset.
 
 ---
@@ -285,7 +285,7 @@ flowchart TD
 3. Perform targeted curation as needed:
     - **5 - Edit cells**: In Vector mode, select with the lasso (<kbd>S</kbd>) and press <kbd>Delete</kbd> to batch-remove resin canal cells or preparation defects.
     - **6 - Edit rings**: Nudge boundaries (<kbd>Ctrl</kbd>+Arrows), add missing rings, or curate wedging rings.
-    - **7 - Visual cross-dating**: Verify ring counts and synchronize calendar dating against master chronologies.
+    - **7 - Visual crossdating**: Verify ring counts and synchronize calendar dating against master chronologies.
 4. Click **Save** in **8 - Save cells & rings editing** to persist curated layers.
 
 ---
@@ -295,8 +295,8 @@ flowchart TD
 1. Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> to return to the **Batch Operations Group**.
 2. In **9B - Batch measure & update**:
     - Check **Measure Cells** and **Measure Rings**.
-    - Each sample is saved as **Save** saves an open image: the measurement tables and `.cwt.json` are written, and the annotated images (`.annotated.jpg`) and reference plots (`.xdated_series.jpg`) are redrawn when they are out of date, so they always match the measurements.
-    - **Reference Plot Auto-Generation**: ROXAS AI automatically searches upwards through the directory tree for cross-dating files and matches sample stems to reference chronologies (or uses the validated `reference_series` in metadata).
+    - Each sample is saved as **Save** saves an open image: the measurement tables and `.cwt.json` are written, and the annotated images (`.annotated.jpg`) and crossdating plots (`.xdated_series.jpg`) are redrawn when they are out of date, so they always match the measurements.
+    - **Crossdating Plot Auto-Generation**: ROXAS AI automatically searches upwards through the directory tree for crossdating files and matches sample stems to reference chronologies (or uses the validated `reference_series` in metadata).
 3. Click **Measure & Update**.
 4. The batch engine executes across all samples, writing `.cells_data.csv`, `.rings_data.csv`, `.cwt.json`, `.annotated.jpg`, and `.xdated_series.jpg` directly to each sample folder.
 

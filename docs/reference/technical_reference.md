@@ -15,7 +15,7 @@ ROXAS AI uses a fixed naming convention to organize analysis data: each file of 
 - **`.cells.png`**: A label image produced by the deep-learning cell segmentation model ([Segmentation Models](segmentation_models.md)) where each pixel value corresponds to a unique cell ID (CID).
 - **`.rings.svg`**: The tree-ring boundaries found by the deep-learning ring boundary segmentation model ([Segmentation Models](segmentation_models.md)) or drawn in the rings editor: one polyline per boundary (x = column, y = row, 3 decimals) in an SVG the size of the scan. The ring years are not stored here: they are counted back from `rings_outmost_complete_year` in the metadata.
 - **`.annotated.jpg`**: A visualization of the scan with ring boundaries and year labels overlaid for quick review. It is redrawn when an image whose cells, rings or outermost year changed is saved (8), and by batch segmentation and measurement (3B/9B).
-- **`.xdated_series.jpg`**: The xDating plot: the sample's ring widths, as dated, against its reference series (needs measured rings and a cross-dating file). It is redrawn on Save (8) and by 9B when the rings, the outermost year, the reference series or the cross-dating files changed.
+- **`.xdated_series.jpg`**: The xDating plot: the sample's ring widths, as dated, against its reference series (needs measured rings and a crossdating file). It is redrawn on Save (8) and by 9B when the rings, the outermost year, the reference series or the crossdating files changed.
 
 ### Data & Metadata Files
 - **`.metadata.json`**: A comprehensive JSON file containing sample information, imaging parameters, and all processing thresholds required to reproduce the analysis.
@@ -453,7 +453,7 @@ The metadata file ensures traceability and reproducibility of your analysis. It 
 - **`sample_type`**: The type of wood (i.e., `conifer` or `angiosperm`; note that the `angiosperm` analysis is not implemented yet).
 - **`meas_geometry`**: The measurement layout (i.e., `linear` or `circular`; note that the `circular` analysis is not implemented yet).
 - **`rings_outmost_complete_year`**: The calendar year assigned to the most recent complete tree ring.
-- **`reference_series`**: The cross-dating reference series used (or `NA` if none).
+- **`reference_series`**: The crossdating reference series used (or `NA` if none).
 
 ### 2. Imaging & Spatial Metadata
 - **`spatial_resolution`**: The conversion factor from pixels to micrometers ($\text{px}/\mu\text{m}$). This is critical for all subsequent physical measurements.
@@ -463,7 +463,7 @@ The metadata file ensures traceability and reproducibility of your analysis. It 
 
 ### 3. Processing & Traceability
 - **`sw_version`**: The exact version of ROXAS AI used for the analysis.
-- **`files_version`**: The version of ROXAS AI that last wrote the metadata file, written with every save. From `0.2.3` on, it tells that the sample's files have today's layout; samples without it (or with an older one) were written by an older version and are converted ([Converting Projects from Older Versions](../user_guide/widgets.md#converting-projects-from-older-versions)).
+- **`files_version`**: The version of ROXAS AI that last wrote the metadata file, written with every save. From `0.2.3` on, it tells that the sample's files have today's layout; samples without it (or with an older one) were written by an older version and are converted ([Converting Projects from Older Versions](../user_guide/project_directory.md#converting-projects-from-older-versions)).
 - **`meas_by`**: The username or system identifier that ran the measurement analysis.
 - **`cells_segmentation_model`** & **`rings_segmentation_model`**: The specific AI model filenames (`.pth` / `.pt`) used for detection.
 - **`cells_decay_model`**: The decay model filename if **Use decay analysis** left out the cells touching decayed wood, `null` otherwise.
@@ -471,7 +471,7 @@ The metadata file ensures traceability and reproducibility of your analysis. It 
 - **`built_from`**: For each file made from other data, the fingerprints (SHA-1) of what it was made from when it was made, by file name:
     - `cells`, `rings`: the scan, recorded by segmentation;
     - `cells_table`, `cwt`, `rings_table`: the cells, the rings, `spatial_resolution` and `sample_type`, recorded by measuring;
-    - `annotated_image`: the scan, cells, rings and outermost year; `reference_plot`: the rings, outermost year, reference series, spatial resolution and the cross-dating files (`crossdating`: the names and contents of the files found for the sample), recorded by Save when it draws them (also when it can't, e.g. without a cross-dating file).
+    - `annotated_image`: the scan, cells, rings and outermost year; `reference_plot`: the rings, outermost year, reference series, spatial resolution and the crossdating files (`crossdating`: the names and contents of the files found for the sample), recorded by Save when it draws them (also when it can't, e.g. without a crossdating file).
 
     When the image is opened or changes, the current fingerprints are compared with these: a difference marks the file out of date ([8 - Save Cells & Rings Editing](../user_guide/manual_editing.md#8-save-cells-rings-editing): red for data files, which are kept as they are until made again; yellow for overview images, which Save redraws). A file without a record (made before this key existed) is out of date: an overview image is redrawn on the next save, a data file is red until made again (older projects are converted first, which records them). Rings drawn from scratch in the rings editor are recorded as made from the scan. An overview image drawn without the cells or the rings is redrawn once the image has them.
     - The scan fingerprint covers its decoded pixels; the cells fingerprint which pixels are cells (the image size and the cell mask); the rings fingerprint the boundary points as `<sample>.rings.svg` stores them (3 decimals), not the ring years. The tables' and CWT's fingerprints cover their file bytes. All are therefore the same after saving and reopening; a change of the outermost year alone renumbers the tables instead.
