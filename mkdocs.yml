@@ -75,11 +75,29 @@ nav:
   - Home: index.md
   - Getting Started:
       - Installation: getting_started/installation.md
+      - Quickstart: getting_started/quickstart.md
   - User Guide:
-      - Widgets: user_guide/widgets.md
+      - Overview: user_guide/widgets.md
+      - Project Directory: user_guide/project_directory.md
+      - Batch Operations: user_guide/batch_operations.md
+      - Manual Editing: user_guide/manual_editing.md
+      - Visual Crossdating: user_guide/crossdating.md
+      - Settings: user_guide/settings.md
   - Tutorials:
       - Workflows: tutorials/workflows.md
   - Reference:
-      - Technical Reference: reference/technical_reference.md
+      - Output Variables: reference/output_variables.md
+      - Measurement Methods: reference/measurement_methods.md
+      - Files & Folders: reference/files_and_folders.md
       - Segmentation Models: reference/segmentation_models.md
       - Shortcuts: reference/shortcuts.md
+  - In Depth:
+      - Overview: developer/index.md
+      - Widgets & Groups: developer/widgets_and_groups.md
+      - Saving & Traceability: developer/saving_and_traceability.md
+      - File Formats: developer/file_formats.md
+      - Crossdating Internals: developer/crossdating_internals.md
+      - Models & Assets: developer/models_and_assets.md
+      - Settings Schema: developer/settings_schema.md
+      - Legacy Project Conversion: developer/legacy_conversion.md
+      - Contributing: developer/contributing.md

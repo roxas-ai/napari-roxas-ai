@@ -2,7 +2,7 @@
 
 **ROXAS AI** is an **open-source, Python-based** tool designed to streamline quantitative wood anatomy (QWA) and dendrochronology research. Built as an extensible plugin for the [napari](https://napari.org) multi-dimensional image viewer, it enables researchers to efficiently extract anatomical traits and establish high-resolution time series of cell measurements within dated tree rings.
 
-Currently optimized for **linear conifer anatomies** (with **linear angiosperm anatomies** currently in development), ROXAS AI provides an end-to-end workflow—from automated image segmentation to visual cross-dating—on **Windows, macOS, and Linux**.
+Currently optimized for **linear conifer anatomies** (with **linear angiosperm anatomies** currently in development), ROXAS AI provides an end-to-end workflow—from automated image segmentation to visual crossdating—on **Windows, macOS, and Linux**.
 
 ---
 
@@ -34,7 +34,7 @@ ROXAS AI was developed to modernize and expand upon the foundations of the [clas
 
     ---
 
-    Combines batch preparation, interactive raster/vector curation, visual cross-dating, and trait extraction into a streamlined, user-friendly interface.
+    Combines batch preparation, interactive raster/vector curation, visual crossdating, and trait extraction into a streamlined, user-friendly interface.
 
 </div>
 
@@ -47,7 +47,7 @@ ROXAS AI guides you through an end-to-end pipeline from raw wood cross-section i
 ```mermaid
 flowchart TD
     A["<b>1. Prepare Images</b><br/>Standardize files & metadata"] --> B["<b>2. AI Segmentation</b><br/>Detect cells & ring boundaries"]
-    B --> C["<b>3. Interactive Curation</b><br/>Review & cross-date rings"]
+    B --> C["<b>3. Interactive Curation</b><br/>Review & crossdate rings"]
     C --> D["<b>4. Trait Measurement</b><br/>Export CSV tables & plots"]
 ```
 
@@ -63,25 +63,31 @@ Explore the sections below to get started:
 
     ---
 
-    Installation instructions via Conda or pip, hardware acceleration setup, and how to launch the plugin.
+    Installation instructions via Conda or pip, hardware acceleration setup, how to launch the plugin, and a [5-minute Quickstart](getting_started/quickstart.md).
 
 -   :material-widgets: **[User Guide](user_guide/widgets.md)**
 
     ---
 
-    Detailed walkthrough of the workflow widgets, editing tools, visual cross-dating, and settings.
+    The widget groups for [batch operations](user_guide/batch_operations.md) and [manual editing](user_guide/manual_editing.md), [visual crossdating](user_guide/crossdating.md), and [settings](user_guide/settings.md).
 
 -   :material-book-open-page-variant: **[Tutorials](tutorials/workflows.md)**
 
     ---
 
-    Step-by-step guides covering single-sample analysis and high-throughput batch processing pipelines.
+    Step-by-step guides covering single-image analysis and high-throughput batch processing pipelines.
 
--   :material-code-json: **[Reference](reference/technical_reference.md)**
+-   :material-code-json: **[Reference](reference/output_variables.md)**
 
     ---
 
-    Technical specifications, output variables, [deep-learning models](reference/segmentation_models.md), and [shortcuts](reference/shortcuts.md).
+    [Output variables](reference/output_variables.md), [measurement methods](reference/measurement_methods.md), [files & folders](reference/files_and_folders.md), [deep-learning models](reference/segmentation_models.md), and [shortcuts](reference/shortcuts.md).
+
+-   :material-cog-outline: **[In Depth](developer/index.md)**
+
+    ---
+
+    How ROXAS AI works internally, for interested users and developers: widget mechanisms, file formats, the full settings schema, and contributing.
 
 </div>
 
@@ -91,12 +97,12 @@ Explore the sections below to get started:
 
 If you use **ROXAS AI** in your research, please cite the following publications:
 
-1. **Katzenmaier, M., Peters, R. L., & von Arx, G. (2025).**
-   *Deep learning for automated tree-ring boundary detection in linear conifer wood anatomy.* Frontiers in Plant Science, 16:1516635.
+1. **Katzenmaier, M., Garnot, V. S. F., Wegner, J. D., & von Arx, G. (2025).**
+   *Towards ROXAS AI: automatic multi-species ring boundaries segmentation as regression in anatomical images.* Frontiers in Plant Science, 16, 1516635.
    [doi:10.3389/fpls.2025.1516635](https://doi.org/10.3389/fpls.2025.1516635)
 
-2. **Katzenmaier, M., Peters, R. L., & von Arx, G. (2023).**
-   *Linear conifer cell segmentation using deep convolutional neural networks.* Dendrochronologia, 81:126126.
+2. **Katzenmaier, M., Sainte Fare Garnot, V., Björklund, J., Schneider, L., Wegner, J. D., & von Arx, G. (2023).**
+   *Towards ROXAS AI: deep learning for faster and more accurate conifer cell analysis.* Dendrochronologia, 81, 126126.
    [doi:10.1016/j.dendro.2023.126126](https://doi.org/10.1016/j.dendro.2023.126126)
 
 3. **von Arx, G., & Carrer, M. (2014).**
