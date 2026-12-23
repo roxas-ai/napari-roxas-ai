@@ -1,0 +1,2518 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Comprehensive documentation for ROXAS AI (napari-roxas-ai), an open-source deep-learning quantitative wood anatomy (QWA) and dendrochronology analysis toolkit for napari.">
+      
+      
+        <meta name="author" content="The WSL Dendrosciences Group">
+      
+      
+        <link rel="canonical" href="https://roxas-ai.github.io/napari-roxas-ai/developer/settings_schema/">
+      
+      
+        <link rel="prev" href="../models_and_assets/">
+      
+      
+        <link rel="next" href="../legacy_conversion/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/logo.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Settings Schema - ROXAS AI</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="red" data-md-color-accent="red">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#settings-schema-settingsjson" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="ROXAS AI" class="md-header__button md-logo" aria-label="ROXAS AI" data-md-component="logo">
+      
+  <img src="../../assets/logo.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ROXAS AI
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Settings Schema
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="red" data-md-color-accent="red" aria-label="Switch to dark mode" type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="red" data-md-color-accent="red" aria-label="Switch to light mode" type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/roxas-ai/napari-roxas-ai" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    roxas-ai/napari-roxas-ai
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../getting_started/installation/" class="md-tabs__link">
+          
+  
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../user_guide/widgets/" class="md-tabs__link">
+          
+  
+  
+  User Guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../tutorials/workflows/" class="md-tabs__link">
+          
+  
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/output_variables/" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+          
+  
+  
+  In Depth
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="ROXAS AI" class="md-nav__button md-logo" aria-label="ROXAS AI" data-md-component="logo">
+      
+  <img src="../../assets/logo.png" alt="logo">
+
+    </a>
+    ROXAS AI
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/roxas-ai/napari-roxas-ai" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    roxas-ai/napari-roxas-ai
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2">
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting_started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting_started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3">
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Guide
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User Guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/widgets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/project_directory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project Directory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/batch_operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Batch Operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/manual_editing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Manual Editing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/crossdating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visual Crossdating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4">
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5">
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/output_variables/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Output Variables
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/measurement_methods/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measurement Methods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/files_and_folders/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Files &amp; Folders
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/segmentation_models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Segmentation Models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/shortcuts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked="">
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    In Depth
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    In Depth
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../widgets_and_groups/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Widgets &amp; Groups
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../saving_and_traceability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Saving &amp; Traceability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../file_formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    File Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../crossdating_internals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crossdating Internals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../models_and_assets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Models &amp; Assets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Settings Schema
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Settings Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#sources-in-the-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sources in the Code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The File
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keys
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Keys">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#project_directory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        project_directory
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#samples_metadatafields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        samples_metadata.fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#assets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        assets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#processing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        processing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vectorization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        vectorization
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rasterization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        rasterization
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#measurements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        measurements
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cwt_visualization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        cwt_visualization
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#annotated_image" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        annotated_image
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#loading-upgrading-and-saving" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Loading, Upgrading and Saving
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Loading, Upgrading and Saving">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#obsolete-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Obsolete Keys
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#change-notification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change Notification
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-settings-widget-zz" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Settings Widget (ZZ)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#planned-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Planned Changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../legacy_conversion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy Project Conversion
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#sources-in-the-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sources in the Code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The File
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keys
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Keys">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#project_directory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        project_directory
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#samples_metadatafields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        samples_metadata.fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#assets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        assets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#processing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        processing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vectorization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        vectorization
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rasterization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        rasterization
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#measurements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        measurements
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cwt_visualization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        cwt_visualization
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#annotated_image" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        annotated_image
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#loading-upgrading-and-saving" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Loading, Upgrading and Saving
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Loading, Upgrading and Saving">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#obsolete-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Obsolete Keys
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#change-notification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change Notification
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-settings-widget-zz" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Settings Widget (ZZ)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#planned-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Planned Changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="settings-schema-settingsjson">Settings Schema (<code>settings.json</code>)<a class="headerlink" href="#settings-schema-settingsjson" title="Permanent link">¶</a></h1>
+<p>This page documents every key of <code>settings.json</code>, how the file is read, upgraded and written, and how the <strong>ZZ – Settings</strong> widget edits it. It describes the <strong>current behaviour</strong>. Which settings users are meant to change is decided in a separate settings branch; see <a href="#planned-changes">Planned Changes</a>.</p>
+<p>For the settings users are expected to change, and what they mean for their results, see the user page <a href="../../user_guide/settings/">Settings</a>. The scientific meaning of the measurement parameters is documented once, in <a href="../../reference/measurement_methods/">Measurement Methods</a>.</p>
+<h2 id="sources-in-the-code">Sources in the Code<a class="headerlink" href="#sources-in-the-code" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">What</th>
+<th style="text-align: left;">Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Keys and default values (single source of truth)</td>
+<td style="text-align: left;"><code>DEFAULT_SETTINGS</code> in <code>_settings/_settings_manager.py</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Float step and decimals per key</td>
+<td style="text-align: left;"><code>FLOAT_SETTING_SPECS</code> in <code>_settings/_settings_manager.py</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Hint text per key (tooltip and info icon)</td>
+<td style="text-align: left;"><code>SETTING_HINTS</code> in <code>_settings/_settings_widget.py</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Float ranges and integer ranges per key</td>
+<td style="text-align: left;"><code>FLOAT_SETTING_RANGES</code>, <code>INT_SETTING_SPECS</code> in <code>_settings/_settings_widget.py</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Reading, upgrading, saving, listeners</td>
+<td style="text-align: left;"><code>SettingsManager</code> (singleton) in <code>_settings/_settings_manager.py</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Settings widget</td>
+<td style="text-align: left;"><code>SettingsWidget</code>, <code>SettingsForm</code> in <code>_settings/_settings_widget.py</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-file">The File<a class="headerlink" href="#the-file" title="Permanent link">¶</a></h2>
+<ul>
+<li><strong>Location:</strong> <code>settings.json</code> in the installed package's <code>_settings</code> folder (<code>SettingsManager.settings_file</code>). It survives <code>pip uninstall</code>, so a file written by any older version can be found under a new install.</li>
+<li><strong>Encoding:</strong> read as <code>utf-8-sig</code> (a byte order mark added by Windows editors is accepted); written as UTF-8 without a BOM. <code>json.dump</code> escapes non-ASCII characters, so the file is pure ASCII.</li>
+<li><strong>Format:</strong> JSON, indented by 4 spaces. Floats are rounded before saving (<code>sanitize_settings_floats</code>): to the decimals in <code>FLOAT_SETTING_SPECS</code>, to a metadata field's own <code>decimals</code> for its <code>default</code>, otherwise to 4 decimals.</li>
+</ul>
+<h2 id="keys">Keys<a class="headerlink" href="#keys" title="Permanent link">¶</a></h2>
+<p>The <strong>User</strong> column marks the keys documented on the user <a href="../../user_guide/settings/">Settings</a> page. All other keys are internal: they are documented here only and should not be changed by users.</p>
+<h3 id="project_directory"><code>project_directory</code><a class="headerlink" href="#project_directory" title="Permanent link">¶</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Key</th>
+<th style="text-align: left;">Default</th>
+<th style="text-align: left;">Used by</th>
+<th style="text-align: left;">User</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>project_directory</code></td>
+<td style="text-align: left;"><code>null</code></td>
+<td style="text-align: left;">All widgets that work in the project; the legacy-project check</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Set by <strong>0 – Define project directory</strong> (<code>open_project_directory_dialog</code>) and by the <strong>Project Directory</strong> buttons in 1, 3B and 9B, all through <code>SettingsManager.set</code>.</li>
+<li>Widgets keep in sync through <code>add_listener("project_directory", …)</code>; the Settings widget listens too, so its text field shows a directory chosen elsewhere (otherwise the next <strong>Apply</strong> would write the old one back).</li>
+<li>At startup, <code>_load_settings</code> checks the path with <code>_is_accessible_directory</code> (existing directory, read and execute permission; write permission is not checked). An inaccessible path is reported (console, <code>RuntimeWarning</code>, napari warning) and reset to <code>null</code>. No listener is called at that point.</li>
+<li>In the Settings widget it is an ordinary text field; an empty field is stored as <code>null</code>. A typed path is not validated on <strong>Apply</strong> (see <a href="#planned-changes">Planned Changes</a>).</li>
+<li>Changing it triggers the <a href="../legacy_conversion/">legacy project check</a>.</li>
+</ul>
+<h3 id="samples_metadatafields"><code>samples_metadata.fields</code><a class="headerlink" href="#samples_metadatafields" title="Permanent link">¶</a></h3>
+<p>The definition of the metadata dialog of <strong>1 – Prepare project images</strong> (<code>MetadataDialog</code>). Each entry is one field; its <code>id</code> becomes the key in every <code>&lt;sample&gt;.metadata.json</code>.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"><code>id</code></th>
+<th style="text-align: left;"><code>label</code></th>
+<th style="text-align: left;"><code>widget_type</code></th>
+<th style="text-align: left;">Other properties</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>sample_name</code></td>
+<td style="text-align: left;">Name</td>
+<td style="text-align: left;"><code>QLineEdit</code></td>
+<td style="text-align: left;"><code>read_only: true</code>, <code>required: true</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>sample_type</code></td>
+<td style="text-align: left;">Type</td>
+<td style="text-align: left;"><code>QComboBox</code></td>
+<td style="text-align: left;"><code>items: ["conifer", "angiosperm"]</code>, <code>editable: true</code>, <code>required: true</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>meas_geometry</code></td>
+<td style="text-align: left;">Geometry</td>
+<td style="text-align: left;"><code>QComboBox</code></td>
+<td style="text-align: left;"><code>items: ["linear", "circular"]</code>, <code>editable: true</code>, <code>required: true</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>spatial_resolution</code></td>
+<td style="text-align: left;">Spatial Resolution (px/µm)</td>
+<td style="text-align: left;"><code>QDoubleSpinBox</code></td>
+<td style="text-align: left;"><code>default: 2.267574</code>, <code>min: 0.001</code>, <code>max: 1000.0</code>, <code>step: 0.1</code>, <code>decimals: 6</code>, <code>required: true</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>rings_outmost_complete_year</code></td>
+<td style="text-align: left;">Outmost Complete Ring Year</td>
+<td style="text-align: left;"><code>QSpinBox</code></td>
+<td style="text-align: left;"><code>default: 9999</code>, <code>min: -1000000</code>, <code>max: 9999</code>, <code>special_value_text: "Not set"</code>, <code>required: true</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>User-facing parts:</strong> only the two <code>default</code> values (default spatial resolution, default outmost complete ring year). The dialog pre-fills them. Detection (3A and 3B) also uses the <code>rings_outmost_complete_year</code> default when an image has no year yet.</li>
+<li><strong>Internal parts:</strong> everything else.<ul>
+<li>The field ids are file-format keys. Changing them breaks the link between the settings and the metadata files.</li>
+<li>The <code>sample_type</code> and <code>meas_geometry</code> item lists drive the measurements. For example, the vessel-grouping metrics depend on the sample type. A value the code does not know gives wrong or empty results. Both combo boxes are currently <code>editable: true</code>, so users can type a value that is not in the list.</li>
+</ul>
+</li>
+<li><strong>Settings widget:</strong> the list is shown as one collapsible section per field. Field properties can be edited, but fields cannot be added, removed or renamed; <code>id</code> is read-only (<code>_build_item_list</code>). Renaming would not work anyway: the upgrade restores the default field under its original id and keeps the renamed one as an extra field.</li>
+<li><strong>User-defined fields:</strong> fields whose id is not a metadata <code>Key</code> are kept at the end of the list on upgrade and are stored with each sample (<code>custom_field_ids</code>, <code>SampleMetadata.custom</code>).</li>
+<li>A commented-out <code>sample_stem_path</code> field in <code>DEFAULT_SETTINGS</code> is reserved for a future version; it is not active.</li>
+</ul>
+<h3 id="assets"><code>assets</code><a class="headerlink" href="#assets" title="Permanent link">¶</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Key</th>
+<th style="text-align: left;">Default</th>
+<th style="text-align: left;">Used by</th>
+<th style="text-align: left;">User</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>download_url</code></td>
+<td style="text-align: left;"><code>https://huggingface.co/roxas-ai/napari-roxas-ai/resolve/{archive}/{version}/{archive}.zip</code></td>
+<td style="text-align: left;"><code>_assets_files/_download.py</code> (<code>DOWNLOAD_URL_SETTING</code>)</td>
+<td style="text-align: left;">–</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>{version}</code> is replaced with the plugin version and <code>{archive}</code> with the archive name, for example <code>cells_models</code>, <code>rings_models</code>, <code>decay_models</code> or <code>sample_data</code>.</li>
+<li><strong>Why internal:</strong> this is infrastructure; users never need to change it.</li>
+</ul>
+<h3 id="processing"><code>processing</code><a class="headerlink" href="#processing" title="Permanent link">¶</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Key</th>
+<th style="text-align: left;">Default</th>
+<th style="text-align: left;">Used by</th>
+<th style="text-align: left;">User</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>try_to_use_gpu</code></td>
+<td style="text-align: left;"><code>false</code></td>
+<td style="text-align: left;">3A and 3B: passed to <code>load_cells_model</code>, <code>load_decay_model</code>, <code>load_rings_model</code> (<code>select_torch_device</code>)</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>try_to_use_autocast</code></td>
+<td style="text-align: left;"><code>false</code></td>
+<td style="text-align: left;"><strong>Not read</strong> by the current code</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>With <code>try_to_use_gpu</code>, the models run on a CUDA, Apple Silicon (MPS) or Intel (XPU) device when one is available, otherwise on the CPU.</li>
+<li>Mixed precision (autocast) is chosen without <code>try_to_use_autocast</code>:<ul>
+<li><strong>cells and decay models:</strong> by the model bundle itself when its device is set;</li>
+<li><strong>rings model:</strong> when autocast is available for the device, <code>try_to_use_gpu</code> is on and the device is not the CPU (<code>load_rings_model</code>).</li>
+</ul>
+</li>
+<li>So <code>try_to_use_autocast</code> currently has no effect. The user page lists it with this note.</li>
+</ul>
+<h3 id="vectorization"><code>vectorization</code><a class="headerlink" href="#vectorization" title="Permanent link">¶</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Key</th>
+<th style="text-align: left;">Default</th>
+<th style="text-align: left;">Used by</th>
+<th style="text-align: left;">User</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>cells_tolerance</code></td>
+<td style="text-align: left;"><code>1</code></td>
+<td style="text-align: left;">5 – Edit cells, Vector mode (<code>vectorize_cells</code>)</td>
+<td style="text-align: left;">Advanced</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>cells_edge_width</code></td>
+<td style="text-align: left;"><code>5</code></td>
+<td style="text-align: left;">Cells Modification layer (Vector mode)</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>cells_edge_color</code></td>
+<td style="text-align: left;"><code>"blue"</code></td>
+<td style="text-align: left;">Cells Modification layer (Vector mode)</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>cells_face_color</code></td>
+<td style="text-align: left;"><code>"cyan"</code></td>
+<td style="text-align: left;">Cells Modification layer (Vector mode); also the working layer in Raster mode</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>rings_tolerance</code></td>
+<td style="text-align: left;"><code>5</code></td>
+<td style="text-align: left;">6 – Edit rings (<code>cv2.approxPolyDP</code>, only when &gt; 0)</td>
+<td style="text-align: left;">Advanced</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>rings_edge_width</code></td>
+<td style="text-align: left;"><code>7</code></td>
+<td style="text-align: left;">Rings Modification layer</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>rings_edge_color</code></td>
+<td style="text-align: left;"><code>"black"</code></td>
+<td style="text-align: left;">Rings Modification layer</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>rerun_interactive_edge_color</code></td>
+<td style="text-align: left;"><code>"lime"</code></td>
+<td style="text-align: left;"><strong>Not used</strong></td>
+<td style="text-align: left;">–</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Tolerances:</strong> maximum deviation in pixels when outlines are simplified as vector editing starts. <code>0</code> means no simplification.<ul>
+<li><strong>Cells:</strong> every cell polygon is simplified. On <strong>Apply</strong>, all polygons, including unedited ones, are rasterized into a new cells mask (<code>_apply_cells_geometries</code>).</li>
+<li><strong>Rings:</strong> every boundary is simplified before it is shown in the Rings Modification layer, and is stored in that form on <strong>Apply</strong>.</li>
+<li>So a vector editing session can slightly change the saved geometry, and with it the measurements.</li>
+</ul>
+</li>
+<li><strong>Not affected:</strong> the separate cells vectorization tool (<code>_conversion/_cells_vectorization_widget.py</code>) has its own tolerance controls and does not read these settings.</li>
+</ul>
+<h3 id="rasterization"><code>rasterization</code><a class="headerlink" href="#rasterization" title="Permanent link">¶</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Key</th>
+<th style="text-align: left;">Default</th>
+<th style="text-align: left;">Used by</th>
+<th style="text-align: left;">User</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>uncomplete_ring_value</code></td>
+<td style="text-align: left;"><code>-1</code></td>
+<td style="text-align: left;"><code>rasterize_rings</code> (<code>_utils/_rings_geometry.py</code>), <code>make_rings_colormap</code> (<code>_utils/_colormap_utils.py</code>)</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>uncomplete_ring_color</code></td>
+<td style="text-align: left;"><code>"red"</code></td>
+<td style="text-align: left;"><code>make_rings_colormap</code></td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>rings_color_sequence</code></td>
+<td style="text-align: left;"><code>["blue", "green", "yellow", "purple", "orange", "cyan", "brown", "pink", "gray", "lime"]</code></td>
+<td style="text-align: left;"><code>make_rings_colormap</code>: assigned cyclically to the ring years</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>cells_color</code></td>
+<td style="text-align: left;"><code>"lime"</code></td>
+<td style="text-align: left;"><code>make_binary_labels_colormap</code>: colour of the cells layer</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>uncomplete_ring_value</code> is the raster value of the incomplete ring and of disabled rings. All other rings are filled with their year.</li>
+<li><strong>Why internal:</strong> years can go down to -1,000,000, so a value chosen by a user could clash with a real ring year.</li>
+</ul>
+<h3 id="measurements"><code>measurements</code><a class="headerlink" href="#measurements" title="Permanent link">¶</a></h3>
+<p>Read by <strong>9A</strong> (<code>SingleSampleMeasurementsWidget._run_analysis</code>) and <strong>9B</strong> (<code>BatchSampleMeasurementsWidget._run_analysis</code>) each time a measurement starts, and passed to <code>SampleAnalyzer</code> (<code>_measurements/_sample_measurer.py</code>). The <strong>Check Settings</strong> button of 9A and 9B opens the Settings widget at this section (<code>SettingsWidget.open_floating(..., section_name="measurements")</code>).</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Key</th>
+<th style="text-align: left;">Default</th>
+<th style="text-align: left;">Meaning (see Reference)</th>
+<th style="text-align: left;">Recorded in metadata</th>
+<th style="text-align: left;">User</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>cluster_dbl_cwt_threshold</code></td>
+<td style="text-align: left;"><code>3.0</code></td>
+<td style="text-align: left;"><a href="../../reference/measurement_methods/#vessel-grouping-metrics-rvgi-rvsf-rgsgv">Vessel grouping</a></td>
+<td style="text-align: left;">yes</td>
+<td style="text-align: left;">Advanced</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>cells_smoothing_kernel_size</code></td>
+<td style="text-align: left;"><code>1</code></td>
+<td style="text-align: left;"><a href="../../reference/measurement_methods/#cell-wall-identification-algorithm">Cell wall identification</a>; <code>1</code> disables smoothing</td>
+<td style="text-align: left;">no</td>
+<td style="text-align: left;">Advanced</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>relwidth_cwt_integration</code></td>
+<td style="text-align: left;"><code>0.75</code></td>
+<td style="text-align: left;"><a href="../../reference/measurement_methods/#1-wall-definitions-measurement-integration">Wall definitions &amp; integration</a></td>
+<td style="text-align: left;">yes</td>
+<td style="text-align: left;">Advanced</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>cells_tangential_angle</code></td>
+<td style="text-align: left;"><code>0.0</code></td>
+<td style="text-align: left;">Image angle in degrees, clockwise; the radial direction is this angle minus 90°</td>
+<td style="text-align: left;">no</td>
+<td style="text-align: left;">Advanced</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>lower_limit_cwt_iqr_multiplier</code></td>
+<td style="text-align: left;"><code>1.5</code></td>
+<td style="text-align: left;"><a href="../../reference/measurement_methods/#2-global-iqr-distribution-filter">Global IQR filter</a></td>
+<td style="text-align: left;">yes</td>
+<td style="text-align: left;">Advanced</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>upper_limit_cwt_iqr_multiplier</code></td>
+<td style="text-align: left;"><code>3.0</code></td>
+<td style="text-align: left;"><a href="../../reference/measurement_methods/#2-global-iqr-distribution-filter">Global IQR filter</a></td>
+<td style="text-align: left;">yes</td>
+<td style="text-align: left;">Advanced</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>opposite_cwt_ratio_limit</code></td>
+<td style="text-align: left;"><code>1.5</code></td>
+<td style="text-align: left;"><a href="../../reference/measurement_methods/#3-opposite-wall-ratio-filter">Opposite wall ratio filter</a></td>
+<td style="text-align: left;">yes</td>
+<td style="text-align: left;">Advanced</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>opposite_cwt_percentile_exception</code></td>
+<td style="text-align: left;"><code>0.6</code></td>
+<td style="text-align: left;"><a href="../../reference/measurement_methods/#3-opposite-wall-ratio-filter">Opposite wall ratio filter</a>; range 0–1 in the widget, a value &gt; 1 is read as a percentage</td>
+<td style="text-align: left;">yes</td>
+<td style="text-align: left;">Advanced</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>adjacent_cwt_ratio_limit</code></td>
+<td style="text-align: left;"><code>3.0</code></td>
+<td style="text-align: left;"><a href="../../reference/measurement_methods/#4-adjacent-wall-ratio-filter">Adjacent wall ratio filter</a></td>
+<td style="text-align: left;">yes</td>
+<td style="text-align: left;">Advanced</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Recorded in metadata:</strong> the seven keys in <code>MEASUREMENT_PARAMETERS</code> (<code>_workspace/keys.py</code>). They are written to the sample's metadata when the cells are measured (<code>measure</code> in <code>_measurements/_operations.py</code>), so a run can be reproduced. <code>cells_smoothing_kernel_size</code>, <code>cells_tangential_angle</code> and the CWT <code>sample_interval</code> are not recorded.</li>
+<li><strong>Not traced as inputs:</strong> these parameters are not part of the <code>built_from</code> record (see <a href="../saving_and_traceability/">Saving &amp; Traceability</a>). Changing them therefore does not mark existing tables as out of date.</li>
+</ul>
+<h3 id="cwt_visualization"><code>cwt_visualization</code><a class="headerlink" href="#cwt_visualization" title="Permanent link">¶</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Key</th>
+<th style="text-align: left;">Default</th>
+<th style="text-align: left;">Used by</th>
+<th style="text-align: left;">User</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>enabled</code></td>
+<td style="text-align: left;"><code>true</code></td>
+<td style="text-align: left;"><code>CwtFile.layer_from</code>: whether the CWT circles layer is shown</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>sample_interval</code></td>
+<td style="text-align: left;"><code>25</code></td>
+<td style="text-align: left;">Measurement (9A, 9B): every N-th cell gets CWT circles in <code>&lt;sample&gt;.cwt.json</code>; range 1–10000</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>included_color</code></td>
+<td style="text-align: left;"><code>"lime"</code></td>
+<td style="text-align: left;">CWT circles layer</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>excluded_color</code></td>
+<td style="text-align: left;"><code>"red"</code></td>
+<td style="text-align: left;">CWT circles layer</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>edge_width</code></td>
+<td style="text-align: left;"><code>3.0</code></td>
+<td style="text-align: left;">CWT circles layer; range 0.5–10</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+</tbody>
+</table>
+<p><code>sample_interval</code> is applied when measuring, not when displaying: a changed value takes effect at the next cells measurement. The other keys apply when the layer is drawn.</p>
+<h3 id="annotated_image"><code>annotated_image</code><a class="headerlink" href="#annotated_image" title="Permanent link">¶</a></h3>
+<p>Read by <code>_workspace/files/annotated.py</code> when <code>&lt;sample&gt;.annotated.jpg</code> is drawn (on Save, 3B and 9B).</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Key</th>
+<th style="text-align: left;">Default</th>
+<th style="text-align: left;">Meaning</th>
+<th style="text-align: left;">User</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>cell_opacity</code></td>
+<td style="text-align: left;"><code>50</code></td>
+<td style="text-align: left;">Opacity of the cells overlay, 0–100 %</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>cell_fill_color</code></td>
+<td style="text-align: left;"><code>"yellow"</code></td>
+<td style="text-align: left;">Fill colour of the cell lumina</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>year_label_size</code></td>
+<td style="text-align: left;"><code>20</code></td>
+<td style="text-align: left;">Height of the year labels as a percentage of the mean ring width (at least 12 px)</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>scale_factor</code></td>
+<td style="text-align: left;"><code>1.0</code></td>
+<td style="text-align: left;">Scale factor of the image (1.0 = original size)</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>quality</code></td>
+<td style="text-align: left;"><code>75</code></td>
+<td style="text-align: left;">JPEG quality, 1–100</td>
+<td style="text-align: left;">Shown</td>
+</tr>
+</tbody>
+</table>
+<p>These values are not inputs of the annotated image's <code>built_from</code> record. Changing them does not redraw existing annotated images; they apply the next time an image is drawn for another reason.</p>
+<h2 id="loading-upgrading-and-saving">Loading, Upgrading and Saving<a class="headerlink" href="#loading-upgrading-and-saving" title="Permanent link">¶</a></h2>
+<ul>
+<li><strong>First start:</strong> if <code>settings.json</code> does not exist, <code>reset()</code> writes the defaults.</li>
+<li><strong>Unreadable file:</strong> if the file cannot be read or is not a JSON object, the defaults are used for the session only. The file is left untouched and the problem is reported (<code>_fall_back_to_defaults</code>), so a typo in a hand-edited file can be fixed without losing values.</li>
+<li><strong>Upgrade</strong> (<code>upgrade_settings</code>, on every load, reload and <strong>Apply</strong>):<ol>
+<li><code>_migrate_legacy_settings</code>:<ul>
+<li>removes <code>file_extensions</code> (file names are fixed in <code>_workspace/file_names.py</code>);</li>
+<li>renames <code>measurements.cells_cluster_separation_threshold</code> to <code>cluster_dbl_cwt_threshold</code> and <code>measurements.cells_integration_interval</code> to <code>relwidth_cwt_integration</code>, keeping the user's value;</li>
+<li>renames the metadata field ids <code>sample_geometry</code> to <code>meas_geometry</code> and <code>sample_scale</code> to <code>spatial_resolution</code>. Only the user's <code>default</code> is carried over; the rest of the field definition is replaced by the current one.</li>
+</ul>
+</li>
+<li><code>_merge_defaults</code> fills in every key missing from the defaults. Values the user already has are never overwritten. Lists are treated as single values (a user may shorten <code>rings_color_sequence</code>).</li>
+<li>A <code>samples_metadata</code> or <code>cwt_visualization</code> that is not an object is replaced by its default.</li>
+<li><code>_merge_metadata_fields</code> merges the field list by <code>id</code>: new default fields are inserted at their default position, existing fields keep the user's properties, and user-added fields are appended.</li>
+</ol>
+</li>
+<li>The file is written back only if the upgrade changed something.</li>
+</ul>
+<h3 id="obsolete-keys">Obsolete Keys<a class="headerlink" href="#obsolete-keys" title="Permanent link">¶</a></h3>
+<p>Keys that are not in <code>DEFAULT_SETTINGS</code> and are not removed by the migration are <strong>kept</strong> on upgrade. <code>_merge_defaults</code> keeps every key of the stored file.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Key</th>
+<th style="text-align: left;">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>file_extensions</code></td>
+<td style="text-align: left;">Removed on upgrade.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>tables</code> (<code>index_column</code>, <code>separator</code>)</td>
+<td style="text-align: left;">Obsolete, no longer read. It is currently carried over on upgrade; removal is planned in the settings branch.</td>
+</tr>
+</tbody>
+</table>
+<p>The agreed approach is to remove each known obsolete key explicitly in the migration, as is done for <code>file_extensions</code>. Unknown keys are not deleted in general, because that would remove newer keys after a downgrade.</p>
+<h2 id="change-notification">Change Notification<a class="headerlink" href="#change-notification" title="Permanent link">¶</a></h2>
+<ul>
+<li><code>add_listener(key, callback)</code> registers a callback for a top-level key. Callbacks are held weakly (<code>WeakMethod</code> or <code>weakref.ref</code>), so a widget is not kept alive by the settings.</li>
+<li><code>set</code>, <code>update</code>, <code>replace</code>, <code>reload</code> and <code>reset</code> save the file and then call the listeners of every listened key whose value changed. Each listener receives a deep copy of the new value. A failing listener is reported and skipped.</li>
+<li><strong>Apply</strong> and <strong>Reset to defaults</strong> in the Settings widget also call <code>refresh_from_settings()</code> on every open dock widget that defines it, for values a widget copied when it was built.</li>
+<li>Everything else reads its setting when it needs it, so it follows changes without a restart.</li>
+</ul>
+<h2 id="the-settings-widget-zz">The Settings Widget (ZZ)<a class="headerlink" href="#the-settings-widget-zz" title="Permanent link">¶</a></h2>
+<ul>
+<li><strong>Window:</strong> opens as a floating window (<code>make_own_dock_popup</code>, <code>column_geometry</code>) and cannot be docked into the napari sidebar. <code>SettingsWidget.open_floating</code> reuses an open instance and can focus a section; 9A and 9B use this for <strong>Check Settings</strong>.</li>
+<li><strong>Form</strong> (<code>SettingsForm</code>):<ul>
+<li>one collapsible section per object and per metadata field, with the keys in file order;</li>
+<li>top-level sections open, nested ones collapsed.</li>
+</ul>
+</li>
+<li>
+<p><strong>Editors</strong> (<code>_make_editor</code>):</p>
+<ul>
+<li>checkbox for booleans;</li>
+<li>spin box for integers (32-bit range unless specified);</li>
+<li>double spin box for floats (4–8 decimals, so values round-trip without loss);</li>
+<li>line edit for strings;</li>
+<li>empty line edit for <code>null</code>;</li>
+<li>multi-line editor for lists of strings, one entry per line;</li>
+<li>a read-only label for any other shape.</li>
+</ul>
+<p>Each editor returns the original Python type, so <strong>Apply</strong> leaves untouched values unchanged.
+- <strong>Hints:</strong> keys listed in <code>SETTING_HINTS</code> get an info icon. Its text is shown on hover and on click.
+- <strong>Filter:</strong> case-insensitive; every word must appear in a key's dotted path. A section whose own name matches shows all its keys. The number of matches is shown, and "No setting matches the filter." when there are none.
+- <strong>Buttons:</strong></p>
+</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Button</th>
+<th style="text-align: left;">Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Expand all / Collapse all</strong></td>
+<td style="text-align: left;">Opens or closes every section, nested ones included.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Apply</strong></td>
+<td style="text-align: left;"><code>SettingsManager.replace</code> with the whole form (upgrade, save, notify), then refreshes open widgets.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Reload from file</strong></td>
+<td style="text-align: left;">Re-reads the file, discarding unapplied edits. A missing or unreadable file is refused and the settings in use are kept.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Open settings.json</strong></td>
+<td style="text-align: left;">Opens the file in the system's editor (writes it first if missing). Changes saved there are picked up with <strong>Reload from file</strong>.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Reset to defaults</strong></td>
+<td style="text-align: left;">After confirmation, replaces all settings, including the project directory, with the defaults.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="planned-changes">Planned Changes<a class="headerlink" href="#planned-changes" title="Permanent link">¶</a></h2>
+<p>These changes are planned in a <strong>separate settings branch</strong>. Until it is merged, this page and the user page describe the current behaviour.</p>
+<ul>
+<li><strong>Hide the internal settings from the Settings widget:</strong><ul>
+<li>the <code>samples_metadata.fields</code> structure, except the two defaults;</li>
+<li>the <code>sample_type</code> / <code>meas_geometry</code> item lists;</li>
+<li><code>uncomplete_ring_value</code>;</li>
+<li><code>assets.download_url</code>.</li>
+</ul>
+</li>
+<li><strong>Delete</strong> <code>rerun_interactive_edge_color</code>.</li>
+<li><strong>Delete</strong> <code>processing.try_to_use_autocast</code>: remove it from <code>DEFAULT_SETTINGS</code> and from existing files in the migration. Mixed precision stays automatic when detection runs on a graphics card.</li>
+<li><strong>Remove</strong> the obsolete <code>tables</code> block in the migration.</li>
+<li><strong>New "Advanced" group:</strong> the tolerances and the measurement parameters move there.</li>
+<li><strong>Validate the project directory on Apply:</strong> a path that is not an existing, accessible folder is rejected with a clear message.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

@@ -1,0 +1,2162 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Comprehensive documentation for ROXAS AI (napari-roxas-ai), an open-source deep-learning quantitative wood anatomy (QWA) and dendrochronology analysis toolkit for napari.">
+      
+      
+        <meta name="author" content="The WSL Dendrosciences Group">
+      
+      
+        <link rel="canonical" href="https://roxas-ai.github.io/napari-roxas-ai/developer/widgets_and_groups/">
+      
+      
+        <link rel="prev" href="../">
+      
+      
+        <link rel="next" href="../saving_and_traceability/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/logo.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Widgets &amp; Groups - ROXAS AI</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="red" data-md-color-accent="red">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#widgets-groups" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="ROXAS AI" class="md-header__button md-logo" aria-label="ROXAS AI" data-md-component="logo">
+      
+  <img src="../../assets/logo.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ROXAS AI
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Widgets &amp; Groups
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="red" data-md-color-accent="red" aria-label="Switch to dark mode" type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="red" data-md-color-accent="red" aria-label="Switch to light mode" type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/roxas-ai/napari-roxas-ai" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    roxas-ai/napari-roxas-ai
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../getting_started/installation/" class="md-tabs__link">
+          
+  
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../user_guide/widgets/" class="md-tabs__link">
+          
+  
+  
+  User Guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../tutorials/workflows/" class="md-tabs__link">
+          
+  
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/output_variables/" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+          
+  
+  
+  In Depth
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="ROXAS AI" class="md-nav__button md-logo" aria-label="ROXAS AI" data-md-component="logo">
+      
+  <img src="../../assets/logo.png" alt="logo">
+
+    </a>
+    ROXAS AI
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/roxas-ai/napari-roxas-ai" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    roxas-ai/napari-roxas-ai
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2">
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting_started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting_started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3">
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Guide
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User Guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/widgets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/project_directory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project Directory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/batch_operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Batch Operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/manual_editing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Manual Editing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/crossdating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visual Crossdating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4">
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5">
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/output_variables/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Output Variables
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/measurement_methods/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measurement Methods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/files_and_folders/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Files &amp; Folders
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/segmentation_models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Segmentation Models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/shortcuts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked="">
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    In Depth
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    In Depth
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Widgets &amp; Groups
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Widgets &amp; Groups
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#launcher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Launcher
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#group-composition-and-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Group Composition and Layout
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#napari-menu-contributions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Napari Menu Contributions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#shortcut-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shortcut Installation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#project-directory-0" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Project Directory (0)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#loading-a-sample" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Loading a Sample
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#single-sample-detection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Single-Sample Detection
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cell-editing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cell Editing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ring-editing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ring Editing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#single-sample-measurement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Single-Sample Measurement
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#save-footer-and-file-lights" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Save Footer and File Lights
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#batch-operations-group" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Batch Operations Group
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Batch Operations Group">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prepare-project-images-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prepare Project Images (1)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#batch-detect-cells-rings-3b" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Batch Detect Cells &amp; Rings (3B)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#batch-measure-update-9b" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Batch Measure &amp; Update (9B)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../saving_and_traceability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Saving &amp; Traceability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../file_formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    File Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../crossdating_internals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crossdating Internals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../models_and_assets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Models &amp; Assets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings_schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Settings Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../legacy_conversion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy Project Conversion
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#launcher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Launcher
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#group-composition-and-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Group Composition and Layout
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#napari-menu-contributions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Napari Menu Contributions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#shortcut-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shortcut Installation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#project-directory-0" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Project Directory (0)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#loading-a-sample" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Loading a Sample
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#single-sample-detection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Single-Sample Detection
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cell-editing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cell Editing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ring-editing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ring Editing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#single-sample-measurement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Single-Sample Measurement
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#save-footer-and-file-lights" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Save Footer and File Lights
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#batch-operations-group" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Batch Operations Group
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Batch Operations Group">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prepare-project-images-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prepare Project Images (1)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#batch-detect-cells-rings-3b" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Batch Detect Cells &amp; Rings (3B)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#batch-measure-update-9b" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Batch Measure &amp; Update (9B)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="widgets-groups">Widgets &amp; Groups<a class="headerlink" href="#widgets-groups" title="Permanent link">¶</a></h1>
+<p>This page explains how the widget groups are assembled, how the widgets inside the Manual Editing group exchange data with the open anatomical image, and how the project directory and the Batch Operations widgets work. It describes the current behaviour of the code; planned changes are marked as such. Practical workflows are documented in <a href="../../user_guide/project_directory/">Project Directory</a>, <a href="../../user_guide/manual_editing/">Manual Editing</a>, <a href="../../user_guide/batch_operations/">Batch Operations</a> and the <a href="../../user_guide/widgets/">User Guide overview</a>. The scientific method (variables, formulas, filters) is documented only in the Reference (<a href="../../reference/output_variables/">Output Variables</a>, <a href="../../reference/measurement_methods/">Measurement Methods</a>). Visual crossdating (7) is documented in <a href="../crossdating_internals/">Crossdating Internals</a>.</p>
+<h2 id="launcher">Launcher<a class="headerlink" href="#launcher" title="Permanent link">¶</a></h2>
+<p>The <code>napari-roxas</code> command starts napari pre-configured for ROXAS AI:</p>
+<ol>
+<li><strong>Installs the shortcuts immediately</strong>: viewport navigation (<code>W</code>, <code>A</code>, <code>S</code>, <code>D</code>, <code>Q</code>, <code>E</code>) and the group shortcuts (<code>Ctrl+Shift+M</code>, <code>Ctrl+Shift+B</code>, <code>Ctrl+Shift+W</code>).</li>
+<li><strong>Docks the Manual Editing group</strong> in the right sidebar.</li>
+</ol>
+<p>When napari is started with the standard <code>napari</code> command, the shortcuts and the duplicate-prevention hooks are installed the first time any ROXAS AI widget or menu command is opened in that session.</p>
+<h2 id="group-composition-and-layout">Group Composition and Layout<a class="headerlink" href="#group-composition-and-layout" title="Permanent link">¶</a></h2>
+<p>The group definitions are in <code>src/napari_roxas_ai/shortcuts/_shortcuts.py</code>:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Group</th>
+<th style="text-align: left;">Shortcut</th>
+<th style="text-align: left;">Hosted widgets, in order</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Manual Editing</td>
+<td style="text-align: left;"><code>Ctrl+Shift+M</code></td>
+<td style="text-align: left;"><code>2/4 - Load image(s)</code>, <code>3A - Detect cells &amp; rings (individual image)</code>, <code>5 - Edit cells</code>, <code>6 - Edit rings</code>, <code>9A - Measure cells &amp; rings (individual image)</code>; footer: <code>8 - Save cells &amp; rings editing</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Batch Operations</td>
+<td style="text-align: left;"><code>Ctrl+Shift+B</code></td>
+<td style="text-align: left;"><code>1 - Prepare project images for analysis</code>, <code>3B - Batch detect cells &amp; rings</code>, <code>9B - Batch measure &amp; update</code></td>
+</tr>
+</tbody>
+</table>
+<p>Standalone widgets, not part of a group: <code>0 - Define project directory</code>, <code>7 - Visual crossdating</code> and <code>ZZ - Settings</code>.</p>
+<pre class="mermaid"><code>flowchart LR
+    subgraph Manual_Editing ["Manual Editing Group (Ctrl+Shift+M)"]
+        direction TB
+        M1["2/4 - Load Image(s)"] --&gt; M2["3A - Detect Cells &amp; Rings"]
+        M2 --&gt; M3["5 - Edit Cells"]
+        M3 --&gt; M4["6 - Edit Rings"]
+        M4 --&gt; M5["9A - Measure Cells &amp; Rings"]
+    end
+
+    subgraph Batch_Operations ["Batch Operations Group (Ctrl+Shift+B)"]
+        direction TB
+        B1["1 - Prepare Project Images"] --&gt; B2["3B - Batch Detect Cells &amp; Rings"]
+        B2 --&gt; B3["9B - Batch Measure &amp; Update"]
+    end
+
+    Cross["7 - Visual Crossdating"]
+    Settings["ZZ - Settings"]
+    ProjDir["0 - Define Project Directory"]
+
+    ProjDir -.-&gt; Manual_Editing &amp; Batch_Operations
+    Manual_Editing &lt;--&gt; Cross
+    Settings -.-&gt; Manual_Editing &amp; Batch_Operations &amp; Cross</code></pre>
+<p><code>create_manual_editing_group_widget</code> and <code>create_batch_operations_group_widget</code> construct these ordered lists. Both pass their widgets to <code>_build_group_scroll_container</code>, which creates a scroll area, adds a heading before each widget, and hosts each widget's native Qt widget. Manual Editing passes the Save widget as a footer; the helper places it below the scroll area so it remains visible while the workflow widgets scroll.</p>
+<h2 id="napari-menu-contributions">Napari Menu Contributions<a class="headerlink" href="#napari-menu-contributions" title="Permanent link">¶</a></h2>
+<p><code>src/napari_roxas_ai/napari.yaml</code> lists both group commands and the individual widget commands. The group members therefore remain launchable individually from napari's Plugins menu; the user guide recommends opening the group for the intended workflow. The manifest is unchanged by the documentation restructuring.</p>
+<p>When a group is opened, its loader closes existing dock widgets before creating the group. <code>is_widget_already_present</code> checks for a widget class both as a standalone dock and among the classes hosted by a group. If an individual widget is opened while the same class is already present, the duplicate dock is removed and the notification <code>'&lt;Widget Name&gt;' is already active in the sidebar.</code> is shown.</p>
+<h2 id="shortcut-installation">Shortcut Installation<a class="headerlink" href="#shortcut-installation" title="Permanent link">¶</a></h2>
+<p><code>install_wasd_shortcuts</code> is installed when a group is loaded. It removes napari's default bindings for <code>Q</code>, <code>W</code>, <code>E</code>, <code>A</code>, <code>S</code> and <code>D</code>, then adds:</p>
+<ul>
+<li><code>W</code>, <code>A</code>, <code>S</code>, <code>D</code> to pan the viewer; holding <code>Shift</code> pans farther.</li>
+<li>Arrow keys for the same pan directions; holding <code>Shift</code> pans farther.</li>
+<li><code>Q</code> and <code>E</code> to decrease or increase the viewer zoom.</li>
+<li><code>Ctrl+Shift+M</code> to open Manual Editing, <code>Ctrl+Shift+B</code> to open Batch Operations, and <code>Ctrl+Shift+W</code> to close all dock widgets.</li>
+</ul>
+<p>The bindings are installed once per viewer. The workflow-group shortcuts are registered with <code>viewer.bind_key</code> and open the groups in the right sidebar. Widget-scoped shortcuts (editors 5 and 6) are listed below and in the <a href="../../reference/shortcuts/">Shortcuts Reference</a>.</p>
+<h2 id="project-directory-0">Project Directory (0)<a class="headerlink" href="#project-directory-0" title="Permanent link">¶</a></h2>
+<p><code>0 - Define project directory</code> is a menu command (<code>napari.yaml</code>: <code>napari_roxas_ai:open_project_directory_dialog</code>), not a dock widget. <code>_project_directory/_project_directory_dialog.py::open_project_directory_dialog</code> opens <code>QFileDialog.getExistingDirectory</code>, starting at the current setting. On confirmation it calls <code>settings.set("project_directory", path)</code> and shows <em>Project directory set to: <path></path></em>; cancelling changes nothing. Because the function returns <code>None</code>, the package filters napari's <em>failed to process result None</em> warning for it.</p>
+<p>The same dialog is opened by the <strong>Project Directory</strong> buttons of 1, 2/4, 3B and 9B and by the legacy conversion dialog's <em>Choose another directory</em>.</p>
+<p><strong>Synchronization</strong>: <code>SettingsManager.add_listener(key, callback)</code> holds weak references per top-level key. After a change is saved, listeners receive a deep copy of the new value, only if it differs from the old one; a failing listener is printed and skipped. Widgets 1, 3B and 9B register <code>_on_project_directory_changed</code>, which updates their directory, the elided path button (<code>_elide_path</code>, at most 40 characters, full path as tooltip) and their file list. The loader (2/4) and the legacy-project check (<a href="../legacy_conversion/">Legacy Project Conversion</a>) also listen to this key.</p>
+<p><strong>Inaccessible directory at startup</strong>: <code>SettingsManager._load_settings</code> (after <code>upgrade_settings</code> and <code>sanitize_settings_floats</code>) checks the stored path with <code>_is_accessible_directory</code> (<code>Path.resolve()</code>, <code>is_dir()</code>, <code>os.access(R_OK | X_OK)</code>; <code>PermissionError</code>/<code>OSError</code> → not accessible; write access is not checked). If not accessible, it prints a <code>[settings]</code> message, issues a <code>RuntimeWarning</code>, tries <code>show_warning</code>, and resets <code>project_directory</code> to <code>None</code> (<em>Not set</em>). The file is saved only if the settings changed. This runs only when an existing settings file is read, before any listener exists, so no listener is notified.</p>
+<h2 id="loading-a-sample">Loading a Sample<a class="headerlink" href="#loading-a-sample" title="Permanent link">¶</a></h2>
+<p><code>SamplesLoadingWidget</code> lists prepared samples from the active project and opens the selected sample through the shared <code>Workspace</code>. A sample is identified relative to the project directory, so moving or renaming the project folder does not change the sample's internal file layout. The project-directory setting is observed by the loader and other widgets, keeping their directory state synchronized. A sample's metadata and associated scan, cell and ring data are loaded as the open sample; only one sample is active in a viewer. Replacing it calls the unsaved-changes guard before closing the current sample. The workspace holds sample metadata separately from the napari layers; layer visibility does not determine whether sample data are retained.</p>
+<p>The loader's list displays available samples and a progress indicator while loading. The workspace also supplies high-contrast cell and ring colormaps, the ring-year overlay and, when CWT visualization is enabled and its data are present, the CWT circles layer. These layers are refreshed from sample data rather than being part of the editor's working geometry.</p>
+<p><strong>Behaviour in detail</strong></p>
+<ul>
+<li>Samples are discovered by their <code>&lt;sample&gt;.metadata.json</code> files in the project directory.</li>
+<li><strong>Unsaved-changes guard</strong>: if the open image is saved, it is closed right away; if it has unsaved changes (or edits not applied in an editor), the user is asked to <strong>Save Changes</strong>, <strong>Discard Changes</strong> or <strong>Cancel</strong> (the open image stays).</li>
+<li>The scan and the sample's metadata (scale, outermost ring year, ...) are read, and any available <code>.rings</code> and <code>.cells</code> data are loaded as layers. The metadata stays with the open image; the layers hold their data only.</li>
+<li><strong>Ring-year overlay</strong>: layer tracking makes the <code>Rings Years</code> text overlay appear even if the ring editor is not docked.</li>
+<li><strong>CWT circles</strong>: if <code>&lt;sample&gt;.cwt.json</code> is present and <code>cwt_visualization.enabled</code> is <code>true</code>, the <code>&lt;sample&gt;.cwt_circles</code> Shapes layer is created with hover tooltips.</li>
+<li>Colormaps: binary for cells, distinct colour cycling for rings.</li>
+</ul>
+<p><strong>Controls</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Control</th>
+<th style="text-align: left;">Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Project Directory button</td>
+<td style="text-align: left;">Shows and switches the active project directory (same dialog as <code>0 - Define project directory</code>).</td>
+</tr>
+<tr>
+<td style="text-align: left;">Available Images list</td>
+<td style="text-align: left;">Prepared samples in the project; 5 visible rows, scrolls beyond. Double-click loads the sample (same as <strong>Load Selected Image</strong>).</td>
+</tr>
+<tr>
+<td style="text-align: left;">Load Selected Image</td>
+<td style="text-align: left;">Loads the selected sample with its available cells and rings.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Progress bar</td>
+<td style="text-align: left;">Loading progress.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="single-sample-detection">Single-Sample Detection<a class="headerlink" href="#single-sample-detection" title="Permanent link">¶</a></h2>
+<p><code>SingleSampleSegmentationWidget</code> exposes independent cell and ring options with model selectors and an optional decay model under cell detection. If neither cells nor rings are selected, the Run button is disabled. The selected model inference runs locally on CPU or GPU through the job runner; missing model weights are fetched as needed. Cell detection can run the decay model first, leaving out cells touching detected decay. The cell model is loaded as a packaged model, and the ring model follows the documented iterative regression approach based on Katzenmaier et al. (2025) to estimate continuous boundaries, enforce continuity across the sample width, order boundaries from bark to pith and construct labeled annual ring bands. Post-processing removes edge artefacts such as partial cells touching the image boundary. Results are returned to the active sample as cell and/or ring data, and the ring-year overlay is updated. Detection changes the open sample; persistence and redraw of derived files occur through Save. Existing measurements made from replaced geometry are marked out of date.</p>
+<p><strong>Behaviour in detail</strong></p>
+<ul>
+<li>Models (PyTorch / PyTorch Lightning / SMP architectures) run in a non-blocking background worker thread. The cell model is a self-contained <code>torch.package</code> bundle (<code>.pt</code>). Missing weights are downloaded in the background and cached locally. Model details and citations: <a href="../../reference/segmentation_models/">Segmentation Models</a>.</li>
+<li><strong>Layers created or updated</strong>: <code>&lt;sample&gt;.cells</code> (Labels), <code>&lt;sample&gt;.rings</code> (Labels) and the <code>Rings Years</code> text overlay.</li>
+<li><strong>Nothing is written</strong>: the new layers, the segmentation metadata and the annotated image are saved with the image by Save. Measurements of replaced cells or rings are kept and marked out of date until measured again.</li>
+</ul>
+<p><strong>Controls</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Control</th>
+<th style="text-align: left;">Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Cell Segmentation checkbox + model dropdown</td>
+<td style="text-align: left;">Enables cell lumen detection with the chosen cell model (<code>.pt</code>). Unchecking disables the model dropdown and the decay analysis.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Use decay analysis checkbox + model dropdown</td>
+<td style="text-align: left;">Under the cells row; detects decayed wood with the chosen decay model (<code>.pt</code>) and leaves out the cells touching it. The dropdown is enabled only while checked.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Ring Segmentation checkbox + model dropdown</td>
+<td style="text-align: left;">Enables ring boundary detection with the chosen ring model (<code>.pt</code>).</td>
+</tr>
+<tr>
+<td style="text-align: left;">Run Segmentation</td>
+<td style="text-align: left;">Starts inference in a background worker; disabled if both options are unchecked.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="cell-editing">Cell Editing<a class="headerlink" href="#cell-editing" title="Permanent link">¶</a></h2>
+<p><code>CellsLayerEditorWidget</code> supports two edit paths:</p>
+<ul>
+<li><strong>Raster mode</strong> copies the current cell mask into a temporary <code>Cells Modification</code> labels layer and paints directly on that copy, without geometric approximation.</li>
+<li><strong>Vector mode</strong> converts the cell mask to editable polygons using <code>vectorization.cells_tolerance</code>, then edits the polygon layer. The tolerance simplifies contours before editing.</li>
+</ul>
+<p>During editing, ring, ring-year and CWT visualization layers are hidden; their prior visibility is restored when the session ends. Both modes provide a 50-edit undo history: vector history snapshots shape coordinates and types, while raster history uses napari's label-paint history. Display colors, line widths and simplification tolerances come from Settings.</p>
+<p><strong>Applying or cancelling changes</strong></p>
+<p><strong>Cancel Cell Changes</strong> removes the temporary layer without changing the sample. <strong>Apply Cell Changes</strong> ends editing, rasterizes the edited polygons when needed, fills holes inside cells, updates the sample's cell mask, restores layer visibility, and marks measurements and CWT circles out of date. In vector mode, all polygons—including unedited ones—are rasterized into the new cell mask; a tolerance greater than zero can therefore change saved geometry and measurements beyond the directly edited outlines. Applying does not write files; see <a href="../../user_guide/manual_editing/#5-edit-cells">Manual Editing</a> for the user-facing Save outcome and the <a href="../../reference/shortcuts/">Shortcuts Reference</a> for editing controls.</p>
+<h2 id="ring-editing">Ring Editing<a class="headerlink" href="#ring-editing" title="Permanent link">¶</a></h2>
+<p><code>RingsLayerEditorWidget</code> presents ring boundaries as editable paths in a temporary <code>Rings Modification</code> shapes layer. The boundaries are prepared from ring data, ordered left-to-right with <code>rearrange_coordinates</code>, and simplified according to <code>vectorization.rings_tolerance</code>; a custom vertex-insertion handler keeps inserted points near the boundary. Year features are retained for the <code>Rings Years</code> overlay. Cell and CWT visualization layers are hidden during editing and restored afterward.</p>
+<p>The editor validates the edited boundaries before applying them to the sample. Tools include selecting shapes and vertices, lasso selection, inserting/removing vertices, adding paths or polylines, deleting and undoing. For overlapping boundaries, lasso deletion targets the topmost boundary. It supports multi-boundary movement, a 50-edit undo history (including boundary geometry, year metadata and transforms) and one-pixel or ten-pixel nudges with <code>Ctrl</code>+arrow keys or <code>Ctrl</code>+<code>Shift</code>+arrow keys. The year control ranges from <code>-100,000</code> to <code>9,999</code>. The user-facing procedure for a missing ring (a year without any cells) is to copy and paste an existing boundary exactly on top of the original, giving a zero-width ring that keeps the calendar-year series complete; for a wedging or incomplete ring, copy a boundary sharing the common contour, delete divergent vertices and extend the boundary along the observed trajectory. Display colors, line width and simplification tolerance come from Settings. Applying ring changes updates ring data and year labels in the open sample; if the outermost year changes, measurement years are renumbered and the existing measurements become out of date. It does not write files.</p>
+<p><strong>Behaviour in detail</strong></p>
+<ul>
+<li>Proximity-based vertex insertion avoids self-intersecting loops.</li>
+<li><strong>On Apply</strong> (<code>_apply_rings_geometries</code> → <code>rings_features</code> in <code>_utils/_rings_geometry.py</code>): <code>horizontal_rings_completion</code> extends every boundary that does not reach the left or right image edge with a straight horizontal segment from its first or last vertex. The boundaries are then sorted by <code>cells_above</code> (the area between boundary and image top) and dated back from the outermost year. Identical boundaries are not merged, so a pasted copy on top of the original becomes a zero-width ring with its own year (missing ring).</li>
+<li>Ring boundaries are simplified (only if the tolerance is &gt; 0) before editing and are stored in their simplified form on Apply.</li>
+<li><strong>Tools panel</strong> (under the Apply/Cancel buttons): Pan/zoom, Select shapes, Select vertices, <strong>Lasso select vertices</strong> (<code>S</code>; <code>Shift</code>+drag adds; drag the selection to move it; <code>Delete</code> deletes it), Insert vertex, Remove vertex, Add paths, Add polylines, <strong>Delete selected</strong> and <strong>Undo</strong>.</li>
+<li><strong>Movement</strong>: several boundaries, or the whole layer, can be selected and moved by hand or by nudging, with transform undo tracking.</li>
+<li><strong>Lasso on overlapping boundaries</strong>: vertices are removed only from the topmost boundary (highest shape index).</li>
+<li><strong>Undo</strong> restores boundary geometries, calendar-year metadata, deleted-vertex markers and affine transforms.</li>
+<li><strong>Year changes</strong>: a new outermost year renumbers the years of the measured rings and cells; after the boundaries change, the measurements are kept and marked out of date.</li>
+<li><strong>Files</strong>: nothing is written until Save, which writes <code>&lt;sample&gt;.rings.svg</code>, <code>&lt;sample&gt;.metadata.json</code> and the tables, and redraws the annotated image (scan with boundaries, year labels and optional cell overlay: <code>cell_opacity</code>, <code>cell_fill_color</code>, <code>year_label_size</code>, scale factor, JPEG quality) and the crossdating plot.</li>
+</ul>
+<p><strong>Controls</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Control</th>
+<th style="text-align: left;">Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Last Complete Ring Year (spin box)</td>
+<td style="text-align: left;">Calendar year of the outermost complete ring, <code>-100,000</code> to <code>9,999</code>.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Update Year</td>
+<td style="text-align: left;">Sets the outermost year and recalculates the year labels (saved with the image).</td>
+</tr>
+<tr>
+<td style="text-align: left;">Edit Ring Boundaries</td>
+<td style="text-align: left;">Enters vector editing and shows the boundary lines.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Lasso Select Vertices (tool, <code>S</code>)</td>
+<td style="text-align: left;">Selects boundary vertices inside the loop (topmost boundary when overlapping).</td>
+</tr>
+<tr>
+<td style="text-align: left;">Undo (tool)</td>
+<td style="text-align: left;">Reverts the last shape edit, deletion or movement (also <code>Ctrl+Z</code>).</td>
+</tr>
+<tr>
+<td style="text-align: left;">Perform Visual Crossdating</td>
+<td style="text-align: left;">Opens <code>7 - Visual crossdating</code> for the active sample.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Apply Ring Changes</td>
+<td style="text-align: left;">Validates topology and updates the <code>.rings</code> layer.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cancel Ring Changes</td>
+<td style="text-align: left;">Reverts to the original boundaries and restores layer states.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Shortcuts (scope: <code>6 - Edit rings</code>)</strong>: <code>Ctrl</code>+arrows nudge 1 px; <code>Ctrl+Shift</code>+arrows nudge 10 px; <code>S</code> vertex lasso; <code>3</code>, <code>Delete</code> or <code>Backspace</code> delete selected vertices (napari's delete shortcut, configurable in the napari preferences); <code>Ctrl+Z</code> undo.</p>
+<h2 id="single-sample-measurement">Single-Sample Measurement<a class="headerlink" href="#single-sample-measurement" title="Permanent link">¶</a></h2>
+<p><code>SingleSampleMeasurementsWidget</code> checks that the requested cell or ring data and required metadata (including spatial resolution and sample type) are available, then calls the measurement workflow with the selected cell/ring options and measurement settings. Cell measurement produces the cell table and CWT data; ring measurement produces the ring table. Measuring only one type leaves the other type's existing table in place. The CWT quality-control layer is an additional viewer representation when cell measurement and visualization are enabled. The measurement operation also cleans non-measured edge artefacts from the cell mask. Results remain with the open sample until Save writes them. Scientific variable definitions and filters are documented in the Reference (<a href="../../reference/output_variables/">Output Variables</a>, <a href="../../reference/measurement_methods/">Measurement Methods</a>).</p>
+<p><strong>Behaviour in detail</strong></p>
+<ul>
+<li>Inputs: the <code>.cells</code> lumen mask, the <code>.rings</code> boundary geometry and the spatial resolution from the metadata.</li>
+<li>Outputs (definitions in the Reference): <a href="../../reference/output_variables/#cell-level-output-cells_datacsv">cell-level variables</a>, <a href="../../reference/output_variables/#ring-level-output-rings_datacsv">ring-level variables</a>, <a href="../../reference/measurement_methods/#cell-wall-thickness-cwt-quality-control-filtering">CWT quality-control filtering</a>.</li>
+<li>The <code>&lt;sample&gt;.cwt_circles</code> Shapes layer shows colour-coded inclusion (green) / exclusion (red) circles with hover tooltips (cell ID, sector, thickness, status, filter reasons). It is kept when the cells change (the measurements are then out of date).</li>
+<li>Saved with the image: <code>&lt;sample&gt;.cells_data.csv</code> (Measure Cells), <code>&lt;sample&gt;.rings_data.csv</code> (Measure Rings), <code>&lt;sample&gt;.cwt.json</code> and the measurement run in <code>&lt;sample&gt;.metadata.json</code>.</li>
+</ul>
+<p><strong>Controls</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Control</th>
+<th style="text-align: left;">Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Measure Cells / Measure Rings</td>
+<td style="text-align: left;">Select which measurements run.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Check Settings</td>
+<td style="text-align: left;">Opens the Settings window as a floating widget (maximized with a margin over napari), expanded and scrolled to the measurement parameters.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Measure</td>
+<td style="text-align: left;">Runs the analysis in a background worker with a spinner; cleans non-measured edge artefacts from the cell mask. Results are unsaved until Save.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="save-footer-and-file-lights">Save Footer and File Lights<a class="headerlink" href="#save-footer-and-file-lights" title="Permanent link">¶</a></h2>
+<p><code>SamplesSavingWidget</code> listens for changes to the open sample and shows lights for its files. Hovering over a light shows the file name and status detail; the Save button starts the shared save operation when a file needs saving. The lights represent Input Image, Metadata, CWT Circles; Cells Image, Cells Data, Annotated Image; Rings Image, Rings Data, and xDating Plot.</p>
+<p>For the user-facing meaning of each light and what to do, see <a href="../../user_guide/manual_editing/#8-save-cells-rings-editing">Manual Editing → Save</a>. The status rules, file-writing behavior, and unsaved-change handling are documented in <a href="../saving_and_traceability/">Saving &amp; Traceability</a>.</p>
+<h2 id="batch-operations-group">Batch Operations Group<a class="headerlink" href="#batch-operations-group" title="Permanent link">¶</a></h2>
+<p>The batch widgets run the same processing operations as the single-image widgets, but on project files rather than the open image. Each sample is read with <code>Sample.read</code>, changed in memory, and saved with <code>save_sample</code> (see <a href="../saving_and_traceability/#save">Saving &amp; Traceability</a>). Jobs use the shared job runner and show progress. For practical instructions and user-visible outcomes, see the <a href="../../user_guide/batch_operations/">Batch Operations User Guide</a>.</p>
+<p><strong>Project file notifications</strong>: <code>_utils/_project_files_events.py</code> provides <code>notify_project_files_changed</code> and <code>add_project_files_listener</code>. Widgets 1, 3B and the legacy conversion send notifications; 3B and 9B rescan their file lists for the same directory (<code>is_same_directory</code>) and keep the manual selection. This is not file-system watching: files added or changed outside ROXAS AI appear only after the list is refreshed (for example, by changing the project directory); the user-facing refresh guidance is in the <a href="../../user_guide/batch_operations/">Batch Operations User Guide</a>.</p>
+<h3 id="prepare-project-images-1">Prepare Project Images (1)<a class="headerlink" href="#prepare-project-images-1" title="Permanent link">¶</a></h3>
+<p><code>_preparation/_preparation_widget.py::PreparationWidget</code>; logic in <code>_preparation/_operations.py</code>; metadata dialog <code>_preparation/_metadata_dialog.py::MetadataDialog</code>; crossdating import in <code>_preparation/_crossdating_handler.py</code> (see <a href="../crossdating_internals/#importing-crossdating-files-widget-1">Crossdating Internals</a>). Practical steps and the effect of cancelling are in <a href="../../user_guide/batch_operations/#1-prepare-project-images-for-analysis">Prepare Project Images</a>.</p>
+<ul>
+<li><strong>Discovery</strong> (<code>discover_files</code> job): recursively searches for every extension in <code>IMAGE_EXTENSIONS</code> (<code>.jpg</code>, <code>.jpeg</code>, <code>.jpe</code>, <code>.jfif</code>, <code>.png</code>, <code>.tif</code>, <code>.tiff</code>, <code>.bmp</code>, <code>.dib</code>, <code>.jp2</code>), in lower and upper case, then de-duplicates and sorts the results.</li>
+<li><strong>Exclusions</strong>: <code>is_roxas_ai_output_file</code> skips ROXAS AI outputs ending, case-insensitively, in <code>.cells.png</code>, <code>.annotated.jpg</code> or <code>.xdated_series.jpg</code>. <code>ROXAS_CLASSIC_OUTPUT_SUFFIXES</code> skips ROXAS Classic outputs, case-sensitively: <code>_annotated.jpg</code>, <code>_annotated_cells.jpg</code>, <code>_annotated_twin.jpg</code>, <code>_ReferenceSeries.gif</code>, <code>_ReferenceSeries.jpg</code>, <code>_ReferenceSeriesLong.jpg</code> and <code>_Preview.jpg</code>. With <em>Process already processed files</em> unchecked, files already containing <code>.rxs</code> are skipped.</li>
+<li><strong>Image information</strong>: one <code>MetadataDialog</code> per file is shown on the GUI thread. It captures spatial resolution, sample type, measurement geometry and outermost complete year. <em>Apply to all remaining samples</em> reuses the answers for later images while keeping each image's own name.</li>
+<li><strong>Preparation job</strong> (<code>prepare_files</code>, cancellable between files): <code>extract_image_metadata</code> reads image size, DPI and EXIF data; <code>save_metadata</code> merges and writes <code>&lt;sample&gt;.metadata.json</code> (setting <code>reference_series</code> to <code>NA</code> if missing); then the scan is renamed to <code>&lt;sample&gt;.rxs.&lt;ext&gt;</code> with its original extension case. A scan already containing <code>.rxs</code> is not renamed.</li>
+<li><strong>Safe rename</strong> (<code>safe_rename_or_copy_delete</code>): creates the target folder, replaces an existing target, handles case-only renames on case-insensitive file systems via a temporary name, and falls back to copy + delete across devices (<code>EXDEV</code>). A rename failure is only printed; the metadata has already been written. With a ROXAS Classic import, the original scan is copied instead of moved.</li>
+<li><strong>ROXAS Classic import</strong>: cells are read from <code>&lt;image&gt;_Vessels.scl</code> (<code>load_cells_from_roxas_scl</code>, which removes cells touching the border); rings are read from <code>&lt;image&gt;_RingTraces.txt</code> together with <code>&lt;image&gt;.cal</code> and <code>&lt;image&gt;_ROXAS_Settings.txt</code> (<code>_utils/_ringtraces_utils.py::ring_labels_from_roxas</code>); the outermost year comes from <code>&lt;image&gt;_Output_Rings.txt</code>. Missing files are skipped with a console message. <code>record_files</code> records imported files after the scan has its final name so they show as saved.</li>
+</ul>
+<h3 id="batch-detect-cells-rings-3b">Batch Detect Cells &amp; Rings (3B)<a class="headerlink" href="#batch-detect-cells-rings-3b" title="Permanent link">¶</a></h3>
+<p><code>_segmentation/_batch_sample_segmentation.py::BatchSampleSegmentationWidget</code>. User steps and outcomes are in <a href="../../user_guide/batch_operations/#3b-batch-detect-cells-rings">Batch Detect Cells &amp; Rings</a>.</p>
+<ul>
+<li><strong>Discovery</strong>: <code>**/*.rxs.*</code>, excluding cells and rings files; with <em>Include Previously Segmented Images</em> unchecked, scans whose sample already has a cells or rings file are skipped. The file selector displays five rows.</li>
+<li><strong>Run</strong>: the selected model files are checked (<code>ensure_file</code>), then <code>Job("Batch segmentation", segment_samples)</code> runs. <code>segment_samples</code> loads the models once (<code>Segmenter</code>); per scan: <code>Sample.read</code>, <code>segmenter.segment</code>, <code>apply_segmentation</code> (models and dates, outermost year, cells and rings, <code>built_from</code> the scan) and <code>save_sample</code>. These are the same functions as 3A followed by Save.</li>
+<li><code>save_sample</code> writes changed results and refreshes overview images when needed. Existing measurements are retained and become out of date when their source results change; see the user-facing <a href="../../user_guide/batch_operations/#3b-batch-detect-cells-rings">outputs and outcomes</a>.</li>
+<li>A failing sample is printed and skipped; the job ends with <em>[Batch Segmentation] Completed N of M …</em>.</li>
+</ul>
+<h3 id="batch-measure-update-9b">Batch Measure &amp; Update (9B)<a class="headerlink" href="#batch-measure-update-9b" title="Permanent link">¶</a></h3>
+<p><code>_measurements/_batch_sample_measurements.py::BatchSampleMeasurementsWidget</code>; per-sample logic in <code>_measurements/_batch_operations.py</code> (<code>measure_samples</code>, <code>BatchMeasurer</code>). User steps and outcomes are in <a href="../../user_guide/batch_operations/#9b-batch-measure-update">Batch Measure &amp; Update</a>.</p>
+<ul>
+<li><strong>Discovery</strong> (<code>find_samples</code>): files ending in <code>.cells.png</code> or <code>.rings.svg</code>, grouped by sample; samples with only cells or only rings are listed. The file selector displays five rows.</li>
+<li><strong>Run</strong>: <code>config</code> is built from the <code>measurements.*</code> settings plus <code>cwt_visualization.sample_interval</code>; <code>Job("Batch measuring", measure_samples)</code> runs. Per sample: <code>Sample.read</code>; if a box is checked, <code>_operations.measure</code> and <code>record_measurement</code> (as 9A); then <code>save_sample</code> always runs.</li>
+<li><strong>No measurements selected</strong>: the sample is not measured, but <code>save_sample</code> still runs. It can redraw overview images that need updating and write metadata when drawing finds a reference series.</li>
+<li><strong>Skips and failures</strong>: <em>Measure Cells</em> without a cells file logs <em>Measurement skipped (no cells file)</em> (and likewise for rings); the sample is still saved. A missing <code>spatial_resolution</code> raises an error for that sample, but the batch continues. On cancel, finished samples are already saved. The log lists what was measured and saved per sample.</li>
+<li><strong>Records</strong>: <code>&lt;sample&gt;.metadata.json</code> receives measurement timestamps, parameters, the reference series found and traceability records. Measurement file outputs are listed in the <a href="../../user_guide/batch_operations/#9b-batch-measure-update">User Guide</a>.</li>
+<li><strong>Settings control</strong>: <strong>Check Settings</strong> opens <code>SettingsWidget.open_floating(viewer, section_name="measurements")</code>.</li>
+<li><strong>Crossdating plot</strong>: drawn from the measured rings table against the stored reference series or the best name match; see <a href="../crossdating_internals/#exported-crossdating-plot">Crossdating Internals</a>.</li>
+<li>The sample list is one <code>Select</code> widget that is refilled rather than rebuilt (a code comment notes a crash when the old list was garbage-collected in a worker thread).</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

@@ -1,0 +1,2080 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Comprehensive documentation for ROXAS AI (napari-roxas-ai), an open-source deep-learning quantitative wood anatomy (QWA) and dendrochronology analysis toolkit for napari.">
+      
+      
+        <meta name="author" content="The WSL Dendrosciences Group">
+      
+      
+        <link rel="canonical" href="https://roxas-ai.github.io/napari-roxas-ai/developer/saving_and_traceability/">
+      
+      
+        <link rel="prev" href="../widgets_and_groups/">
+      
+      
+        <link rel="next" href="../file_formats/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/logo.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Saving &amp; Traceability - ROXAS AI</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="red" data-md-color-accent="red">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#saving-traceability" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="ROXAS AI" class="md-header__button md-logo" aria-label="ROXAS AI" data-md-component="logo">
+      
+  <img src="../../assets/logo.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ROXAS AI
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Saving &amp; Traceability
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="red" data-md-color-accent="red" aria-label="Switch to dark mode" type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="red" data-md-color-accent="red" aria-label="Switch to light mode" type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/roxas-ai/napari-roxas-ai" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    roxas-ai/napari-roxas-ai
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../getting_started/installation/" class="md-tabs__link">
+          
+  
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../user_guide/widgets/" class="md-tabs__link">
+          
+  
+  
+  User Guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../tutorials/workflows/" class="md-tabs__link">
+          
+  
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/output_variables/" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+          
+  
+  
+  In Depth
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="ROXAS AI" class="md-nav__button md-logo" aria-label="ROXAS AI" data-md-component="logo">
+      
+  <img src="../../assets/logo.png" alt="logo">
+
+    </a>
+    ROXAS AI
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/roxas-ai/napari-roxas-ai" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    roxas-ai/napari-roxas-ai
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2">
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting_started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting_started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3">
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Guide
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User Guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/widgets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/project_directory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project Directory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/batch_operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Batch Operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/manual_editing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Manual Editing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/crossdating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visual Crossdating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_guide/settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4">
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5">
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/output_variables/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Output Variables
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/measurement_methods/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measurement Methods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/files_and_folders/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Files &amp; Folders
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/segmentation_models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Segmentation Models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/shortcuts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked="">
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    In Depth
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    In Depth
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../widgets_and_groups/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Widgets &amp; Groups
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Saving &amp; Traceability
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Saving &amp; Traceability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#data-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data Model
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Data Model">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sample-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sample Files
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fingerprints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fingerprints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#metadata-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Metadata Records
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#file-states-and-lights" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File States and Lights
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="File States and Lights">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rules-for-data-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules for Data Files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rules-for-rendered-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules for Rendered Files
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#save" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Save
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#unsaved-changes-and-layer-removal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unsaved Changes and Layer Removal
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../file_formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    File Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../crossdating_internals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crossdating Internals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../models_and_assets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Models &amp; Assets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings_schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Settings Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../legacy_conversion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy Project Conversion
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#data-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data Model
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Data Model">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sample-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sample Files
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fingerprints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fingerprints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#metadata-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Metadata Records
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#file-states-and-lights" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File States and Lights
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="File States and Lights">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rules-for-data-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules for Data Files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rules-for-rendered-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules for Rendered Files
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#save" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Save
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#unsaved-changes-and-layer-removal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unsaved Changes and Layer Removal
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="saving-traceability">Saving &amp; Traceability<a class="headerlink" href="#saving-traceability" title="Permanent link">¶</a></h1>
+<p>This page describes how ROXAS AI holds an open sample, decides what Save writes, and tracks whether each file still matches the data it was made from. It documents the current behavior of the code. For the practical Save steps and the meaning of each light, see <a href="../../user_guide/manual_editing/#8-save-cells-rings-editing">Manual Editing → 8 – Save</a>; file contents are described in <a href="../file_formats/">File Formats</a>.</p>
+<h2 id="data-model">Data Model<a class="headerlink" href="#data-model" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Concept</th>
+<th style="text-align: left;">Module</th>
+<th style="text-align: left;">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>Workspace</code></td>
+<td style="text-align: left;"><code>_workspace/workspace.py</code></td>
+<td style="text-align: left;">Per-viewer singleton (<code>Workspace.of(viewer)</code>) holding <strong>one open sample at a time</strong>. Layers are views drawn from the sample and are never read back.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>Sample</code></td>
+<td style="text-align: left;"><code>_workspace/sample.py</code></td>
+<td style="text-align: left;">In-memory source of truth. Created by <code>Sample.read(paths)</code> (a generator yielding progress per file). Holds per file: the content, <code>_current</code> (fingerprint of what it holds) and <code>_on_disk</code> (fingerprint of what the file holds).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SampleSnapshot</code></td>
+<td style="text-align: left;"><code>_workspace/sample.py</code></td>
+<td style="text-align: left;">Frozen view taken on the GUI thread by <code>Sample.snapshot()</code>; saving and file states are computed from it. It holds references, not copies.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SamplePaths</code></td>
+<td style="text-align: left;"><code>_workspace/paths.py</code></td>
+<td style="text-align: left;">Frozen dataclass of the sample <strong>stem</strong>: a POSIX path without suffix, relative to the <code>project_directory</code> setting (absolute if the sample is outside the project). <code>SamplePaths.of_file(path)</code> accepts the scan or any sample file; <code>.base</code> is the absolute stem, <code>.name</code> its last component.</td>
+</tr>
+<tr>
+<td style="text-align: left;">File names</td>
+<td style="text-align: left;"><code>_workspace/file_names.py</code></td>
+<td style="text-align: left;">Fixed suffixes (not configurable), below.</td>
+</tr>
+</tbody>
+</table>
+<p>The sample name is <code>sample_name</code> from the metadata, else the stem's last component. Because the stem is relative to the project, moving or renaming the project folder does not change a sample's identity.</p>
+<h3 id="sample-files">Sample Files<a class="headerlink" href="#sample-files" title="Permanent link">¶</a></h3>
+<p><code>SAMPLE_FILES</code> (<code>_workspace/files/__init__.py</code>), in processing order:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">File</th>
+<th style="text-align: left;">Suffix</th>
+<th style="text-align: left;">Class kind</th>
+<th style="text-align: left;"><code>made_from</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Scan</td>
+<td style="text-align: left;"><code>&lt;stem&gt;.rxs&lt;image ext&gt;</code> (<code>SCAN_SUFFIX</code>, <code>IMAGE_EXTENSIONS</code>)</td>
+<td style="text-align: left;"><code>InputFile</code> (read, never written)</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cells</td>
+<td style="text-align: left;"><code>.cells.png</code></td>
+<td style="text-align: left;"><code>DataFile</code></td>
+<td style="text-align: left;">scan</td>
+</tr>
+<tr>
+<td style="text-align: left;">Rings</td>
+<td style="text-align: left;"><code>.rings.svg</code></td>
+<td style="text-align: left;"><code>DataFile</code></td>
+<td style="text-align: left;">scan</td>
+</tr>
+<tr>
+<td style="text-align: left;">Metadata</td>
+<td style="text-align: left;"><code>.metadata.json</code></td>
+<td style="text-align: left;"><code>DataFile</code></td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cells table</td>
+<td style="text-align: left;"><code>.cells_data.csv</code></td>
+<td style="text-align: left;"><code>DataFile</code></td>
+<td style="text-align: left;"><code>MEASURED_FROM</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">CWT</td>
+<td style="text-align: left;"><code>.cwt.json</code></td>
+<td style="text-align: left;"><code>DataFile</code></td>
+<td style="text-align: left;"><code>MEASURED_FROM</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Rings table</td>
+<td style="text-align: left;"><code>.rings_data.csv</code></td>
+<td style="text-align: left;"><code>DataFile</code></td>
+<td style="text-align: left;"><code>MEASURED_FROM</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Annotated image</td>
+<td style="text-align: left;"><code>.annotated.jpg</code></td>
+<td style="text-align: left;"><code>RenderedFile</code></td>
+<td style="text-align: left;">scan, cells, rings, <code>rings_outmost_complete_year</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Crossdating plot</td>
+<td style="text-align: left;"><code>.xdated_series.jpg</code></td>
+<td style="text-align: left;"><code>RenderedFile</code></td>
+<td style="text-align: left;">rings, <code>rings_outmost_complete_year</code>, <code>reference_series</code>, <code>spatial_resolution</code>, crossdating files</td>
+</tr>
+</tbody>
+</table>
+<p><code>MEASURED_FROM</code> = cells, rings, <code>spatial_resolution</code>, <code>sample_type</code>. When only cells or only rings are measured, only that geometry input is recorded. <code>SamplePaths.scan</code> returns the first sorted match of the scan glob, or none. The crossdating files are an <code>OutsideInput</code> found by the upward search described in <a href="../crossdating_internals/#finding-crossdating-files-for-a-sample">Crossdating Internals</a>. <code>LAYER_FILES</code> (scan, cells, rings, CWT) are the files shown as layers.</p>
+<h2 id="fingerprints">Fingerprints<a class="headerlink" href="#fingerprints" title="Permanent link">¶</a></h2>
+<p>All fingerprints are SHA-1 (<code>base.py::sha1</code>) unless stated otherwise.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Input</th>
+<th style="text-align: left;">What is hashed</th>
+<th style="text-align: left;">Consequence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Scan</td>
+<td style="text-align: left;">Shape, dtype and bytes of the <strong>decoded pixels</strong></td>
+<td style="text-align: left;">Re-encoding the image with identical pixels keeps the fingerprint.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cells</td>
+<td style="text-align: left;">Mask shape and <code>np.packbits(mask &gt; 0)</code></td>
+<td style="text-align: left;">Only which pixels are cells counts, not the label numbers. On reading, the brightest value is taken as cells; an image of one value has no cells.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Rings</td>
+<td style="text-align: left;">Boundary points <code>row,col</code> rounded to 3 decimals, <code>;</code>-joined, as <code>.rings.svg</code> stores them</td>
+<td style="text-align: left;">Ring years are not included; the outermost year is a separate input. No boundaries → no fingerprint.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Tables, CWT</td>
+<td style="text-align: left;">Encoded file bytes (<code>BytesFile</code>): tables as CSV with <code>;</code> and <code>utf-8-sig</code>; CWT as JSON, floats rounded to 2 decimals, indent 2</td>
+<td style="text-align: left;">When read from disk, the raw file bytes; an unreadable file counts as none.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Metadata values</td>
+<td style="text-align: left;">JSON of the single value (<code>SampleMetadata.fingerprint(key)</code>)</td>
+<td style="text-align: left;">Used for <code>Key</code> inputs such as <code>spatial_resolution</code>. The whole-file fingerprint excludes <code>files_version</code> and <code>None</code> values.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Crossdating files</td>
+<td style="text-align: left;">SHA-256 of each found file's name and content SHA-256 (content hash cached by path, modification time and size)</td>
+<td style="text-align: left;">Editing, adding or removing a crossdating file changes the crossdating plot's input. None if no file is found.</td>
+</tr>
+</tbody>
+</table>
+<p>Rendered files have no content fingerprint; they are tracked only by their <code>built_from</code> record. All fingerprints are identical after saving and reopening, so reopening a saved sample shows it as saved. A change of the outermost year alone renumbers the tables instead of making them out of date.</p>
+<h2 id="metadata-records">Metadata Records<a class="headerlink" href="#metadata-records" title="Permanent link">¶</a></h2>
+<p>Two keys of <code>&lt;sample&gt;.metadata.json</code> record the file history:</p>
+<p><strong><code>built_from</code></strong>: <code>{file: {input: fingerprint}}</code>, the fingerprints of the inputs each file was made from when it was made. Input names are file names, metadata keys or <code>crossdating</code>.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Recorded by</th>
+<th style="text-align: left;">Files</th>
+<th style="text-align: left;">Inputs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Segmentation (<code>_segmentation/_operations.py::apply_segmentation</code>, used by 3A and 3B)</td>
+<td style="text-align: left;"><code>cells</code>, <code>rings</code></td>
+<td style="text-align: left;">scan (only if it has a fingerprint)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Rings editor (rings drawn from scratch)</td>
+<td style="text-align: left;"><code>rings</code></td>
+<td style="text-align: left;">scan</td>
+</tr>
+<tr>
+<td style="text-align: left;">Measurement (<code>_measurements/_operations.py::record_measurement</code>, 9A and 9B)</td>
+<td style="text-align: left;"><code>cells_table</code>, <code>rings_table</code>, <code>cwt</code></td>
+<td style="text-align: left;">cells (after cleaning) and/or rings, <code>spatial_resolution</code>, <code>sample_type</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Save (<code>save_sample</code>)</td>
+<td style="text-align: left;"><code>annotated_image</code>, <code>reference_plot</code></td>
+<td style="text-align: left;">the inputs used for drawing, including the reference series the draw found; recorded even when drawing was skipped (e.g. no crossdating file)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>record_files(paths, files)</code> (import of ROXAS Classic files in 1, legacy conversion)</td>
+<td style="text-align: left;">existing files</td>
+<td style="text-align: left;">current fingerprints</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>written</code></strong>: <code>{file: fingerprint}</code>, the fingerprint of each data file with <code>made_from</code> (cells, rings, tables, CWT) as ROXAS AI last wrote it. Recorded by Save (also in the batch widgets, which save through <code>save_sample</code>) and by <code>record_files</code>. Not recorded for the scan, the metadata or rendered files.</p>
+<p><strong><code>files_version</code></strong>: <code>MetadataFile.encode</code> sets it to the running plugin version on <strong>every</strong> metadata write (Save, <code>record_files</code>, conversion). It is excluded from the metadata fingerprint. Samples without a version ≥ <code>0.2.3</code> are treated as old projects; see <a href="../legacy_conversion/">Legacy Project Conversion</a>.</p>
+<h2 id="file-states-and-lights">File States and Lights<a class="headerlink" href="#file-states-and-lights" title="Permanent link">¶</a></h2>
+<p><code>FileState</code> (<code>_workspace/files/base.py</code>) with <code>FileStatus(state, detail)</code>; <code>file_states</code> computes them in <code>SAMPLE_FILES</code> order, passing the states of earlier files as <code>upstream</code>. Colours are defined in <code>LIGHTS</code> (<code>_saving/_samples_saving_widget.py</code>):</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">State</th>
+<th style="text-align: left;">Light</th>
+<th style="text-align: left;">Meaning for the user</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>SAVED</code></td>
+<td style="text-align: left;">green <code>#3fb950</code></td>
+<td style="text-align: left;">File matches the open image.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>UNSAVED</code></td>
+<td style="text-align: left;">yellow <code>#e3b341</code></td>
+<td style="text-align: left;">Data changed; Save writes it.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>REDRAWN</code></td>
+<td style="text-align: left;">yellow</td>
+<td style="text-align: left;">Overview image whose inputs changed or that has no record; Save redraws it.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>OUTDATED</code></td>
+<td style="text-align: left;">red <code>#f85149</code></td>
+<td style="text-align: left;">Made from data that has changed since, or of unknown origin; kept as it is until made again.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>MISSING</code></td>
+<td style="text-align: left;">gray ✕</td>
+<td style="text-align: left;">No such file, or an overview image that can't be drawn.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="rules-for-data-files">Rules for Data Files<a class="headerlink" href="#rules-for-data-files" title="Permanent link">¶</a></h3>
+<p><code>DataFile.status</code>, first matching rule wins:</p>
+<ol>
+<li>No data and no file → <code>MISSING</code>.</li>
+<li>Has <code>made_from</code> but no <code>built_from</code> record → <code>OUTDATED</code> (<em>not known what it was made from</em>).</li>
+<li>File exists, has <code>made_from</code> and its on-disk fingerprint is known:<ul>
+<li>no <code>written</code> record → <code>OUTDATED</code> (<em>not known if it was changed outside the plugin</em>);</li>
+<li><code>written</code> ≠ on-disk fingerprint → <code>OUTDATED</code> (<em>changed outside the plugin</em>, e.g. replaced by hand).</li>
+</ul>
+</li>
+<li>A recorded input's fingerprint differs from the current one → <code>OUTDATED</code>. An input without a current fingerprint (e.g. no rings) does not count as changed.</li>
+<li>A recorded input file is <code>OUTDATED</code> upstream → <code>OUTDATED</code> (<strong>propagation</strong>).</li>
+<li>Content differs from the file (<code>sample.unsaved</code>) → <code>UNSAVED</code>.</li>
+<li>File exists → <code>SAVED</code>, otherwise <code>MISSING</code>.</li>
+</ol>
+<p>Consequences:</p>
+<ul>
+<li>Red wins over yellow for the same file, because the <code>OUTDATED</code> rules come first.</li>
+<li>Red spreads only between data files, through recorded inputs: e.g. tables and CWT become red when the cells or rings they were measured from are red. Cells and rings depend only on the scan, which is never red, so nothing spreads into them.</li>
+<li>Yellow (unsaved) inputs do not spread.</li>
+<li>Typical red causes: cells and rings after the scan changed (segment again); tables and CWT after the cells, rings, spatial resolution or sample type changed (measure again); a file of an older version that was not converted.</li>
+<li>Restoring the inputs (e.g. undoing an edit) makes the file green again.</li>
+<li>A gray cross can also mean an overview cannot be drawn because a required input is missing, such as a scan, rings, or crossdating file.</li>
+</ul>
+<h3 id="rules-for-rendered-files">Rules for Rendered Files<a class="headerlink" href="#rules-for-rendered-files" title="Permanent link">¶</a></h3>
+<p><code>RenderedFile.status</code> (annotated image: needs the scan and cells or rings; crossdating plot: needs the rings):</p>
+<ul>
+<li>A needed input is missing: <code>OUTDATED</code> if the file exists and its inputs changed or it has no record; <code>SAVED</code> if it exists and is unchanged; otherwise <code>MISSING</code>.</li>
+<li>No record → <code>REDRAWN</code> (whether or not the file exists).</li>
+<li>Recorded inputs changed, or an input became available (e.g. drawn without cells, cells now present) → <code>REDRAWN</code>.</li>
+<li>Otherwise <code>SAVED</code> if the file exists, else <code>MISSING</code>.</li>
+</ul>
+<p>Rendered files do not read <code>upstream</code>: an overview drawn from a red file is yellow (redrawn on Save), not red. The annotated-image settings (<code>cell_opacity</code>, <code>scale_factor</code>, <code>quality</code>, …) and the sample name are not inputs; changing them does not trigger a redraw.</p>
+<h2 id="save">Save<a class="headerlink" href="#save" title="Permanent link">¶</a></h2>
+<p>Changes to the open sample—including detection, applied edits, year changes, crossdating and measurements—remain in memory until Save writes them. An image loaded from disk starts saved.</p>
+<p><code>_saving/_actions.py::start_saving(viewer)</code>:</p>
+<ol>
+<li>Takes <code>workspace.snapshot()</code> on the GUI thread; shows <em>Nothing to save.</em> if no file needs saving.</li>
+<li>Submits <code>Job("Saving", save_sample, …)</code> to the shared job runner (background worker).</li>
+<li>On the result, calls <code>sample.saved(result)</code> on the main thread and shows <em>Saved <sample>.</sample></em> Changes made since the snapshot stay unsaved.</li>
+</ol>
+<p><code>_saving/_operations.py::save_sample(snapshot)</code> (generator yielding progress, returns a <code>SaveResult</code>):</p>
+<ol>
+<li>Creates the parent folder.</li>
+<li>Writes every data file that needs saving (except metadata), in <code>SAMPLE_FILES</code> order, and records <code>written[file] = current fingerprint</code>. A file whose content encodes to nothing (e.g. rings without boundaries) is not written but still recorded.</li>
+<li>Draws every rendered file in state <code>REDRAWN</code> and records its inputs in <code>built_from</code>.</li>
+<li>Writes the metadata last, if it changed, or the draw found values (reference series), or records exist.</li>
+</ol>
+<p><code>needs_saving</code>: data files whose content differs from disk (including red ones, which stay red after saving); rendered files in state <code>REDRAWN</code>. The Save button is enabled when any file needs saving.</p>
+<p>The comparison uses content fingerprints, so an undone edit or a measurement that produces the same table does not require a write. Files that cannot be drawn are not created; an overview that is missing but can be drawn is created on the first Save.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">File</th>
+<th style="text-align: left;">Written / redrawn by Save when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>&lt;sample&gt;.cells.png</code>, <code>&lt;sample&gt;.rings.svg</code></td>
+<td style="text-align: left;">changed</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>&lt;sample&gt;.metadata.json</code></td>
+<td style="text-align: left;">changed (outermost year, reference series, segmentation and measurement runs, records)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>&lt;sample&gt;.cells_data.csv</code>, <code>&lt;sample&gt;.rings_data.csv</code>, <code>&lt;sample&gt;.cwt.json</code></td>
+<td style="text-align: left;">measured; never removed, only marked out of date</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>&lt;sample&gt;.annotated.jpg</code></td>
+<td style="text-align: left;">scan, cells, rings or outermost year changed, or no record (drawn with <code>cell_opacity</code>, <code>cell_fill_color</code>, <code>year_label_size</code>, scale factor and JPEG quality from Settings)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>&lt;sample&gt;.xdated_series.jpg</code></td>
+<td style="text-align: left;">rings, outermost year, reference series, spatial resolution or crossdating files changed, or no record; it uses the image's reference series when available, otherwise the series whose name best matches the image name, which is then recorded. See <a href="../crossdating_internals/#exported-crossdating-plot">Crossdating Internals</a>.</td>
+</tr>
+</tbody>
+</table>
+<p>The batch widgets (3B, 9B) read each sample with <code>Sample.read</code>, change it in memory, and save it with the same <code>save_sample</code>, so their files and records follow the same rules.</p>
+<h2 id="unsaved-changes-and-layer-removal">Unsaved Changes and Layer Removal<a class="headerlink" href="#unsaved-changes-and-layer-removal" title="Permanent link">¶</a></h2>
+<ul>
+<li><strong>Kinds, not names</strong>: each ROXAS AI layer stores its kind in <code>layer.metadata["roxas_kind"]</code> (<code>Kind</code>: <code>rxs</code>, <code>cells</code>, <code>rings</code>, <code>cells_edit</code>, <code>rings_edit</code>, <code>rings_years</code>, <code>cwt_circles</code>, <code>preview</code>, <code>overlay</code>). <code>Workspace.find</code> / <code>find_all</code> filter by kind; the displayed name <code>&lt;sample&gt;.&lt;kind&gt;</code> is cosmetic, so renaming a layer changes nothing. The data layers are <code>DATA = {rxs, cells, rings}</code>.</li>
+<li><strong>Guard</strong> (<code>_saving/_unsaved_changes_guard.py::install_unsaved_changes_guard</code>, installed by <code>Workspace</code>, idempotent): wraps <code>viewer.layers.remove_selected</code>. Changes are lost when all data layers are removed while the sample is unsaved, or when an editing layer with unapplied edits (or the data layers during editing) is removed. The dialog offers <strong>Save Changes</strong>, <strong>Discard Changes</strong> and <strong>Cancel</strong>; Save is offered only when no edits are unapplied, and runs <code>save_sample</code> synchronously.</li>
+<li><code>confirm_closing(viewer)</code> applies the same check when the viewer closes.</li>
+<li>Removing a layer never changes the sample: removing the scan, cells or rings layer hides it (its file is still saved by Save). The sample closes when its last data layer is removed. Direct <code>layers.remove</code> calls are not guarded.</li>
+<li><strong>Loading another sample</strong> calls the same guard before replacing the open one; see <a href="../widgets_and_groups/#loading-a-sample">Widgets &amp; Groups → Loading a Sample</a>.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>
