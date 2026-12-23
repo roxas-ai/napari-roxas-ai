@@ -2,7 +2,7 @@
 
 Use the **Manual Editing** group to work through one image at a time: load it, detect cells and rings, correct the results, measure cells and rings, and save. Set the project directory with [0 – Define Project Directory](project_directory.md) before loading an image. For implementation notes, see [In Depth → Widgets & Groups](../developer/widgets_and_groups.md).
 
-![Manual Editing group in the napari sidebar](../assets/user_guide/00_manual_editing_group_sidebar.png)
+![Manual Editing group in the ROXAS AI sidebar](../assets/user_guide/00_manual_editing_group_sidebar.png)
 
 ## 2/4 - Load Image(s)
 
@@ -63,14 +63,24 @@ Correct cell lumen detections when the automatic results need adjustment.
 **What to do**
 
 1. Choose **Raster** or **Vector** mode, then click **Edit Cells**.
-2. Use the editing tools to paint, erase, add or remove cell shapes as needed. Hover over a tool to see its name and shortcut.
+2. Use the editing tools to paint, erase, add or remove cell shapes as needed.
 3. Click **Apply Cell Changes** to keep the edits in the open image, or **Cancel Cell Changes** to discard them.
+
+**Editing tools**
+
+The toolbar below the Apply/Cancel buttons contains the tools for the selected mode; hover over a tool to see its name and shortcut. Both modes include Pan/zoom and Undo.
+
+- **Raster mode**: Erase, Paint and Draw a polygon label. The selected tool's options, including **Brush size** and **Layer opacity**, appear below the toolbar.
+- **Vector mode**: **Lasso select** (selects cells with a vertex inside the loop; hold **Shift** to add to the selection), **Line select** (selects cells crossed by the line), Select vertices, Insert vertex, Remove vertex, Add polygons, Add polygons with a lasso, and Delete selected.
+
+For keyboard controls, see the [Shortcuts Reference](../reference/shortcuts.md).
 
 **What you get**
 
-Applied edits update the cell results in the open image. The existing cell measurements are out of date after the cell results change; measure again, then save.
+Applied edits update the cell results in the open image. Applying changes does not write files: Save writes `<sample>.cells.png` and redraws the annotated image. Existing `<sample>.cells_data.csv` and `<sample>.rings_data.csv` measurement tables and `<sample>.cwt.json` circles are kept but marked out of date; measure again, then save.
 
-For keyboard controls, see the [Shortcuts Reference](../reference/shortcuts.md).
+??? note "Choosing an edit mode"
+    Vector mode is useful for point-by-point outline corrections; raster mode is suited to direct paint and erase corrections.
 
 !!! warning "Vector editing"
     Vector editing simplifies cell and ring outlines when editing starts, which may slightly change the saved geometry and measurements.
@@ -132,17 +142,17 @@ Technical details: [In Depth → Single-image measurement](../developer/widgets_
 
 ## 8 - Save Cells & Rings Editing
 
-The **Save** footer is always visible at the bottom of the Manual Editing group. Use it to write the open image's pending changes and update the overview images when needed.
+The **Save** footer is always visible at the bottom of the Manual Editing group. Use it to save changes for the open image and update overview images when needed.
 
 ![Images Saving Widget](../assets/user_guide/08_samples_saving_widget.png)
 
-| Light | Meaning | What to do |
+| Light | What it means | What to do |
 | :--- | :--- | :--- |
-| Green | The file is up to date. | No action is needed. |
-| Yellow | The file has changes to save or an overview that can be redrawn. | Click **Save**. |
-| Red | The result is out of date; saving alone will not update it. | Hover for the reason, then repeat the relevant detection or measurement step. |
-| Gray ✕ | No file is present or applicable. | No action is needed unless you still need to create that result. |
+| Green | The saved file matches the current results. | No action is needed. |
+| Yellow | There are changes to save, or an overview image needs updating. | Click **Save**. |
+| Red | The result is out of date, or ROXAS AI cannot confirm what it was made from; saving alone will not update it. | Hover over the light for the reason, then repeat the relevant detection or measurement step. |
+| Gray ✕ | This file is not present or does not apply to this image. | No action is needed unless you still need to create that result. |
 
-The lights cover the current image, metadata on the current image and analysis, CWT circles, cell results and table, annotated image, ring results and table, and crossdating plot. Hover over a light to see which file it represents and why it has that status. Saving writes pending cell and ring results, measurements and sample information, and redraws the annotated image or crossdating plot when needed. For the files, see [Files & Folders](../reference/files_and_folders.md).
+The lights cover the original image, image information and analysis settings, cell and ring results, measurement tables, cell-wall-thickness (CWT) circles, the annotated image, and the crossdating plot. Hover over a light to see which file it represents and why it has that status. When you click **Save**, ROXAS AI saves changed cell and ring results, measurements, and image information; it also redraws the annotated image or crossdating plot when needed. For a list of the files, see [Files & Folders](../reference/files_and_folders.md).
 
 Technical details: [In Depth → Save footer and file lights](../developer/widgets_and_groups.md#save-footer-and-file-lights).

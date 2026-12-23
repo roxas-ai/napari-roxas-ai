@@ -1,25 +1,21 @@
 # File Formats
 
-This page records the files ROXAS AI keeps for each sample, how each is encoded, the napari layers that show them, and every key of `<sample>.metadata.json`. It is the complete version: it repeats the user-level list in [Files & Folders](../reference/files_and_folders.md) and adds the format details. It describes the current behaviour of the code. How the files are written and how their records (`built_from`, `written`, `files_version`) decide the file lights is described in [Saving & Traceability](saving_and_traceability.md); what the measured variables mean is documented once, in [Output Variables](../reference/output_variables.md) and [Measurement Methods](../reference/measurement_methods.md).
+This page documents exact file encodings, viewer layer types, and the full `<sample>.metadata.json` schema. It describes the current behavior of the code. For the user-facing file and layer inventory, see [Files & Folders](../reference/files_and_folders.md); save processing and file-status rules are in [Saving & Traceability](saving_and_traceability.md). Measured variables are defined in [Output Variables](../reference/output_variables.md) and [Measurement Methods](../reference/measurement_methods.md).
 
 ## Naming
 
-Each file of a sample is its **stem** (its path within the project, e.g. `SiteA/sample_01`) followed by a fixed suffix (`_workspace/file_names.py`). The names are not configurable. In this documentation `<sample>` stands for the stem.
+Each sample file uses its **stem** (its path within the project, e.g. `SiteA/sample_01`) followed by a fixed, non-configurable suffix (`_workspace/file_names.py`). Here, `<sample>` stands for the stem. The user-facing list of names is in [Files & Folders](../reference/files_and_folders.md).
 
-| File | Suffix | Written by |
-| :--- | :--- | :--- |
-| Input image (RXS) | `.rxs<image ext>` | 1 – Prepare (renamed or copied); never written afterwards |
-| Metadata | `.metadata.json` | 1 – Prepare; Save; conversion |
-| Cells | `.cells.png` | Save (after 3A or 5); 3B |
-| Rings | `.rings.svg` | Save (after 3A or 6); 3B |
-| Cells table | `.cells_data.csv` | Save (after 9A); 9B |
-| Rings table | `.rings_data.csv` | Save (after 9A); 9B |
-| CWT circles | `.cwt.json` | Save (after 9A); 9B |
-| Annotated image | `.annotated.jpg` | Save; 3B; 9B (redrawn when out of date) |
-| Crossdating plot | `.xdated_series.jpg` | Save; 3B; 9B (redrawn when out of date) |
-| Crossdating series | `<prefix>.xdating.txt` (default `rings_series.xdating.txt`), per project or folder, not per sample | 1 – Prepare (crossdating import) |
+### Write Lifecycle
 
-Supported input image formats (`IMAGE_EXTENSIONS`): **JPG** (`.jpg`, `.jpeg`, `.jpe`, `.jfif`), **PNG**, **TIFF** (`.tif`, `.tiff`), **BMP** (`.bmp`, `.dib`), **JP2**. Files of older versions with other names are renamed by the [Legacy Project Conversion](legacy_conversion.md).
+- **1 – Prepare** renames or copies the original scan to `<sample>.rxs<image ext>` and writes `<sample>.metadata.json`. Importing crossdating files writes `<prefix>.xdating.txt` in the project folder.
+- **Save** writes changed cell and ring results after single-image detection (3A) and editing (5/6), and measurement tables and CWT data after 9A. It updates metadata and redraws overview images when needed.
+- **3B** writes batch cell and ring results; **9B** writes batch measurements and CWT data. Both update metadata and overview images when needed.
+- **Legacy Project Conversion** updates files from older layouts; see [Legacy Project Conversion](legacy_conversion.md).
+
+For exact inputs, file states and refresh triggers, see [Saving & Traceability](saving_and_traceability.md).
+
+Supported input image formats are listed in [Files & Folders](../reference/files_and_folders.md); they are defined by the `IMAGE_EXTENSIONS` constant.
 
 ## Image Orientation & Coordinates
 
@@ -29,16 +25,16 @@ Linear images are oriented with +/- horizontal rings and the bark side at the bo
 
 ### Spatial & Image Files
 
-- **`<sample>.rxs.<ext>`**: the original high-resolution scan. ROXAS AI only reads it (its fingerprint covers the decoded pixels).
+- **`<sample>.rxs.<ext>`**: the original high-resolution scan. ROXAS AI only reads it; its fingerprint covers the decoded pixels (see [Saving & Traceability](saving_and_traceability.md#file-states-and-lights)).
 - **`<sample>.cells.png`**: the cells as a binary PNG, cells white (255) on black (0) (`_workspace/files/images.py::CellsFile`). Cell IDs are not stored: the `CID` in the cells table is assigned when measuring. On reading, pixels with the image's brightest value are cells; an image of a single value has no cells. Produced by the cell segmentation model ([Segmentation Models](../reference/segmentation_models.md)) or the cells editor.
 - **`<sample>.rings.svg`**: the tree-ring boundaries found by the ring boundary model or drawn in the rings editor: one polyline per boundary (x = column, y = row, 3 decimals) in an SVG the size of the scan. The ring years are not stored here: they are counted back from `rings_outmost_complete_year` in the metadata.
-- **`<sample>.annotated.jpg`**: the scan with ring boundaries and year labels overlaid, drawn with the **Annotated image** settings (cell opacity and fill colour, year label size, scale factor, JPEG quality). Redrawn when an image whose scan, cells, rings or outermost year changed is saved (8), and by 3B/9B.
-- **`<sample>.xdated_series.jpg`**: the crossdating plot: the sample's ring widths, as dated, against its reference series (needs rings and a crossdating file). Redrawn on Save (8) and by 9B when the rings, the outermost year, the reference series, the spatial resolution or the crossdating files changed. Size and drawing: [Crossdating Internals](crossdating_internals.md#exported-crossdating-plot).
+- **`<sample>.annotated.jpg`**: the scan with ring boundaries and year labels overlaid, drawn with the **Annotated image** settings (cell opacity and fill colour, year label size, scale factor, JPEG quality). Refresh triggers are documented in [Saving & Traceability](saving_and_traceability.md#file-states-and-lights).
+- **`<sample>.xdated_series.jpg`**: drawing requirements and plot details are documented in [Crossdating Internals](crossdating_internals.md#exported-crossdating-plot).
 
 ### Data & Metadata Files
 
 - **`<sample>.metadata.json`**: sample information, imaging parameters, processing runs, measurement parameters and the file records; keys below.
-- **`<sample>.cwt.json`**: the cell wall thickness quality-assurance circles: centroid coordinates, sector, thickness, inclusion/exclusion status and filter reason for sampled cells. JSON with floats rounded to 2 decimals, indent 2.
+- **`<sample>.cwt.json`**: see [CWT Circles Layer and File](#cwt-circles-layer-and-file) for the recorded fields and update behavior.
 - **`<sample>.cells_data.csv`**: one row per cell.
 - **`<sample>.rings_data.csv`**: one row per ring. Only measurement columns are written (`_workspace/files/_table_formats.py::format_rings_output_table`); the ring geometry (`RBXY`, `cells_above`, `enabled`) used internally while measuring is not part of the file, since the boundaries are kept in `.rings.svg`. Rings tables of older versions that still hold these columns lose them during conversion.
 
@@ -46,37 +42,27 @@ Both tables are written with `;` as delimiter, `.` as decimal separator and UTF-
 
 ### Crossdating Series
 
-`<prefix>.xdating.txt` is a tab-separated table with the years (`YEAR`) as rows and one column per series, values in µm, missing values blank. Import, merge rules and how a sample finds its file: [Crossdating Internals](crossdating_internals.md).
+The reference-series file format and import/merge rules are documented in [Crossdating Internals](crossdating_internals.md#importing-crossdating-files-widget-1) and its [output format](crossdating_internals.md#output-file); file discovery is covered [there as well](crossdating_internals.md#finding-crossdating-files-for-a-sample).
 
-## Napari Layers
+## Viewer Layer Types
 
-When opening a sample or running segmentation, ROXAS AI creates these layers:
+The visible layer names and their user-facing behavior are listed in [Files & Folders](../reference/files_and_folders.md). ROXAS AI uses these viewer layer types:
 
-| Layer Name | Napari Layer Type | Description | Associated File |
-| :--- | :--- | :--- | :--- |
-| **`<sample>.rxs`** | `Image` | Raw high-resolution microsection scan displayed with spatial scale. | `<sample>.rxs.<ext>` |
-| **`<sample>.cells`** | `Labels` | Segmented cell lumina (cells = 1), shown with a binary colormap. | `<sample>.cells.png` |
-| **`<sample>.rings`** | `Labels` | Annual ring zones drawn from the ring boundaries. While editing (6), the boundaries are edited as polylines in a separate `Rings Modification` `Shapes` layer. | `<sample>.rings.svg` |
-| **`Rings Years`** | `Points` | Persistent text overlay displaying calendar year numbers positioned at the lateral edges of each tree-ring boundary. Automatically updated upon nudging or year changes. | `<sample>.metadata.json` (the outermost year) |
-| **`<sample>.cwt_circles`** | `Shapes` | Quality assurance overlay showing measured cell wall thickness circles (green = included, red = filtered/excluded) with interactive hover tooltips. | `<sample>.cwt.json` |
+| Viewer layer type | ROXAS AI use |
+| :--- | :--- |
+| `Image` | The original scan. |
+| `Labels` | Cell mask and ring zones. |
+| `Points` | The `Rings Years` text overlay. |
+| `Shapes` | CWT circles and the temporary `Rings Modification` layer used while editing ring boundaries. |
 
-How these layers behave:
-
-- **One image at a time**: the layers belong to the open image (opened through [2/4 - Load Image(s)](../user_guide/manual_editing.md#24-load-images) or **File > Open Sample**); loading another image replaces it, asking to save it if it has unsaved changes. napari's **File > Open** and drag-and-drop don't open ROXAS AI images.
-- **Names are for display only**: ROXAS AI recognizes its layers by their kind, not their name, so renaming a layer changes nothing ([Saving & Traceability](saving_and_traceability.md#unsaved-changes-and-layer-removal)).
-- **The sample's values live with the image, not in its layers**: the outermost year, the reference series, the spatial resolution and the other metadata are kept with the open image and saved to `<sample>.metadata.json`; the layers hold their data only.
-- **View-only layers**: the scan, cells, rings, `Rings Years` and CWT circles can be selected (e.g. to change their opacity) but not painted or drawn on; cells and rings are edited in the editors (5 and 6).
-- **The image holds its files, the layers show them**: opening an image reads all its files; the scan, cells and rings layers are views of what the image holds. Removing one of them hides it without changing the image (its file is still saved by **Save**); the image closes when its last layer goes, and only then asks about unsaved changes.
-- **Saving**: [8 - Save Cells & Rings Editing](../user_guide/manual_editing.md#8-save-cells-rings-editing) saves the image. napari's **File > Save** saves a layer as napari does for any layer (with napari's own formats, wherever you choose); it does not save the sample.
+At runtime, viewer layers display data held by the in-memory sample; they are not the source used to save that data. ROXAS AI identifies its layers by their role, not their displayed name. For layer removal and Save behavior, see [Saving & Traceability](saving_and_traceability.md#unsaved-changes-and-layer-removal).
 
 ### CWT Circles Layer and File
 
-- **Data file (`<sample>.cwt.json`)**: measurement (9A or 9B) records the circle coordinates, wall thickness values, sector orientations, inclusion/exclusion status and filter exclusion reasons. 9A keeps them with the open image until it is saved (8); 9B writes `<sample>.cwt.json` directly.
-- **Layer (`<sample>.cwt_circles`)**: drawn on sampled cells (default: every 25th cell, `cwt_visualization.sample_interval`, applied when measuring). Circles are colour-coded (green/lime for `included`, red for `excluded`).
-- **Tooltips**: hovering over a circle shows `Cell ID`, `Sector` (Pith/Bark/Left/Right), `Thickness` (µm), `Status` and `Exclusion Reason`.
-- **Automatic loading**: when a sample is loaded (2/4), the layer is added if `<sample>.cwt.json` exists and `cwt_visualization.enabled` is `true`.
-- **Editor exclusion**: during cell editing (5) and ring editing (6), the layer is hidden to avoid visual clutter and accidental cross-layer edits, and restored when editing ends.
-- **Synchronization**: measuring again (9A) recalculates the data and refreshes the layer; saving writes `<sample>.cwt.json`. After the cells change, the circles are kept and the file is marked out of date until measured again.
+- **Data file (`<sample>.cwt.json`)**: measurement (9A or 9B) records each sampled cell's circle coordinates, sector, wall thickness, inclusion/exclusion status, and filter reason. The JSON uses floats rounded to 2 decimals and an indent of 2. 9A keeps the data with the open image until Save (8); 9B writes the file directly.
+- **Layer (`<sample>.cwt_circles`)**: drawn for sampled cells (every 25th by default, controlled by `cwt_visualization.sample_interval` during measurement). Its visible colors and tooltips are described in [Files & Folders](../reference/files_and_folders.md#layers-in-roxas-ai).
+- **Loading and editing**: when a sample is loaded (2/4), the layer is added if the file exists and `cwt_visualization.enabled` is `true`. It is hidden during cell editing (5) and ring editing (6), then restored when editing ends.
+- **Updating**: measuring again (9A) recalculates the data and refreshes the layer; Save writes `<sample>.cwt.json`. If cells change, the existing circles remain and their file is marked out of date until measured again.
 
 ## Metadata Keys (`.metadata.json`)
 

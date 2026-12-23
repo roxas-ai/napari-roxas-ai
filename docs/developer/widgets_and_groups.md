@@ -1,6 +1,6 @@
 # Widgets & Groups
 
-This page records how the widget groups are assembled, how the widgets inside the Manual Editing group exchange data with the open anatomical image, and how the project directory and the Batch Operations widgets work. It is the complete version: it repeats the controls and outputs listed in the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user workflow is documented in [Project Directory](../user_guide/project_directory.md), [Manual Editing](../user_guide/manual_editing.md), [Batch Operations](../user_guide/batch_operations.md) and the [User Guide overview](../user_guide/widgets.md); the scientific method (variables, formulas, filters) is documented only in the Reference ([Output Variables](../reference/output_variables.md), [Measurement Methods](../reference/measurement_methods.md)). Visual crossdating (7) is documented in [Crossdating Internals](crossdating_internals.md).
+This page explains how the widget groups are assembled, how the widgets inside the Manual Editing group exchange data with the open anatomical image, and how the project directory and the Batch Operations widgets work. It describes the current behaviour of the code; planned changes are marked as such. Practical workflows are documented in [Project Directory](../user_guide/project_directory.md), [Manual Editing](../user_guide/manual_editing.md), [Batch Operations](../user_guide/batch_operations.md) and the [User Guide overview](../user_guide/widgets.md). The scientific method (variables, formulas, filters) is documented only in the Reference ([Output Variables](../reference/output_variables.md), [Measurement Methods](../reference/measurement_methods.md)). Visual crossdating (7) is documented in [Crossdating Internals](crossdating_internals.md).
 
 ## Launcher
 
@@ -123,32 +123,14 @@ The loader's list displays available samples and a progress indicator while load
 
 `CellsLayerEditorWidget` supports two edit paths:
 
-- **Raster mode** copies the current cell mask into a temporary `Cells Modification` labels layer and applies paint/erase tools to that copy. The brush can be sized with `Ctrl`+mouse wheel or the brush-size control.
+- **Raster mode** copies the current cell mask into a temporary `Cells Modification` labels layer and paints directly on that copy, without geometric approximation.
 - **Vector mode** converts the cell mask to editable polygons using `vectorization.cells_tolerance`, then edits the polygon layer. The tolerance simplifies contours before editing.
 
-During editing, ring, ring-year and CWT visualization layers are hidden and their prior visibility is restored when the session ends. Vector tools include lasso selection (`S`), line selection (`L`), vertex insertion/removal, polygon creation and deletion; raster tools include paint, erase and polygon drawing. Both modes provide a 50-edit undo history. Vector history snapshots shape coordinates and types, while raster history uses napari's label-paint history. Display colors, line widths and simplification tolerances come from Settings. **Cancel Cell Changes** removes the temporary layer without changing the sample. **Apply Cell Changes** rasterizes the edited polygons when needed, fills holes inside cells, updates the sample's cell mask and marks measurements and CWT circles out of date.
+During editing, ring, ring-year and CWT visualization layers are hidden; their prior visibility is restored when the session ends. Both modes provide a 50-edit undo history: vector history snapshots shape coordinates and types, while raster history uses napari's label-paint history. Display colors, line widths and simplification tolerances come from Settings.
 
-**Behaviour in detail**
+**Applying or cancelling changes**
 
-- **Raster mode** paints directly on the label mask without geometric approximation. Brush diameter: 1–100 px; dimension-slider scrolling is suspended while resizing with `Ctrl`+wheel (`Cmd`+wheel on macOS).
-- **Vector simplification affects saved data**: on Apply, all polygons, including unedited ones, are drawn back into a new cell raster, so a tolerance > 0 can change the saved geometry and therefore measurements.
-- **Tools panel**: a toolbar under the Apply/Cancel buttons offers the tools of the mode (hover for name and shortcut); the options of the checked tool (**Brush size**, **Layer opacity**) are shown under it.
-    - Vector mode: Pan/zoom, **Lasso select** (`S`: selects the cells with a vertex inside the loop; `Shift` adds to the selection), **Line select** (`L`: selects the cells the line crosses), Select vertices, Insert vertex, Remove vertex, Add polygons, Add polygons with a lasso, **Delete selected** and **Undo**.
-    - Raster mode: Pan/zoom, Erase, Paint, Draw a polygon label and **Undo**.
-- **Files**: nothing is written on Apply. Save writes `<sample>.cells.png` and redraws the annotated image. The cells table and `<sample>.cwt.json` of the old cells are kept, marked out of date.
-
-**Controls**
-
-| Control | Behaviour |
-| :--- | :--- |
-| Vector Mode / Raster (Pixel) Mode | Chooses how the next edit session edits the cells. |
-| Edit Cells | Enters editing mode, hides ring layers and creates `Cells Modification`. |
-| Delete Selected (tool) | Deletes the selected cell polygons (also `Delete` / `Backspace`). |
-| Undo (tool) | Reverts the most recent edit of the session (also `Ctrl+Z`). |
-| Apply Cell Changes | Commits edits, updates the `.cells` layer, restores layer visibility, exits editing mode. |
-| Cancel Cell Changes | Discards edits, removes the working layer, restores visibility, exits editing mode. |
-
-**Shortcuts (scope: `5 - Edit cells`)**: `Ctrl`+wheel brush size (raster); `S` lasso / `L` line select (vector); `Delete`/`Backspace` delete selected (vector); `Ctrl+Z` undo.
+**Cancel Cell Changes** removes the temporary layer without changing the sample. **Apply Cell Changes** ends editing, rasterizes the edited polygons when needed, fills holes inside cells, updates the sample's cell mask, restores layer visibility, and marks measurements and CWT circles out of date. In vector mode, all polygons—including unedited ones—are rasterized into the new cell mask; a tolerance greater than zero can therefore change saved geometry and measurements beyond the directly edited outlines. Applying does not write files; see [Manual Editing](../user_guide/manual_editing.md#5-edit-cells) for the user-facing Save outcome and the [Shortcuts Reference](../reference/shortcuts.md) for editing controls.
 
 ## Ring Editing
 
@@ -204,91 +186,45 @@ The editor validates the edited boundaries before applying them to the sample. T
 
 ## Save Footer and File Lights {#save-footer-and-file-lights}
 
-`SamplesSavingWidget` subscribes to workspace state changes and displays a status for the current image, metadata, CWT, cell and ring data, tables, annotated image and crossdating plot. The tooltip includes the file name and status detail. The Save button starts the shared save operation when at least one file needs saving.
+`SamplesSavingWidget` listens for changes to the open sample and shows lights for its files. Hovering over a light shows the file name and status detail; the Save button starts the shared save operation when a file needs saving. The lights represent Input Image, Metadata, CWT Circles; Cells Image, Cells Data, Annotated Image; Rings Image, Rings Data, and xDating Plot.
 
-The statuses are derived from sample-file state:
-
-- `SAVED` is green; `UNSAVED` and `REDRAWN` are yellow. A yellow file is written or redrawn by Save.
-- `OUTDATED` is red. It is retained rather than silently replaced; the data-producing operation must be repeated.
-- `MISSING` is gray with a cross.
-
-Save compares sample content with the records of what was written and what derived files were built from. Changed data files are written; eligible overview files are redrawn when their inputs change or the image is saved. The metadata records `written` and `built_from` values used to determine whether files remain current. A red data file can make downstream measurements out of date as well. See [File Formats](file_formats.md#3-processing-traceability) for the full schema and file lifecycle.
-
-**Behaviour in detail**
-
-- **Everything is kept in memory until saved**: segmentation, edits, year changes, crossdating and measurements change the open image only. An image loaded from disk starts saved.
-- **Only what changed is written**, in a non-blocking background worker thread: each file is compared with the image by content fingerprint, so an undone edit or a measurement giving the same table leaves nothing to save. Overview images whose inputs changed are then redrawn; a missing overview image is drawn on the first save.
-- **Layer removal**: removing the image's last layer while it has unsaved changes, or an editing layer with unapplied edits, asks to save, discard or cancel. Removing any other layer only hides it.
-- **Lights**: Input Image, Metadata, CWT Circles; Cells Image, Cells Data, Annotated Image; Rings Image, Rings Data, xDating Plot.
-- **Red causes**: cells and rings when the scan changed (segment again); measurement tables and CWT circles when the cells, rings, spatial resolution or sample type changed since measuring (measure again); a file without a record of what it was made from (older version, not converted).
-- **Propagation**: red beats yellow and spreads to the data files (tables, CWT) made from a red file; overview images made from a red file turn yellow and are redrawn instead. The file is kept as it is and stays red after saving and reopening; restoring the inputs makes it green again.
-- **Gray ✕**: no such file, or an overview image that can't be drawn (no scan, no rings, no crossdating file).
-- **Files written**: `<sample>.cells.png` and `<sample>.rings.svg` when changed; `<sample>.metadata.json` when changed (outermost year, reference series, segmentation and measurement runs); measurement tables and `<sample>.cwt.json` when measured (never removed, only marked out of date); `<sample>.annotated.jpg` redrawn when cells, rings or year changed; `<sample>.xdated_series.jpg` redrawn when rings, year, reference series or crossdating files changed, against the image's reference series (else the best-matching series, which is then recorded).
-- **Save button**: enabled when a light is yellow; reports "Saved <sample>.".
-
-The full state rules, fingerprints and records are documented in [Saving & Traceability](saving_and_traceability.md).
+For the user-facing meaning of each light and what to do, see [Manual Editing → Save](../user_guide/manual_editing.md#8-save-cells-rings-editing). The status rules, file-writing behavior, and unsaved-change handling are documented in [Saving & Traceability](saving_and_traceability.md).
 
 ## Batch Operations Group
 
-The three batch widgets work on files, not on the open image: each sample is read with `Sample.read`, changed in memory with the same operations as the single-sample widgets, and saved with the same `save_sample` as Save (see [Saving & Traceability](saving_and_traceability.md#save)). They run as jobs on the shared job runner with a progress bar, and notify other widgets with `notify_project_files_changed` when they finish.
+The batch widgets run the same processing operations as the single-image widgets, but on project files rather than the open image. Each sample is read with `Sample.read`, changed in memory, and saved with `save_sample` (see [Saving & Traceability](saving_and_traceability.md#save)). Jobs use the shared job runner and show progress. For practical instructions and user-visible outcomes, see the [Batch Operations User Guide](../user_guide/batch_operations.md).
 
-**Project file notifications**: `_utils/_project_files_events.py` provides `notify_project_files_changed` and `add_project_files_listener`. Widgets 1, 3B and the legacy conversion send notifications; 3B and 9B rescan their file lists for the same directory (`is_same_directory`) and keep the manual selection. This is not file-system watching: files added or changed outside the plugin appear only after the list is refreshed (e.g. by changing the project directory).
+**Project file notifications**: `_utils/_project_files_events.py` provides `notify_project_files_changed` and `add_project_files_listener`. Widgets 1, 3B and the legacy conversion send notifications; 3B and 9B rescan their file lists for the same directory (`is_same_directory`) and keep the manual selection. This is not file-system watching: files added or changed outside ROXAS AI appear only after the list is refreshed (for example, by changing the project directory); the user-facing refresh guidance is in the [Batch Operations User Guide](../user_guide/batch_operations.md).
 
 ### Prepare Project Images (1)
 
-`_preparation/_preparation_widget.py::PreparationWidget`; logic in `_preparation/_operations.py`; metadata dialog `_preparation/_metadata_dialog.py::MetadataDialog`; crossdating import in `_preparation/_crossdating_handler.py` (see [Crossdating Internals](crossdating_internals.md#importing-crossdating-files-widget-1)).
+`_preparation/_preparation_widget.py::PreparationWidget`; logic in `_preparation/_operations.py`; metadata dialog `_preparation/_metadata_dialog.py::MetadataDialog`; crossdating import in `_preparation/_crossdating_handler.py` (see [Crossdating Internals](crossdating_internals.md#importing-crossdating-files-widget-1)). Practical steps and the effect of cancelling are in [Prepare Project Images](../user_guide/batch_operations.md#1-prepare-project-images-for-analysis).
 
-- **Discovery** (`discover_files` job): recursive glob for each extension of `IMAGE_EXTENSIONS` (`.jpg`, `.jpeg`, `.jpe`, `.jfif`, `.png`, `.tif`, `.tiff`, `.bmp`, `.dib`, `.jp2`) in lower and upper case, de-duplicated and sorted.
-- **Exclusions**: ROXAS AI outputs (`is_roxas_ai_output_file`: names ending, case-insensitively, in `.cells.png`, `.annotated.jpg` or `.xdated_series.jpg`) and ROXAS Classic outputs (`ROXAS_CLASSIC_OUTPUT_SUFFIXES`, case-sensitive: `_annotated.jpg`, `_annotated_cells.jpg`, `_annotated_twin.jpg`, `_ReferenceSeries.gif`, `_ReferenceSeries.jpg`, `_ReferenceSeriesLong.jpg`, `_Preview.jpg`). With *Process already processed files* unchecked, files already containing `.rxs` are skipped.
-- **Metadata dialog**: one `MetadataDialog` per file, in the GUI thread, capturing spatial resolution, sample type, measurement geometry and outermost complete year. *Apply to all remaining samples* reuses the answer for the rest (with each sample's own name). Cancelling the first dialog prepares nothing; cancelling a later one prepares only the answered files.
-- **Preparation** (`prepare_files` job, cancellable between files): extracts image metadata (`extract_image_metadata`: size, DPI, EXIF), merges and writes `<sample>.metadata.json` (`save_metadata`, `reference_series` set to `NA` if missing), then renames the image to `<sample>.rxs.<ext>` (original extension case kept; not renamed if it already contains `.rxs`).
-- **Renaming** (`safe_rename_or_copy_delete`): creates the target folder, replaces an existing target, handles case-only renames on case-insensitive file systems via a temporary name, and falls back to copy + delete across devices (`EXDEV`). A rename failure is only printed; the metadata is already written. With a ROXAS Classic import, the original image is copied instead of moved.
-- **ROXAS Classic import** (options in the metadata dialog): cells from `<image>_Vessels.scl` (`load_cells_from_roxas_scl`, border-touching cells removed); rings from `<image>_RingTraces.txt` with `<image>.cal` and `<image>_ROXAS_Settings.txt` (`_utils/_ringtraces_utils.py::ring_labels_from_roxas`), the outermost year from `<image>_Output_Rings.txt`. Missing files are skipped with a console message. Imported files are recorded with `record_files` once the scan has its final name, so they show as saved.
-
-| Control | Behaviour |
-| :--- | :--- |
-| Project Directory button | Shows and switches the active project directory. |
-| Process already processed files (with .rxs extension) | Checked by default: also lists images already named `.rxs`. |
-| Manually select files to process | Shows the file list for a selection; otherwise all listed files are processed. |
-| Reverse Selection | Inverts the selection. |
-| Start Processing Image Files | Runs discovery, the metadata dialogs and the preparation job. |
-| Start Processing Crossdating Files | Opens `CrossdatingSelectionDialog`. |
+- **Discovery** (`discover_files` job): recursively searches for every extension in `IMAGE_EXTENSIONS` (`.jpg`, `.jpeg`, `.jpe`, `.jfif`, `.png`, `.tif`, `.tiff`, `.bmp`, `.dib`, `.jp2`), in lower and upper case, then de-duplicates and sorts the results.
+- **Exclusions**: `is_roxas_ai_output_file` skips ROXAS AI outputs ending, case-insensitively, in `.cells.png`, `.annotated.jpg` or `.xdated_series.jpg`. `ROXAS_CLASSIC_OUTPUT_SUFFIXES` skips ROXAS Classic outputs, case-sensitively: `_annotated.jpg`, `_annotated_cells.jpg`, `_annotated_twin.jpg`, `_ReferenceSeries.gif`, `_ReferenceSeries.jpg`, `_ReferenceSeriesLong.jpg` and `_Preview.jpg`. With *Process already processed files* unchecked, files already containing `.rxs` are skipped.
+- **Image information**: one `MetadataDialog` per file is shown on the GUI thread. It captures spatial resolution, sample type, measurement geometry and outermost complete year. *Apply to all remaining samples* reuses the answers for later images while keeping each image's own name.
+- **Preparation job** (`prepare_files`, cancellable between files): `extract_image_metadata` reads image size, DPI and EXIF data; `save_metadata` merges and writes `<sample>.metadata.json` (setting `reference_series` to `NA` if missing); then the scan is renamed to `<sample>.rxs.<ext>` with its original extension case. A scan already containing `.rxs` is not renamed.
+- **Safe rename** (`safe_rename_or_copy_delete`): creates the target folder, replaces an existing target, handles case-only renames on case-insensitive file systems via a temporary name, and falls back to copy + delete across devices (`EXDEV`). A rename failure is only printed; the metadata has already been written. With a ROXAS Classic import, the original scan is copied instead of moved.
+- **ROXAS Classic import**: cells are read from `<image>_Vessels.scl` (`load_cells_from_roxas_scl`, which removes cells touching the border); rings are read from `<image>_RingTraces.txt` together with `<image>.cal` and `<image>_ROXAS_Settings.txt` (`_utils/_ringtraces_utils.py::ring_labels_from_roxas`); the outermost year comes from `<image>_Output_Rings.txt`. Missing files are skipped with a console message. `record_files` records imported files after the scan has its final name so they show as saved.
 
 ### Batch Detect Cells & Rings (3B)
 
-`_segmentation/_batch_sample_segmentation.py::BatchSampleSegmentationWidget`.
+`_segmentation/_batch_sample_segmentation.py::BatchSampleSegmentationWidget`. User steps and outcomes are in [Batch Detect Cells & Rings](../user_guide/batch_operations.md#3b-batch-detect-cells-rings).
 
-- **Discovery**: `**/*.rxs.*`, excluding cells and rings files; with *Include Previously Segmented Images* unchecked, scans whose sample already has a cells or rings file are skipped.
+- **Discovery**: `**/*.rxs.*`, excluding cells and rings files; with *Include Previously Segmented Images* unchecked, scans whose sample already has a cells or rings file are skipped. The file selector displays five rows.
 - **Run**: the selected model files are checked (`ensure_file`), then `Job("Batch segmentation", segment_samples)` runs. `segment_samples` loads the models once (`Segmenter`); per scan: `Sample.read`, `segmenter.segment`, `apply_segmentation` (models and dates, outermost year, cells and rings, `built_from` the scan) and `save_sample`. These are the same functions as 3A followed by Save.
-- **Files**: `<sample>.cells.png` and/or `<sample>.rings.svg`, `<sample>.metadata.json` with the models, dates, `rings_outmost_complete_year` and records; the annotated image and crossdating plot are redrawn when needed. Measurements of replaced cells or rings are kept and marked out of date.
+- `save_sample` writes changed results and refreshes overview images when needed. Existing measurements are retained and become out of date when their source results change; see the user-facing [outputs and outcomes](../user_guide/batch_operations.md#3b-batch-detect-cells-rings).
 - A failing sample is printed and skipped; the job ends with *[Batch Segmentation] Completed N of M …*.
-
-| Control | Behaviour |
-| :--- | :--- |
-| Project Directory button | Shows and switches the active project directory. |
-| Include Previously Segmented Images | Checked by default: also lists images with a cells or rings file. |
-| Manually Select Files To Process | Shows the list (5 rows) for a selection; otherwise all listed images are processed. |
-| Reverse Selection | Inverts the selection. |
-| Cell Segmentation / Ring Segmentation + model dropdowns | As in 3A, with **Use decay analysis** and its model under the cells row. |
-| Run Segmentation | Starts the batch job with overall progress. |
 
 ### Batch Measure & Update (9B)
 
-`_measurements/_batch_sample_measurements.py::BatchSampleMeasurementsWidget`; per-sample logic in `_measurements/_batch_operations.py` (`measure_samples`, `BatchMeasurer`).
+`_measurements/_batch_sample_measurements.py::BatchSampleMeasurementsWidget`; per-sample logic in `_measurements/_batch_operations.py` (`measure_samples`, `BatchMeasurer`). User steps and outcomes are in [Batch Measure & Update](../user_guide/batch_operations.md#9b-batch-measure-update).
 
-- **Discovery** (`find_samples`): files ending in `.cells.png` or `.rings.svg`, grouped by sample; samples with only cells or only rings are listed.
-- **Run**: `config` is built from the `measurements.*` settings plus `cwt_visualization.sample_interval`; `Job("Batch measuring", measure_samples)` runs. Per sample: `Sample.read`; if a box is checked, `_operations.measure` and `record_measurement` (as 9A); then **always** `save_sample`. With both boxes unchecked, the sample is not measured, but Save still redraws the overview images that need it (and writes the metadata if the draw found a reference series).
-- **Skips and failures**: *Measure Cells* without a cells file → *Measurement skipped (no cells file)* (likewise for rings); the sample is still saved. A missing `spatial_resolution` raises an error for that sample; the batch continues. On cancel, finished samples are already saved.
-- **Files**: `<sample>.cells_data.csv` and `<sample>.cwt.json` (Measure Cells; plus the cleaned `<sample>.cells.png` when measuring changed it); `<sample>.rings_data.csv` (Measure Rings; `<sample>.rings.svg` is not rewritten); `<sample>.annotated.jpg` and `<sample>.xdated_series.jpg` when missing or out of date; `<sample>.metadata.json` with measurement timestamps and parameters, the reference series found and the records. The log lists what was measured and saved per sample.
+- **Discovery** (`find_samples`): files ending in `.cells.png` or `.rings.svg`, grouped by sample; samples with only cells or only rings are listed. The file selector displays five rows.
+- **Run**: `config` is built from the `measurements.*` settings plus `cwt_visualization.sample_interval`; `Job("Batch measuring", measure_samples)` runs. Per sample: `Sample.read`; if a box is checked, `_operations.measure` and `record_measurement` (as 9A); then `save_sample` always runs.
+- **No measurements selected**: the sample is not measured, but `save_sample` still runs. It can redraw overview images that need updating and write metadata when drawing finds a reference series.
+- **Skips and failures**: *Measure Cells* without a cells file logs *Measurement skipped (no cells file)* (and likewise for rings); the sample is still saved. A missing `spatial_resolution` raises an error for that sample, but the batch continues. On cancel, finished samples are already saved. The log lists what was measured and saved per sample.
+- **Records**: `<sample>.metadata.json` receives measurement timestamps, parameters, the reference series found and traceability records. Measurement file outputs are listed in the [User Guide](../user_guide/batch_operations.md#9b-batch-measure-update).
+- **Settings control**: **Check Settings** opens `SettingsWidget.open_floating(viewer, section_name="measurements")`.
 - **Crossdating plot**: drawn from the measured rings table against the stored reference series or the best name match; see [Crossdating Internals](crossdating_internals.md#exported-crossdating-plot).
 - The sample list is one `Select` widget that is refilled rather than rebuilt (a code comment notes a crash when the old list was garbage-collected in a worker thread).
-
-| Control | Behaviour |
-| :--- | :--- |
-| Project Directory button | Shows and switches the active project directory. |
-| Manually Select Files To Process | Shows the list (5 rows) for a selection; otherwise all listed samples are processed. |
-| Reverse Selection | Inverts the selection. |
-| Measure Cells / Measure Rings | Both checked by default. |
-| Sync from metadata | Always on (disabled): each sample is saved as Save saves it. |
-| Check Settings | `SettingsWidget.open_floating(viewer, section_name="measurements")`. |
-| Measure & Update | Starts the batch job with a progress bar. |

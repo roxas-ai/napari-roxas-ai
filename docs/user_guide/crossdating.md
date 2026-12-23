@@ -1,23 +1,23 @@
 # 7 - Visual Crossdating
 
-Use **Visual Crossdating** to compare the tree-ring width (TRW) series of an image with reference series, and to check or correct the calendar dating of its rings. For implementation notes, see [In Depth → Crossdating Internals](../developer/crossdating_internals.md).
+Use **Visual Crossdating** to compare the ring-width pattern of an image with reference tree-ring records, and to check or correct the calendar years assigned to its rings. For implementation details, see [In Depth → Crossdating Internals](../developer/crossdating_internals.md).
 
 You need:
 
-1. a **crossdating file** with reference series (`*.xdating.txt`), prepared once per project (see [Preparing Crossdating Files](#preparing-crossdating-files));
-2. an image open in the [Manual Editing](manual_editing.md) group, with detected ring boundaries.
+1. a **crossdating file** (`*.xdating.txt`) containing reference ring-width records (see [Preparing Crossdating Files](#preparing-crossdating-files));
+2. an image open in the [Manual Editing](manual_editing.md) group, with ring boundaries detected and [spatial resolution set](batch_operations.md#1-prepare-project-images-for-analysis).
 
 ## Preparing Crossdating Files
 
-Reference series are imported with **Start Processing Crossdating Files** in [1 - Prepare project images](batch_operations.md#1-prepare-project-images-for-analysis). The dialog lists the files in the project directory and its subfolders, and combines the selected files into one crossdating file with all widths in micrometres (µm).
+Use **Start Processing Crossdating Files** in [1 - Prepare Project Images](batch_operations.md#1-prepare-project-images-for-analysis) to import reference files. The window lists files in the project directory and its subfolders. ROXAS AI combines the selected files into one crossdating file and converts all widths to micrometres (µm).
 
-![Screenshot: Crossdating Files Processing Dialog](../assets/user_guide/01_crossdating_processing_dialog.png)
+![Screenshot: Crossdating reference file import window](../assets/user_guide/01_crossdating_processing_dialog.png)
 
-*Figure 1: Crossdating files dialog.*
+*Figure 1: Crossdating reference file import window.*
 
 ### Supported Formats
 
-- **Tucson / decadal files (`.rwl`, `.tuc`)**: the standard decadal format of dendrochronology software (e.g. COFECHA, ARSTAN, TSAP-Win), space- or tab-separated. Each line holds the series name, the decade's start year and up to 10 ring widths; a series ends with `-9999`, `-999`, `9999` or `999`. Series names of up to 8 characters are read correctly, even when they touch the year.
+- **Tucson / decadal files (`.rwl`, `.tuc`)**: a format used by tree-ring software such as COFECHA, ARSTAN and TSAP-Win. Files may use spaces or tabs between values. Each line gives a series name, the first year of a decade, and up to 10 ring widths. A series ends with `-9999`, `-999`, `9999` or `999`. Names up to 8 characters are read correctly, even when they touch the year.
 
     ```text
     Series01 2010   110  125  130  142  118  155   98  125  140  150
@@ -33,11 +33,11 @@ Reference series are imported with **Start Processing Crossdating Files** in [1 
     | 2020 | 155 | 148 |
 
 !!! warning "Keep the `.rwl` or `.tuc` extension"
-    The format is recognized by the file extension. A Tucson file saved as `.txt` is read as a table and is not imported correctly.
+    ROXAS AI identifies this format by the file extension. A Tucson file saved as `.txt` is treated as a table and will not import correctly.
 
 ### Units
 
-Choose the unit of the input files in the dialog. All widths are converted to micrometres (µm):
+Choose the unit used by the input files. ROXAS AI converts all widths to micrometres (µm):
 
 | Unit option | Multiplier |
 | :--- | :--- |
@@ -49,9 +49,9 @@ Choose the unit of the input files in the dialog. All widths are converted to mi
 
 ### Output File
 
-- The result is saved in the project directory as `<prefix>.xdating.txt`, by default `rings_series.xdating.txt`. You can change the prefix, e.g. to name the file after a site or chronology (`TORN.PISY.xdating.txt`).
+- ROXAS AI saves the combined file in the project directory. Its default name is `rings_series.xdating.txt`; you can change the part before `.xdating.txt`, for example to use a site or reference-series name (`TORN.PISY.xdating.txt`).
 - It is a tab-separated table: a `YEAR` column with all years in ascending order, and one column per series in µm. Years a series does not cover are left empty.
-- **Updating an existing file**: select the existing `.xdating.txt` file together with new files. The existing file is already in µm and is not rescaled; the unit option applies only to the new files. If the same series and year occur in both, the value from the new files is kept.
+- **Updating an existing file**: select the existing `.xdating.txt` file together with new files. Existing values are already in µm and are not rescaled; the unit option applies only to the new files. If the same series and year occur in both, the value from the new files is kept.
 
 *Example output (`TORN.PISY.xdating.txt`, values in µm after × 10 from 1/100 mm):*
 
@@ -63,16 +63,21 @@ Choose the unit of the input files in the dialog. All widths are converted to mi
 
 ### Where to Put Crossdating Files
 
-For each image, ROXAS AI looks for `*.xdating.txt` files in the image's folder and then in the folders above it. **The closest folder with a crossdating file wins**; files in folders further up are then not used.
+For each image, ROXAS AI looks for `*.xdating.txt` files in the image's folder, then checks the folders above it. **The closest folder with a crossdating file wins**; files in folders farther up are not used.
 
 - One file at the project root serves all images.
 - A file in a subfolder (e.g. `<project>/SiteA/rings_series.xdating.txt`) is used instead for the images in that subfolder.
-- Several files in the same folder are all offered in the **File** list.
+- If several files are in the same folder, they are all offered in the **File** list, in path order; the first is selected by default.
 - Any prefix is allowed, but the name must end exactly in `.xdating.txt`.
+
+!!! warning "Use readable reference files"
+    ROXAS AI lists files by their names and extensions; it does not check their contents when listing them. If a selected file cannot be read, ROXAS AI may fail to display its plot.
+
+In Depth: [Import and merge mechanics](../developer/crossdating_internals.md#importing-crossdating-files-widget-1) and [file discovery](../developer/crossdating_internals.md#finding-crossdating-files-for-a-sample).
 
 ## Using Visual Crossdating
 
-Open it with **Perform Visual Crossdating** in [6 - Edit Rings](manual_editing.md#6-edit-rings), or from **Plugins > ROXAS AI > 7 - Visual crossdating**.
+Open it with **Perform Visual Crossdating** in [6 - Edit Rings](manual_editing.md#6-edit-rings), or from **Plugins > ROXAS AI > 7 - Visual Crossdating**.
 
 === "A: Standard View"
     ![Screenshot: Visual Crossdating Widget](../assets/user_guide/07_cross_dating_plotter_startup.png)
@@ -84,8 +89,8 @@ Open it with **Perform Visual Crossdating** in [6 - Edit Rings](manual_editing.m
 
 **What to do**
 
-1. Check the **File** and **Series** selected as reference. The series whose name best matches the image name is listed first (e.g. `TORN105` for the image `TORN.PISY_105_4_1`). A series saved earlier for the image is selected again.
-2. Compare the red image curve with the reference. The legend shows the image's years and its Pearson correlation ($r$) and Gleichläufigkeit (GLK) with the reference and the average.
+1. Check the **File** and **Series** selected for comparison. ROXAS AI lists the series whose name most closely matches the image name first (for example, `TORN105` for `TORN.PISY_105_4_1`). If you previously saved a series for this image, it is selected again.
+2. Compare the red image curve with the reference curve and the average of all series. The legend shows the image's years and two scores: Pearson correlation ($r$), which compares the widths, and Gleichläufigkeit (GLK), which shows how often year-to-year increases or decreases agree. A closer match is a useful clue, not proof of the correct dating; check the curves and surrounding years as well.
 3. If the dating is wrong, shift the image: click one of the **Best Statistical Matches**, drag the curve, press the left/right arrow keys, or type the year in **Last Complete Ring Year**.
 4. Click **Apply Year** (or **Apply & Close**) to accept the dating.
 5. Save the image with [8 - Save](manual_editing.md#8-save-cells-rings-editing).
@@ -106,10 +111,10 @@ The plot works like a video editor's timeline:
 
 ### Best Statistical Matches
 
-- The three positions of the image with the highest Pearson correlation ($r$) of the raw ring widths are listed with their years and scores (e.g. `#1   1900–1980   r=0.642  ·  glk=72`). They are updated whenever the image or the reference changes.
+- The three positions with the highest Pearson correlation ($r$) between the image's ring widths and the selected comparison are listed with their years and scores (e.g. `#1   1900–1980   r=0.642  ·  glk=72`). They are updated whenever the image or reference changes. GLK is shown for comparison but does not determine the order; treat these positions as suggestions and check the curves before applying a year.
 - **Compare With**: search against the selected **Reference series** or the **Mean of all series** in the file.
 - Click a match to shift the image there. The match the image is at is highlighted.
-- The image may extend beyond either end of the reference, as long as at least $\max(5, \lceil \frac{2}{3} \cdot N_{\text{sample}} \rceil)$ of its years overlap with it. $r$ and GLK are computed over the overlapping years.
+- The image may extend beyond either end of the reference, but at least 5 years—or two-thirds of the image's years, whichever is greater—must overlap. The scores use only the overlapping years.
 
 ### Controls
 
@@ -123,17 +128,21 @@ The plot works like a video editor's timeline:
 
 ### What You Get
 
-**Apply Year** sets the image's outermost complete year and its reference series, and updates the ring years shown in the viewer. Nothing is written to disk yet: the image has unsaved changes. **Save** then writes the year and reference series to `<sample>.metadata.json`, renumbers the years in the measurement tables, and redraws the annotated image and the crossdating plot. Where the crossdating file is located is not stored, so the project folder can be moved.
+**Apply Year** sets the image's outermost complete year and selected reference series, and updates the ring years shown in ROXAS AI. This change is not saved to disk yet. **Save** writes the year and reference series to `<sample>.metadata.json`, updates the years in the measurement tables, and redraws the annotated image and crossdating plot. ROXAS AI does not store the crossdating file's location with the image, so you can move the project folder.
+
+In Depth: [Matching calculations](../developer/crossdating_internals.md#best-statistical-matches) and [how a dating is applied](../developer/crossdating_internals.md#applying-a-dating).
 
 ## The Exported Crossdating Plot
 
-When an image is saved (with **Save**, 3B or 9B), ROXAS AI draws `<sample>.xdated_series.jpg`: the image's ring widths against its reference series and the average, for your records.
+When an image is saved (with **Save**, 3B or 9B), ROXAS AI creates `<sample>.xdated_series.jpg`, showing the image's ring widths, its reference series, and the average for your records.
 
 ![Screenshot: Exported Crossdating Plot](../assets/user_guide/07_cross_dating_reference_series.jpg)
 
 *Figure 3: Crossdating plot `<sample>.xdated_series.jpg`.*
 
-- It needs measured rings (a rings table) and a crossdating file; otherwise it is not drawn.
-- It uses the reference series saved for the image. If none is saved, it uses the first series whose name is contained in the image name, and saves that series for the image. Unlike the best statistical matches in the window, this choice uses the names only.
-- It shows the whole image with 10 years on either side, so rings outside the reference stay visible. The legend shows the image's full year span and the $r$ and GLK values.
+- It needs measured ring widths, the image's spatial resolution, and a crossdating file; otherwise ROXAS AI does not create it.
+- It uses the reference series saved for the image. If none is saved, ROXAS AI uses the first series whose name appears in the image name, and saves that choice with the image. This is a name match, not a statistical match like the suggestions in the window.
+- It shows the whole image with 10 years on either side, so rings outside the reference stay visible. The legend shows the image's full year span and the $r$ and GLK scores.
 - It is redrawn whenever the rings, the outermost year, the reference series or the crossdating files change.
+
+In Depth: [Exported plot mechanics](../developer/crossdating_internals.md#exported-crossdating-plot).

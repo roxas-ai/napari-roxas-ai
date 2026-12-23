@@ -19,10 +19,10 @@ To use ROXAS AI, the [User Guide](../user_guide/widgets.md), the [Tutorials](../
 
 ## Documentation Conventions
 
-- **User pages** (Getting Started, User Guide, Tutorials, Reference) answer three questions for each section: what it is for, what to do, and what you get. They avoid implementation terms such as module or function names, threads or fingerprints, and end with an "In Depth →" link where more detail exists.
-- **In Depth pages** are the complete version and stand on their own. They repeat lists and structure from the user pages (widgets, controls, files, settings keys, layers) with more detail, and add the mechanisms.
-- **The scientific method** (variables, formulas, filters, thresholds, citations) is documented once, in the Reference ([Output Variables](../reference/output_variables.md), [Measurement Methods](../reference/measurement_methods.md), [Segmentation Models](../reference/segmentation_models.md)); In Depth pages link to it.
-- **User instructions** (click order, tips, screenshots) are only on the user pages.
-- **New implementation notes go here first.** User pages change only when behaviour visible to users changes.
+- **Practical user pages** (Getting Started, User Guide, Tutorials) own workflows: what a feature is for, what to do, what users will see, and useful tips or screenshots. They avoid implementation terms such as module or function names, threads or fingerprints, and link from the relevant topic (and page ending, where used) to its In Depth counterpart.
+- **Reference pages** are the canonical source for scientific and user-facing definitions, including variables, formulas, filters, thresholds, and citations. These topics are documented once in the Reference ([Output Variables](../reference/output_variables.md), [Measurement Methods](../reference/measurement_methods.md), [Segmentation Models](../reference/segmentation_models.md)); In Depth pages link to them rather than restating them.
+- **In Depth pages** explain implementation mechanisms, data flow, and technical behavior, and describe the current behavior of the code; planned changes are marked as such. They complement rather than reproduce user workflows and link to the corresponding User Guide topic when practical instructions are useful.
+- **User instructions** (click order, tips, screenshots) belong in practical user pages. New implementation notes go here first; practical user pages change when behavior visible to users changes.
+- **Expandable notes** are optional supplements for concise, directly relevant explanations. Never make a collapsible note the only place to find a required step or consequential user-facing caveat.
 - **Terms**: user pages say *image* for an anatomical image with all its files; In Depth pages use *sample*, the term of the code (`Sample`, `SamplePaths`). File names use the placeholder `<sample>` on both. The spelling is *crossdating*.
 - Each In Depth page states at the top what it covers and that it describes the current behaviour.
