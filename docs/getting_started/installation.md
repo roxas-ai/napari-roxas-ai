@@ -255,7 +255,11 @@ napari-roxas
 
 ### 4. Complete Clean Reinstallation
 If you need to perform a completely fresh reinstallation:
-1. Close napari and open your terminal with `conda activate roxas-ai`.
+
+1. Close napari and open your terminal. Activate the environment:
+   ```bash
+   conda activate roxas-ai
+   ```
 2. Uninstall the plugin:
    ```bash
    pip uninstall napari-roxas-ai -y

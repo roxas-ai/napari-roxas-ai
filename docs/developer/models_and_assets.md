@@ -1,13 +1,13 @@
 # Models & Assets
 
-This page records how ROXAS AI loads and runs its deep-learning models, how their output is post-processed, and how model files and sample data are downloaded and tracked. It is the complete version: it repeats the model list from the user page and adds the interfaces and mechanisms. It describes the current behaviour of the code. What the models do and how to cite them is documented in [Segmentation Models](../reference/segmentation_models.md); how detection is run from the widgets in [Widgets & Groups](widgets_and_groups.md).
+This page explains how ROXAS AI loads and runs its models, processes their output, and downloads and tracks model files and sample data. It describes the current behavior of the code. For what each model detects and how to cite it, see [Segmentation Models](../reference/segmentation_models.md); for running detection from the widgets, see [Widgets & Groups](widgets_and_groups.md).
 
 ## Models
 
-| Target | Model File Name | Format | Task | Reference |
+| Target | Model File Name | Format | Task | Reference / Author |
 | :--- | :--- | :--- | :--- | :--- |
-| **Cell Segmentation** | `linear_cells_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Tracheid lumen semantic segmentation | Katzenmaier et al. (2023) |
-| ↳ *Decay Detection* | `linear_decay_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Suppresses cells in decayed tissue (**Use decay analysis**) | — |
+| **Cell Segmentation** | `linear_cells_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Tracheid lumen semantic segmentation | Luca Zwahlen |
+| ↳ *Decay Detection* | `linear_decay_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Suppresses cells in decayed tissue (**Use decay analysis**) | Luca Zwahlen |
 | **Ring Segmentation (Conifers)** | `linear_rings_conifers_v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression (default) | Katzenmaier et al. (in prep.) |
 | **Ring Segmentation (Angiosperms)** | `linear_rings_angiosperms_v1.0.pt` | PyTorch Package (`torch.package`) | Annual ring boundary regression specialized for angiosperms | Katzenmaier et al. (in prep.) |
 

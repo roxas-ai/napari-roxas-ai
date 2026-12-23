@@ -1,6 +1,6 @@
 # Legacy Project Conversion
 
-This page records how ROXAS AI detects and converts projects written by older versions. It is the complete version: it repeats the dialog described in the user guide and adds the detection rule and the conversion steps. It describes the current behaviour of the code (`src/napari_roxas_ai/_legacy_projects/`). The user procedure is documented in the [User Guide](../user_guide/project_directory.md#converting-projects-from-older-versions).
+This page explains how ROXAS AI detects and converts projects written by older versions, including the current conversion logic and failure handling. It describes the current behavior of the code in `src/napari_roxas_ai/_legacy_projects/`. For the steps to convert a project, see [Project Directory](../user_guide/project_directory.md#converting-projects-from-older-versions).
 
 ## What Changed Since Older Versions
 

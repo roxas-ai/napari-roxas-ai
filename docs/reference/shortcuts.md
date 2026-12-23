@@ -97,6 +97,33 @@ In the **Edit Rings** widget, shortcuts facilitate precise alignment of vector p
 
 ---
 
+### 5. napari's Built-in Editing Tool Shortcuts
+
+The Edit Cells and Edit Rings toolbars also offer napari's built-in layer tools. These are napari's default keys; shortcut preferences can change them, and each tool button's tooltip shows its current key. The ROXAS AI Lasso and Line selection shortcuts are listed above.
+
+| Widget / mode | Built-in tool | Default key(s) |
+| :--- | :--- | :--- |
+| `5 - Edit cells` — Raster | Pan/zoom | <kbd>6</kbd> or <kbd>Z</kbd> |
+| `5 - Edit cells` — Raster | Erase | <kbd>1</kbd> |
+| `5 - Edit cells` — Raster | Paint | <kbd>2</kbd> or <kbd>P</kbd> |
+| `5 - Edit cells` — Raster | Draw polygon label | <kbd>3</kbd> |
+| `5 - Edit cells` — Vector | Pan/zoom | <kbd>6</kbd> or <kbd>Z</kbd> |
+| `5 - Edit cells` — Vector | Select shapes | <kbd>5</kbd> |
+| `5 - Edit cells` — Vector | Select vertices (Direct Select) | <kbd>4</kbd> |
+| `5 - Edit cells` — Vector | Insert vertex | <kbd>2</kbd> or <kbd>I</kbd> |
+| `5 - Edit cells` — Vector | Remove vertex | <kbd>1</kbd> or <kbd>X</kbd> |
+| `5 - Edit cells` — Vector | Add polygons | <kbd>P</kbd> |
+| `5 - Edit cells` — Vector | Add polygons with a lasso | <kbd>Shift</kbd> + <kbd>P</kbd> |
+| `6 - Edit rings` | Pan/zoom | <kbd>6</kbd> or <kbd>Z</kbd> |
+| `6 - Edit rings` | Select shapes | <kbd>5</kbd> |
+| `6 - Edit rings` | Select vertices (Direct Select) | <kbd>4</kbd> |
+| `6 - Edit rings` | Insert vertex | <kbd>2</kbd> or <kbd>I</kbd> |
+| `6 - Edit rings` | Remove vertex | <kbd>1</kbd> or <kbd>X</kbd> |
+| `6 - Edit rings` | Add path | <kbd>T</kbd> |
+| `6 - Edit rings` | Add polyline | <kbd>Shift</kbd> + <kbd>L</kbd> |
+
+---
+
 ## Cross-Platform Modifier Key Reference
 
 *(Note for macOS users: `<kbd>Cmd</kbd>` corresponds to `⌘ (Command)` and `<kbd>Option</kbd>` corresponds to `⌥ (Option/Alt)`).*

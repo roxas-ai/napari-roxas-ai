@@ -1,6 +1,6 @@
 # Saving & Traceability
 
-This page records how ROXAS AI holds an open sample, decides what Save writes, and tracks whether each file is still consistent with the data it was made from (the file lights). It is the complete version: it repeats the file list and light meanings from the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user procedure is documented in [Manual Editing → 8 – Save](../user_guide/manual_editing.md#8-save-cells-rings-editing); the file contents are described in [File Formats](file_formats.md).
+This page describes how ROXAS AI holds an open sample, decides what Save writes, and tracks whether each file still matches the data it was made from. It documents the current behavior of the code. For the practical Save steps and the meaning of each light, see [Manual Editing → 8 – Save](../user_guide/manual_editing.md#8-save-cells-rings-editing); file contents are described in [File Formats](file_formats.md).
 
 ## Data Model
 
@@ -98,6 +98,7 @@ Consequences:
 - Yellow (unsaved) inputs do not spread.
 - Typical red causes: cells and rings after the scan changed (segment again); tables and CWT after the cells, rings, spatial resolution or sample type changed (measure again); a file of an older version that was not converted.
 - Restoring the inputs (e.g. undoing an edit) makes the file green again.
+- A gray cross can also mean an overview cannot be drawn because a required input is missing, such as a scan, rings, or crossdating file.
 
 ### Rules for Rendered Files
 
@@ -111,6 +112,8 @@ Consequences:
 Rendered files do not read `upstream`: an overview drawn from a red file is yellow (redrawn on Save), not red. The annotated-image settings (`cell_opacity`, `scale_factor`, `quality`, …) and the sample name are not inputs; changing them does not trigger a redraw.
 
 ## Save
+
+Changes to the open sample—including detection, applied edits, year changes, crossdating and measurements—remain in memory until Save writes them. An image loaded from disk starts saved.
 
 `_saving/_actions.py::start_saving(viewer)`:
 
@@ -127,13 +130,15 @@ Rendered files do not read `upstream`: an overview drawn from a red file is yell
 
 `needs_saving`: data files whose content differs from disk (including red ones, which stay red after saving); rendered files in state `REDRAWN`. The Save button is enabled when any file needs saving.
 
+The comparison uses content fingerprints, so an undone edit or a measurement that produces the same table does not require a write. Files that cannot be drawn are not created; an overview that is missing but can be drawn is created on the first Save.
+
 | File | Written / redrawn by Save when |
 | :--- | :--- |
 | `<sample>.cells.png`, `<sample>.rings.svg` | changed |
 | `<sample>.metadata.json` | changed (outermost year, reference series, segmentation and measurement runs, records) |
 | `<sample>.cells_data.csv`, `<sample>.rings_data.csv`, `<sample>.cwt.json` | measured; never removed, only marked out of date |
 | `<sample>.annotated.jpg` | scan, cells, rings or outermost year changed, or no record (drawn with `cell_opacity`, `cell_fill_color`, `year_label_size`, scale factor and JPEG quality from Settings) |
-| `<sample>.xdated_series.jpg` | rings, outermost year, reference series, spatial resolution or crossdating files changed, or no record; see [Crossdating Internals](crossdating_internals.md#exported-crossdating-plot) |
+| `<sample>.xdated_series.jpg` | rings, outermost year, reference series, spatial resolution or crossdating files changed, or no record; it uses the image's reference series when available, otherwise the series whose name best matches the image name, which is then recorded. See [Crossdating Internals](crossdating_internals.md#exported-crossdating-plot). |
 
 The batch widgets (3B, 9B) read each sample with `Sample.read`, change it in memory, and save it with the same `save_sample`, so their files and records follow the same rules.
 

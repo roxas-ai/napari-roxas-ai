@@ -53,10 +53,10 @@ After detection:
 
 ### Active Models (v0.2.2+)
 
-| Target | Model File Name | Description / Primary Task | Reference |
+| Target | Model File Name | Description / Primary Task | Reference / Author |
 | :--- | :--- | :--- | :--- |
-| **Cell Segmentation** | `linear_cells_conifers_v1.0.pt` | Tracheid lumen semantic segmentation | Katzenmaier et al. (2023) |
-| ↳ *Decay Detection* | `linear_decay_conifers_v1.0.pt` | Suppresses cells in decayed tissue (**Use decay analysis**) | — |
+| **Cell Segmentation** | `linear_cells_conifers_v1.0.pt` | Tracheid lumen semantic segmentation | Luca Zwahlen |
+| ↳ *Decay Detection* | `linear_decay_conifers_v1.0.pt` | Suppresses cells in decayed tissue (**Use decay analysis**) | Luca Zwahlen |
 | **Ring Segmentation (Conifers)** | `linear_rings_conifers_v1.0.pt` | Annual ring boundary regression (default) | Katzenmaier et al. (in prep.) |
 | **Ring Segmentation (Angiosperms)** | `linear_rings_angiosperms_v1.0.pt` | Annual ring boundary regression specialized for angiosperms | Katzenmaier et al. (in prep.) |
 
@@ -64,11 +64,11 @@ After detection:
 
 The table below summarizes the evolution of all deep-learning models across plugin releases:
 
-| Target | Model File Name | First Version | Latest Version | Notes / Lineage | Reference |
+| Target | Model File Name | First Version | Latest Version | Notes / Lineage | Reference / Author |
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | **Cell Segmentation** | `linear_cells_model.pth` | v0.1.0 | v0.2.1 | Original raw PyTorch weights | Katzenmaier et al. (2023) |
-| | `linear_cells_conifers_v1.0.pt` | v0.2.2 | Current | Migrated to a self-contained model file | Katzenmaier et al. (2023) |
-| ↳ *Decay Detection* | `linear_decay_conifers_v1.0.pt` | v0.2.2 | Current | Suppresses cells in decayed tissue | — |
+| | `linear_cells_conifers_v1.0.pt` | v0.2.2 | Current | Migrated to a self-contained model file | Luca Zwahlen |
+| ↳ *Decay Detection* | `linear_decay_conifers_v1.0.pt` | v0.2.2 | Current | Suppresses cells in decayed tissue | Luca Zwahlen |
 | **Ring Segmentation** | `linear_rings_model.pth` | v0.1.0 | v0.2.1 | Linear conifer rings; derived from circular angiosperm model | Katzenmaier et al. (2025) |
 | | `LinearRingModel_v3_iterative.pt` | v0.2.0 | v0.2.1 | Linear conifer rings; adjusted to detect rings starting from manually edited ring | Katzenmaier et al. (2025) |
 | | `linear_rings_conifers_v1.0.pt` | v0.2.2 | Current | Linear conifer rings (orig.: `LinearRingModel_Mask2Former_SwinT.pt`) | Katzenmaier et al. (in prep.) |

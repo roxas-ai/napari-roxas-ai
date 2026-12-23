@@ -1,31 +1,34 @@
 # Crossdating Internals
 
-This page records how ROXAS AI imports, finds and uses crossdating files, and how the **7 – Visual crossdating** widget and the exported crossdating plot work. It is the complete version: it repeats the formats, controls and files listed in the user guide and adds the mechanisms behind them. It describes the current behaviour of the code. The user procedure is documented in the [User Guide](../user_guide/crossdating.md).
+This page describes the current implementation for importing and finding crossdating files, matching ring-width series, and drawing the **7 – Visual Crossdating** widget and exported plot. For practical instructions, supported input formats and user-facing interpretation, see the [Visual Crossdating User Guide](../user_guide/crossdating.md).
 
 ## Modules
 
-| Concern | Module | Main symbols |
-| :--- | :--- | :--- |
-| Reading crossdating files | `_reader/_crossdating_reader.py` | `read_crossdating_file`, `read_tabular_file`, `read_doctored_tucson_file`, `read_raw_tucson_file` |
-| Import and merge (widget 1) | `_preparation/_crossdating_handler.py` | `CrossdatingSelectionDialog`, `process_crossdating_files`, `merge_crossdating_files`, `is_crossdating_file`, `is_crossdating_output_file`, `_try_read_dataframe` |
-| File name | `_workspace/file_names.py` | `CROSSDATING = ".xdating.txt"` |
-| Discovery and reference series | `_crossdating/_reference/_loader.py` | `find_crossdating_files`, `ReferenceFile`, `read_reference_file`, `simplify_string`, `name_distance` |
-| Widget 7 | `_crossdating/_cross_dating_plotter.py` | `CrossDatingPlotterWidget` |
-| Widget components | `_crossdating/_components/` | `ReferencePicker`, `OverlapPicker`, `CrossdatingTimeline`, `SeriesArrowKeys`, `LatestOnly` |
-| Analysis | `_crossdating/_analysis/` | `ring_width_series`, `find_best_overlaps`, `calculate_glk`, `crossdating_stats`, `series_labels` |
-| Applying a dating | `_crossdating/_layer_dating.py` | `shift_rings_years` |
-| Year limits | `_crossdating/_year_limits.py` | `MIN_LAST_RING_YEAR = -100_000`, `MAX_LAST_RING_YEAR = 9_999` |
-| Crossdating plot | `_workspace/files/reference_plot.py`, `_crossdating/_reference/_plot_export.py` | `ReferencePlotFile`, `render_reference_plot`, `save_crossdating_plot` |
+??? info "Source map for developers"
+    This table helps developers locate the modules and main symbols responsible for each part of crossdating. It is optional code-navigation detail; the sections below explain the behavior.
+
+    | Concern | Module | Main symbols |
+    | :--- | :--- | :--- |
+    | Reading crossdating files | `_reader/_crossdating_reader.py` | `read_crossdating_file`, `read_tabular_file`, `read_doctored_tucson_file`, `read_raw_tucson_file` |
+    | Import and merge (widget 1) | `_preparation/_crossdating_handler.py` | `CrossdatingSelectionDialog`, `process_crossdating_files`, `merge_crossdating_files`, `is_crossdating_file`, `is_crossdating_output_file`, `_try_read_dataframe` |
+    | File name | `_workspace/file_names.py` | `CROSSDATING = ".xdating.txt"` |
+    | Discovery and reference series | `_crossdating/_reference/_loader.py` | `find_crossdating_files`, `ReferenceFile`, `read_reference_file`, `simplify_string`, `name_distance` |
+    | Widget 7 | `_crossdating/_cross_dating_plotter.py` | `CrossDatingPlotterWidget` |
+    | Widget components | `_crossdating/_components/` | `ReferencePicker`, `OverlapPicker`, `CrossdatingTimeline`, `SeriesArrowKeys`, `LatestOnly` |
+    | Analysis | `_crossdating/_analysis/` | `ring_width_series`, `find_best_overlaps`, `calculate_glk`, `crossdating_stats`, `series_labels` |
+    | Applying a dating | `_crossdating/_layer_dating.py` | `shift_rings_years` |
+    | Year limits | `_crossdating/_year_limits.py` | `MIN_LAST_RING_YEAR = -100_000`, `MAX_LAST_RING_YEAR = 9_999` |
+    | Crossdating plot | `_workspace/files/reference_plot.py`, `_crossdating/_reference/_plot_export.py` | `ReferencePlotFile`, `render_reference_plot`, `save_crossdating_plot` |
 
 ## Importing Crossdating Files (Widget 1)
 
-**Start Processing Crossdating Files** in `1 - Prepare project images for analysis` opens `CrossdatingSelectionDialog`. It compiles one or more external tree-ring width (TRW) files or master chronologies into one project crossdating file.
+In Widget 1, **Start Processing Crossdating Files** opens `CrossdatingSelectionDialog`. `process_crossdating_files` reads and merges the selected tree-ring width files or master chronologies into one project crossdating file. For accepted formats and import steps, see [Preparing Crossdating Files](../user_guide/crossdating.md#preparing-crossdating-files).
 
 ### File Selection
 
 - The dialog lists files with the extensions `.rwl`, `.tuc` and `.txt` (`DEFAULT_CROSSDATING_TEXT_EXTENSIONS`), in lower or upper case, found recursively in the project directory.
 - Files whose name contains `cells_table` or `rings_table` are excluded.
-- The reader also accepts `.csv` and `.tsv` (tabular), but the dialog intentionally does not list them, so that the measurement tables (`<sample>.cells_data.csv`, `<sample>.rings_data.csv`) never appear in the import list. Any other extension raises `ValueError`.
+- The reader also accepts `.csv` and `.tsv` (tabular), but the dialog intentionally does not list them, so that measurement tables (`<sample>.cells_data.csv`, `<sample>.rings_data.csv`) never appear in the import list. Any other extension raises `ValueError`.
 - The name exclusion still uses the old table names (`cells_table`, `rings_table`); today's tables are kept out by the extension filter.
 
 ### Format Detection
@@ -37,7 +40,7 @@ The format is decided **by extension only** (`read_crossdating_file`); the conte
 | `.csv`, `.tsv`, `.txt` (including `*.xdating.txt`) | `read_tabular_file` |
 | `.rwl`, `.tuc` | `read_doctored_tucson_file`; on `ValueError`, falls back to `read_raw_tucson_file` |
 
-A Tucson file saved with a `.txt` extension is therefore read as a table and not processed correctly. The user guide warns about this.
+The extension-based rule is why the [User Guide warns](../user_guide/crossdating.md#supported-formats) against saving Tucson files with a `.txt` extension.
 
 ### Tabular Files
 
@@ -45,17 +48,11 @@ A Tucson file saved with a `.txt` extension is therefore read as a table and not
 - **Header**: the file is read with the first column as index. If the index name parses as a number, the file has no header and is re-read with `header=None`; otherwise the first row holds the series names.
 - **Structure**: the first column is the calendar year (`YEAR`), the other columns are ring-width series. Years are converted to integers during the merge.
 
-*Example tabular input (values in 1/100 mm):*
-
-| YEAR | Series01 | Series02 |
-| :--- | :--- | :--- |
-| 2018 | 142 | 165 |
-| 2019 | 118 | 130 |
-| 2020 | 155 | 148 |
-
 ### Tucson / Decadal Files
 
 **Tab-delimited ("doctored") Tucson** (`read_doctored_tucson_file`):
+
+Here, **doctored** means a Tucson file reformatted as tab-separated fields: the series name, the start year for a decade, and up to 10 annual ring-width values. The name has its own field, so it can be longer than the traditional 6- or 8-character IDs; this reader keeps the full name.
 
 - Read tab-separated without a header; fewer than 2 columns raise `ValueError` (fallback to the raw reader).
 - The end-of-series sentinel is searched in the order `-9999`, `-999`, `9999`, `999` within the first 10 columns; the first value found is replaced with `NaN`.
@@ -64,28 +61,13 @@ A Tucson file saved with a `.txt` extension is therefore read as a table and not
 **Raw Tucson** (`read_raw_tucson_file`):
 
 - The sentinel is detected by a substring search over the whole file text, in the same order. A value such as `999` inside an ordinary number can therefore be mistaken for a sentinel (not tested).
-- **8-character series names**: if the first token of a line is longer than 8 characters, its first 8 characters are the series ID and the rest is the start year (e.g. `SERIES011980`). Otherwise token 0 is the ID and token 1 the start year; the ID is not truncated.
+- **Series name and year**: if the first token is longer than 8 characters, the reader assumes its first 8 characters are the series ID and the remainder is the start year (e.g. `SERIES011980`). Otherwise, token 0 is the ID and token 1 is the year. A name longer than 8 characters should use the tab-delimited format above, where the full name stays in its own field.
 - A trailing sentinel token is dropped; values are read as integers, and successive lines of a series are combined.
 - A parse error raises `ValueError` and shows *Error reading file…*. The reader does no unit conversion.
 
-*Example Tucson input (`site_chronology.rwl`, values in 1/100 mm):*
-
-```text
-Series01 2010   110  125  130  142  118  155   98  125  140  150
-Series01 2020   160  135  120 -9999
-```
-
 ### Unit Scaling
 
-One multiplier, chosen in the dialog, converts all selected raw files to micrometres (µm). `_read_and_scale` multiplies only numeric columns whose name does not contain `year` or `index`.
-
-| Option | Multiplier |
-| :--- | :--- |
-| `1 / 1 mm` | × 1000.0 |
-| `1 / 10 mm` | × 100.0 |
-| `1 / 100 mm` *(default)* | × 10.0 |
-| `1 / 1000 mm` | × 1.0 |
-| `divide values by 10` | × 0.1 |
+The dialog's unit choice converts selected raw files to micrometres (µm); the options are listed in [the User Guide](../user_guide/crossdating.md#units). `_read_and_scale` multiplies only numeric columns whose name does not contain `year` or `index`.
 
 Files recognized as existing outputs (`is_crossdating_output_file`: name ends in `.xdating.txt`, case-insensitive) are always read with multiplier 1.0, since they are already in µm.
 
@@ -99,8 +81,8 @@ Files recognized as existing outputs (`is_crossdating_output_file`: name ends in
 
 ### Output File
 
-- Name: `<prefix>.xdating.txt` in the project directory; prefix default `rings_series`. An empty prefix falls back to `rings_series`; a prefix ending in `.xdating.txt`, `.txt`, `.rwl` or `.tuc` has that ending removed.
-- Format: tab-separated, index column `YEAR` with sorted integer years, one column per series; missing values are empty fields. Written with pandas defaults (UTF-8), and only if the merged table is not empty.
+- ROXAS AI writes `<prefix>.xdating.txt` in the project directory; the default prefix is `rings_series`. An empty prefix falls back to that default; a prefix ending in `.xdating.txt`, `.txt`, `.rwl` or `.tuc` has that ending removed.
+- The output is tab-separated, with sorted integer years in the `YEAR` index and one column per series. Missing values are empty fields. It is written with pandas defaults (UTF-8) only when the merged table is not empty; for the user-facing layout, see [Output File](../user_guide/crossdating.md#output-file).
 
 ## Finding Crossdating Files for a Sample
 
@@ -110,19 +92,16 @@ Files recognized as existing outputs (`is_crossdating_output_file`: name ends in
 2. If at least one file is found, returns them **sorted by path**; the search stops here.
 3. Otherwise moves to the parent folder and repeats, until the file system root (empty result).
 
-Consequences:
+The parent-folder search and closest-folder rule are described for users in [Where to Put Crossdating Files](../user_guide/crossdating.md#where-to-put-crossdating-files). Implementation details:
 
-- The search goes **upward only**; subfolders are never searched.
-- Any prefix is allowed (`siteA_chronology.xdating.txt`); any suffix after `.xdating.txt` (e.g. `.bak`) or another extension is not matched.
-- The closest folder wins: a file in the sample's folder hides files in parent folders. A project-wide file at the project root serves all samples without a closer file.
-- Several files in the winning folder are all offered in the **File** dropdown in sorted order; the first is selected by default.
+- `ReferencePicker` offers the returned paths in sorted order and selects the first one by default.
 - Files are not validated during discovery. `ReferencePicker` creates `ReferenceFile(path)` directly, and `render_reference_plot` reads the files without a guard, so an unreadable file raises.
 - `read_reference_file` is cached (`lru_cache(maxsize=8)`, keyed on path, modification time and size); the picker itself creates a fresh `ReferenceFile`.
-- The crossdating file path is not stored with the sample, so projects stay portable. `CrossdatingFiles.fingerprint` (names and contents of the files found) is an input of the crossdating plot; see [Saving & Traceability](saving_and_traceability.md).
+- The selected path is not stored with the sample; instead, `CrossdatingFiles.fingerprint` (names and contents of the files found) is an input to the crossdating plot. See [Saving & Traceability](saving_and_traceability.md).
 
 ## Visual Crossdating Widget (7)
 
-`CrossDatingPlotterWidget` (a magicgui `Container`) coordinates `ReferencePicker` (file and series), `CrossdatingTimeline` (detail view, timeline, width strip), `OverlapPicker` (best matches and year box) and `SeriesArrowKeys`. It needs rings with measurable widths and at least one crossdating file.
+`CrossDatingPlotterWidget` (a magicgui `Container`) coordinates `ReferencePicker` (file and series), `CrossdatingTimeline` (detail view, timeline, width strip), `OverlapPicker` (best matches and year box) and `SeriesArrowKeys`. It needs rings with measurable widths and at least one crossdating file. The practical workflow and visible controls are in [Using Visual Crossdating](../user_guide/crossdating.md#using-visual-crossdating).
 
 ### Sample Ring Widths
 
@@ -155,33 +134,23 @@ Consequences:
 ### Interaction
 
 - Year range: `MIN_LAST_RING_YEAR` to `MAX_LAST_RING_YEAR` (−100,000 to 9,999), used by the year box and to clamp the timeline offset. The rings editor keeps its own copy of these limits. An undated sample uses `UNDATED_OUTMOST_YEAR = 9999` (`_utils/_rings_geometry.py`).
+- The year box applies its value when Enter is pressed or when it loses focus; left/right arrow keys shift the sample one year.
+- **Apply & Close** applies the dating, then closes and destroys the dock widget (`destroyOnClose`).
 - Mouse moves on the timeline are coalesced by `LatestOnly` (a zero-interval single-shot `QTimer`): only the latest call runs. There are no worker threads in the widget.
 - Detail view opens on the sample with ±10 years; scroll zooms around the pointer. Timeline window: drag edges to resize, drag inside to move, click beside to center, double-click to center on the sample. Width strip: drag to set, double-click to fit. Left/right arrow keys shift the sample by one year anywhere in the window.
 
-### Controls
-
-| Control | Behaviour |
-| :--- | :--- |
-| File dropdown | Crossdating files found for the sample (file name; full path as tooltip). |
-| Series dropdown | Series of the file, name matches first; preselects the stored series, else the best name match. |
-| Compare With | Reference series or mean of all series for the best matches. |
-| Best Statistical Matches | Positions with the highest r; click to shift the sample there; the current one is highlighted. |
-| Last Complete Ring Year | Year of the outermost ring at the current position; Enter or focus loss moves the sample there; arrows shift by one year. |
-| Apply Year | Applies the offset (below). |
-| Apply & Close | Applies, then closes the dock (`destroyOnClose`). |
-
 ### Applying a Dating
 
-`_apply_offset_to_layer` (no effect without a sample or rings):
+`_apply_offset_to_layer` (no effect without a sample or rings); for user-visible changes and the Save outcome, see [What You Get](../user_guide/crossdating.md#what-you-get):
 
 - `shift_rings_years(sample, offset)` sets `rings_outmost_complete_year` to the old value (or `UNDATED_OUTMOST_YEAR`) plus the offset. Ring years, the `Rings Years` overlay and the `.rings` layer labels follow from the new outermost year.
 - `reference_series` is set to the selected series (or `NA`). Selecting a series alone does not store it; applying confirms the dating.
 - The timeline offset is reset to 0 while keeping the visible window; an `_applying` flag stops the sample-changed handler from resetting the view.
-- **Nothing is written.** Save writes the outermost year and reference series to `<sample>.metadata.json`, renumbers the measurement tables and redraws the annotated image and crossdating plot.
+- Applying changes writes no files. The regular Save process handles the updated sample; see [Saving & Traceability](saving_and_traceability.md#save).
 
 ## Exported Crossdating Plot
 
-`<sample>.xdated_series.jpg` (`Suffix.REFERENCE_PLOT`) is drawn by `ReferencePlotFile.draw` → `render_reference_plot` → `save_crossdating_plot`, during Save (8) and the batch widgets (3B, 9B), when its inputs changed or it has no record (see [Saving & Traceability](saving_and_traceability.md)). Applying a dating writes no files.
+`<sample>.xdated_series.jpg` (`Suffix.REFERENCE_PLOT`) is drawn by `ReferencePlotFile.draw` → `render_reference_plot` → `save_crossdating_plot` during Save (8) and batch jobs (3B, 9B) when inputs changed or no record exists (see [Saving & Traceability](saving_and_traceability.md)). Applying a dating does not create the plot; for its user-visible contents and requirements, see [The Exported Crossdating Plot](../user_guide/crossdating.md#the-exported-crossdating-plot).
 
 - **Inputs required**: a rings table with `YEAR` and `cells_above` (the rings must be measured), `spatial_resolution` and at least one crossdating file. Otherwise the plot is skipped.
 - **Dating**: the sample's stored outermost year (or `UNDATED_OUTMOST_YEAR`), without offset.
